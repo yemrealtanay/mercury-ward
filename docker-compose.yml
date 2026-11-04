@@ -1,0 +1,62 @@
+# LOCAL DEVELOPMENT ONLY. Credentials below are dev values; never use them on Railway.
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: mercuryward
+      POSTGRES_USER: mercuryward
+      POSTGRES_PASSWORD: mercuryward
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mercuryward"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  web:
+    build: .
+    command: sh -c "python manage.py migrate && python manage.py runserver 0.0.0.0:8000"
+    volumes:
+      - .:/app
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: postgres://mercuryward:mercuryward@db:5432/mercuryward
+      REDIS_URL: redis://redis:6379/0
+      SECRET_KEY: dev-secret-key-change-me-in-production
+      DEBUG: "True"
+      ALLOWED_HOSTS: "*"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  worker:
+    build: .
+    command: celery -A mercuryward worker --loglevel=info
+    volumes:
+      - .:/app
+    environment:
+      DATABASE_URL: postgres://mercuryward:mercuryward@db:5432/mercuryward
+      REDIS_URL: redis://redis:6379/0
+      SECRET_KEY: dev-secret-key-change-me-in-production
+      DEBUG: "True"
+      ALLOWED_HOSTS: "*"
+    depends_on:
+      redis:
+        condition: service_healthy
+      db:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
