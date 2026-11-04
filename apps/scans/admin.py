@@ -1,0 +1,73 @@
+from django.contrib import admin
+
+from .models import AuditLog, Finding, Scan, Target
+
+
+class FindingInline(admin.TabularInline):
+    model = Finding
+    extra = 0
+    fields = ("severity", "title", "location", "created_at")
+    readonly_fields = ("created_at",)
+    show_change_link = True
+
+
+@admin.register(Target)
+class TargetAdmin(admin.ModelAdmin):
+    list_display = ("name", "kind", "value", "verified_at", "created_at")
+    list_filter = ("kind",)
+    search_fields = ("name", "value")
+    readonly_fields = ("created_at",)
+    ordering = ("-created_at",)
+
+
+@admin.register(Scan)
+class ScanAdmin(admin.ModelAdmin):
+    list_display = (
+        "id",
+        "target",
+        "scanner",
+        "status",
+        "requested_by",
+        "created_at",
+        "started_at",
+        "finished_at",
+        "duration_seconds",
+    )
+    list_filter = ("status", "scanner", "created_at")
+    search_fields = ("id", "target__value", "target__name", "requested_by")
+    readonly_fields = ("id", "created_at", "duration_seconds")
+    date_hierarchy = "created_at"
+    list_select_related = ("target",)
+    inlines = [FindingInline]
+
+    @admin.display(description="Duration (s)")
+    def duration_seconds(self, obj: Scan):
+        duration = obj.duration_seconds
+        return "-" if duration is None else f"{duration:.2f}"
+
+
+@admin.register(Finding)
+class FindingAdmin(admin.ModelAdmin):
+    list_display = ("title", "severity", "scan", "location", "created_at")
+    list_filter = ("severity", "created_at")
+    search_fields = ("title", "description", "location", "scan__id")
+    readonly_fields = ("created_at",)
+    list_select_related = ("scan",)
+
+
+@admin.register(AuditLog)
+class AuditLogAdmin(admin.ModelAdmin):
+    """Read-only: audit entries must never be edited or deleted by hand."""
+
+    list_display = ("created_at", "event", "target_value", "scanner", "operator")
+    list_filter = ("event", "scanner", "created_at")
+    search_fields = ("target_value", "operator", "detail")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
