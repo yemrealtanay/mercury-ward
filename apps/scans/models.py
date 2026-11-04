@@ -213,3 +213,35 @@ class AuditLog(models.Model):
             checks=list(checks or []),
             detail=(detail or "")[:4000],
         )
+
+
+class DiscoveredAsset(models.Model):
+    """A hostname discovered during a scan (e.g. via certificate transparency).
+
+    Unique per (scan, hostname). ``ip_addresses`` is a JSON list of resolved
+    addresses (empty when the name did not resolve). ``is_public`` is True only
+    when every resolved address is a public IP. Discovery never connects to
+    the hosts; it only uses public sources and DNS.
+    """
+
+    scan = models.ForeignKey(Scan, on_delete=models.CASCADE, related_name="assets")
+    hostname = models.CharField(max_length=1024)
+    ip_addresses = models.JSONField(default=list, blank=True)
+    is_public = models.BooleanField(default=False)
+    source = models.CharField(max_length=64, default="crt.sh")
+    first_seen = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["hostname"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["scan", "hostname"],
+                name="uniq_discovered_asset_scan_hostname",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["scan", "hostname"], name="discovered_asset_scan_host_idx"),
+        ]
+
+    def __str__(self) -> str:  # pragma: no cover - trivial
+        return f"{self.hostname} ({self.source})"

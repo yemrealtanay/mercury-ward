@@ -76,6 +76,15 @@ def _serialize_scan(scan: Scan, *, include_findings: bool = True) -> Dict[str, A
             }
             for finding in finding_list(scan)
         ]
+        payload["assets"] = [
+            {
+                "hostname": asset.hostname,
+                "ip_addresses": list(asset.ip_addresses or []),
+                "is_public": asset.is_public,
+                "source": asset.source,
+            }
+            for asset in scan.assets.all()
+        ]
     return payload
 
 
@@ -211,7 +220,7 @@ def scan_detail(request: HttpRequest, scan_id) -> JsonResponse:
         return denied
     scan = (
         Scan.objects.select_related("target")
-        .prefetch_related("findings")
+        .prefetch_related("findings", "assets")
         .filter(pk=scan_id)
         .first()
     )

@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import AuditLog, Finding, Scan, Target
+from .models import AuditLog, DiscoveredAsset, Finding, Scan, Target
 
 
 class FindingInline(admin.TabularInline):
@@ -9,6 +9,22 @@ class FindingInline(admin.TabularInline):
     fields = ("severity", "title", "location", "created_at")
     readonly_fields = ("created_at",)
     show_change_link = True
+
+
+class DiscoveredAssetInline(admin.TabularInline):
+    """Read-only inline: discovered assets are created by the worker only."""
+
+    model = DiscoveredAsset
+    extra = 0
+    fields = ("hostname", "ip_addresses", "is_public", "source", "first_seen")
+    readonly_fields = fields
+    can_delete = False
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(Target)
@@ -38,7 +54,7 @@ class ScanAdmin(admin.ModelAdmin):
     readonly_fields = ("id", "created_at", "duration_seconds")
     date_hierarchy = "created_at"
     list_select_related = ("target",)
-    inlines = [FindingInline]
+    inlines = [FindingInline, DiscoveredAssetInline]
 
     @admin.display(description="Duration (s)")
     def duration_seconds(self, obj: Scan):

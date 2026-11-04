@@ -270,4 +270,35 @@ Start-Sleep 8; Invoke-RestMethod ("http://localhost:8000/api/scans/" + $r.id + "
 
 - If the domain has no MX records (or a null MX), the MTA-STS check is skipped with a reason: MTA-STS only protects inbound mail, so reporting it missing would be a false positive. SPF is still checked, because a domain that sends no mail should publish `v=spf1 -all`.
 
-Tests: **98**, no internet needed.
+Tests: **98** after B2.
+
+---
+
+## 8. Passive asset discovery (B3)
+
+New **passive** scanner `asset-discovery` (target kind `domain`). Sources: certificate transparency via **crt.sh** and **SSLMate Cert Spotter** (unauthenticated API, paginated), queried together and merged. Each asset records which source(s) reported it.
+
+- Fetch only via `netguard.safe_get` (timeout 20 s). Discovered hosts are **never contacted**: only DNS resolution.
+- Results are stored as `DiscoveredAsset` rows (hostname, IPs, `is_public`, source), shown read-only in the Scan admin and returned in `GET /api/scans/<id>/` as `assets`.
+- Coverage: `checks_run` = certificate-transparency, dns-resolution. Always skipped: `subdomain-bruteforce` (passive only). If more than 500 hostnames are found the result is capped and `asset-discovery-complete` is listed as skipped.
+- Findings: one `info` summary; one `low` "Possible non-production host exposed" per public host whose name contains a non-production keyword as a whole token (dev, test, staging, stage, uat, beta, old, backup, admin).
+- Transient errors (502/503/504/429, network errors) are retried twice per source (after 3 s and 8 s).
+- If one source fails, the scan still succeeds and the failure is listed in `checks_skipped` as `certificate-transparency:<source>` with the reason. If **every** source fails, the scan is marked **failed** (never "clean").
+
+Review notes:
+- Keyword matching changed from substring to whole-token matching (labels split on `-` / `_`, trailing digits ignored) to avoid false positives such as `device`, `latest`, `gold`, `backstage`.
+- The info finding states that only names seen in public TLS certificates can be found.
+- Second source added after live testing: crt.sh returned 502 on every retry and, under load, once answered HTTP 200 with an empty list. A single source could therefore silently report "0 hostnames".
+- Parts Grok's answer abbreviated (admin, tasks, api) were completed in review; migration 0002 generated with `makemigrations`.
+
+Known limitations: DNS resolution is sequential (large domains take longer); both CT sources are free public services with rate limits (Cert Spotter: unauthenticated quota per IP; an API key can be added later).
+
+Try it (PowerShell, stack running):
+
+```powershell
+$b = '{"target":{"kind":"domain","value":"mercuryward.co.uk"},"scanner":"asset-discovery"}'
+$r = Invoke-RestMethod -Method Post -Uri http://localhost:8000/api/scans/ -ContentType 'application/json' -Body $b
+Start-Sleep 30; Invoke-RestMethod ("http://localhost:8000/api/scans/" + $r.id + "/") | ConvertTo-Json -Depth 6
+```
+
+Tests: **118**, no internet needed.
