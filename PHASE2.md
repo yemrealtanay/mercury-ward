@@ -238,3 +238,36 @@ class MyScanner(BaseScanner):
 Then add `from . import my_scanner  # noqa: F401` to `scanners/__init__.py`. It becomes
 available to `POST /api/scans/` immediately — no migration needed, because `Scan.scanner`
 stores the slug as a plain string.
+
+---
+
+## 7. Additional passive scanners (B2 continued)
+
+| Scanner slug | Target kinds | Checks run | Always skipped |
+| --- | --- | --- | --- |
+| `email-security` | `domain` | `spf`, `dmarc`, `mta-sts` | `dkim` (selector unknown) |
+| `tls-certificate` | `domain`, `url` | `certificate-expiry`, `hostname-match`, `certificate-chain`, `tls-version` | `weak-protocols-and-ciphers` (planned: testssl.sh) |
+
+Both are **passive** (`is_active = False`): DNS lookups and one normal TLS handshake.
+
+Review notes:
+- `email_security.py` and `tls_certificate.py` were written during review to match Grok's tests (Grok's answer referenced them but did not include their content).
+- checkdmarc downloads the MTA-STS policy from `https://mta-sts.<domain>` outside `safe_get`, so the scanner first checks that host with `assert_public_host`; if it resolves to a private address the MTA-STS check is skipped with a reason.
+- The TLS scanner connects to an IP that passed the SSRF guard, verifies the chain with the system trust store, and on verification failure re-connects without verification only to read the certificate (reported as untrusted / self-signed).
+- `cryptography` (Apache-2.0 / BSD-3-Clause, already a checkdmarc dependency) is pinned because the TLS scanner parses certificates with it.
+
+Try them (PowerShell, stack running):
+
+```powershell
+$b = '{"target":{"kind":"domain","value":"mercuryward.co.uk"},"scanner":"email-security"}'
+$r = Invoke-RestMethod -Method Post -Uri http://localhost:8000/api/scans/ -ContentType 'application/json' -Body $b
+Start-Sleep 8; Invoke-RestMethod ("http://localhost:8000/api/scans/" + $r.id + "/") | ConvertTo-Json -Depth 6
+
+$b = '{"target":{"kind":"domain","value":"app.mercuryward.co.uk"},"scanner":"tls-certificate"}'
+$r = Invoke-RestMethod -Method Post -Uri http://localhost:8000/api/scans/ -ContentType 'application/json' -Body $b
+Start-Sleep 8; Invoke-RestMethod ("http://localhost:8000/api/scans/" + $r.id + "/") | ConvertTo-Json -Depth 6
+```
+
+- If the domain has no MX records (or a null MX), the MTA-STS check is skipped with a reason: MTA-STS only protects inbound mail, so reporting it missing would be a false positive. SPF is still checked, because a domain that sends no mail should publish `v=spf1 -all`.
+
+Tests: **98**, no internet needed.
