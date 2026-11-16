@@ -142,9 +142,10 @@ class NonProdMatchingTests(TestCase):
                 self.assertFalse(_is_non_prod(host))
 
 
-def _resp(status, payload=None):
+def _resp(status, payload=None, truncated=False):
     r = MagicMock()
     r.status_code = status
+    r.truncated = truncated
     r.json.return_value = payload if payload is not None else []
     return r
 
@@ -238,6 +239,22 @@ class FetchTests(TestCase):
             fetch_crtsh("example.com")
         self.assertEqual(get.call_count, 1)
         sleep.assert_not_called()
+
+    @patch("scanners.asset_discovery.safe_get")
+    def test_truncated_answer_fails_the_source(self, get, _sleep):
+        get.return_value = _resp(200, [{"name_value": "www.example.com"}], truncated=True)
+        from scanners.asset_discovery import fetch_crtsh
+        with self.assertRaises(ScannerRunError) as ctx:
+            fetch_crtsh("example.com")
+        self.assertIn("not parsed partially", str(ctx.exception))
+
+    @patch("scanners.asset_discovery.safe_get")
+    def test_fetch_uses_large_cap_and_deadline(self, get, _sleep):
+        get.return_value = _resp(200, [])
+        from scanners.asset_discovery import CT_MAX_BYTES, fetch_crtsh
+        fetch_crtsh("example.com")
+        self.assertEqual(get.call_args.kwargs["max_bytes"], CT_MAX_BYTES)
+        self.assertEqual(get.call_args.kwargs["total_seconds"], 60)
 
     @patch("scanners.asset_discovery.safe_get")
     def test_certspotter_paginates_and_filters(self, get, _sleep):

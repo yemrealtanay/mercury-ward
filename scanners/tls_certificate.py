@@ -8,7 +8,6 @@ as skipped.
 
 from __future__ import annotations
 
-import ipaddress
 import socket
 import ssl
 from datetime import datetime, timezone
@@ -19,10 +18,8 @@ from cryptography import x509
 from cryptography.x509.oid import ExtensionOID, NameOID
 
 from .base import BaseScanner, FindingData, ScannerRunError, ScannerValidationError, ScanResult
-from django.conf import settings
-
 from . import netguard
-from .netguard import assert_public_host, is_public_ip
+from .netguard import assert_public_host
 from .registry import scanners
 
 PORT = 443
@@ -31,7 +28,17 @@ EXPIRY_HIGH_DAYS = 14
 EXPIRY_MEDIUM_DAYS = 30
 MODERN_PROTOCOLS = {"TLSv1.2", "TLSv1.3"}
 
-CHECKS = ["certificate-expiry", "hostname-match", "certificate-chain", "tls-version"]
+# The handshake uses Python's defaults (TLS 1.2+), so old protocol versions are
+# not probed here: that needs testssl.sh (active, skipped below). The check only
+# reports which version was negotiated.
+CHECKS = ["certificate-expiry", "hostname-match", "certificate-chain", "negotiated-protocol"]
+
+#: OpenSSL X509_V_FLAG_NO_CHECK_TIME: verify the chain while ignoring dates.
+_NO_CHECK_TIME = 0x200000
+#: X509_V_ERR_CERT_NOT_YET_VALID, X509_V_ERR_CERT_HAS_EXPIRED
+_DATE_ERRORS = {9, 10}
+#: Trust store override for tests (None = system / certifi defaults).
+CA_FILE = None
 WEAK_SKIPPED = {
     "check": "weak-protocols-and-ciphers",
     "reason": "full protocol/cipher enumeration not implemented yet (planned: testssl.sh)",
@@ -129,6 +136,12 @@ def _host_from_target(value: str) -> str:
     parts = urlsplit(candidate)
     if parts.scheme not in {"https", "http"} or not parts.hostname:
         raise ScannerValidationError("Target value must be a hostname or https:// URL.")
+    try:
+        port = parts.port
+    except ValueError as exc:
+        raise ScannerValidationError("Invalid port in target URL.") from exc
+    if port not in (None, 443) and not (parts.scheme == "http" and port == 80):
+        raise ScannerValidationError(f"Only port {PORT} is checked; got {port}.")
     return parts.hostname.lower().rstrip(".")
 
 
@@ -167,38 +180,42 @@ class TlsCertificateScanner(BaseScanner):
         assert_public_host(_host_from_target(getattr(target, "value", "")))
 
     def _pick_ip(self, host: str) -> str:
-        assert_public_host(host)  # raises for private / internal hosts
-        try:
-            ipaddress.ip_address(host)
-            return host
-        except ValueError:
-            pass
-        addresses = netguard.resolve_host(host)
-        if getattr(settings, "SCAN_ALLOW_PRIVATE_TARGETS", False):
-            return addresses[0]
-        public = [a for a in addresses if is_public_ip(a)]
-        if not public:
-            raise ScannerValidationError("Target has no public address.")
-        return public[0]
+        # Resolve once; every address must be public. We connect to this IP,
+        # so a second (rebinding) DNS answer is never used.
+        return netguard.public_addresses(host)[0]
 
-    def _handshake(self, host: str, ip: str, verify: bool) -> Tuple[bytes, str]:
-        context = ssl.create_default_context()
+    def _handshake(self, host: str, ip: str, verify: bool,
+                   ignore_dates: bool = False) -> Tuple[bytes, str]:
+        context = ssl.create_default_context(cafile=CA_FILE)
         context.check_hostname = False  # we check the hostname ourselves
         if not verify:
             context.verify_mode = ssl.CERT_NONE
+        elif ignore_dates:
+            context.verify_flags = context.verify_flags | _NO_CHECK_TIME
         with socket.create_connection((ip, PORT), timeout=CONNECT_TIMEOUT_SECONDS) as sock:
             with context.wrap_socket(sock, server_hostname=host) as tls:
                 return tls.getpeercert(binary_form=True), tls.version() or ""
 
     def _connect(self, host: str, ip: str) -> Tuple[Dict[str, Any], str]:
-        """Return (certificate data, negotiated protocol)."""
+        """Return (certificate data, negotiated protocol).
+
+        An expired or not-yet-valid certificate fails normal verification too.
+        In that case the chain is verified again with dates ignored, so a date
+        problem is reported once (expiry) and not also as an untrusted chain.
+        """
         try:
             try:
                 der, protocol = self._handshake(host, ip, verify=True)
                 chain_trusted = True
-            except ssl.SSLCertVerificationError:
-                der, protocol = self._handshake(host, ip, verify=False)
+            except ssl.SSLCertVerificationError as exc:
                 chain_trusted = False
+                if getattr(exc, "verify_code", None) in _DATE_ERRORS:
+                    try:
+                        self._handshake(host, ip, verify=True, ignore_dates=True)
+                        chain_trusted = True
+                    except ssl.SSLCertVerificationError:
+                        chain_trusted = False
+                der, protocol = self._handshake(host, ip, verify=False)
         except (OSError, ssl.SSLError) as exc:
             raise ScannerRunError(f"TLS connection to {host}:{PORT} failed: {exc}") from exc
         data = parse_certificate(der)

@@ -42,7 +42,7 @@ Expected output: `pong`. The worker log also shows `Task apps.core.tasks.ping[..
 docker compose exec web python manage.py test
 ```
 
-Expected: 2 tests pass (healthz + ping).
+Expected: all tests pass. The suite needs no internet access: DNS, HTTP and sockets are mocked.
 
 ## Notes
 

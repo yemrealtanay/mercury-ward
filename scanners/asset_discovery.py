@@ -35,6 +35,10 @@ MAX_HOSTNAMES = 500
 #: CT sources are free public services that often return transient errors.
 RETRY_STATUSES = {502, 503, 504, 429}
 RETRY_DELAYS_SECONDS = (3, 8)
+#: CT answers for big domains can be several MB; a truncated JSON list would
+#: silently look like "fewer hostnames", so an oversized answer fails the source.
+CT_MAX_BYTES = 25_000_000
+
 #: Cert Spotter returns results in pages (cursor = id of the last issuance).
 CERTSPOTTER_MAX_PAGES = 10
 CT_SOURCES = ("crt.sh", "certspotter")
@@ -122,7 +126,7 @@ def _get_with_retry(url: str, source: str):
     for delay in (*RETRY_DELAYS_SECONDS, None):
         attempts += 1
         try:
-            response = safe_get(url, timeout=20)
+            response = safe_get(url, timeout=20, max_bytes=CT_MAX_BYTES, total_seconds=60)
         except Exception as exc:  # noqa: BLE001 – surface any fetch failure
             if delay is None:
                 raise ScannerRunError(
@@ -139,6 +143,10 @@ def _get_with_retry(url: str, source: str):
         response.close()
         raise ScannerRunError(
             f"{source} returned HTTP {response.status_code} after {attempts} attempt(s)."
+        )
+    if getattr(response, "truncated", False) is True:
+        raise ScannerRunError(
+            f"{source} response is larger than {CT_MAX_BYTES} bytes; not parsed partially."
         )
     try:
         data = response.json()

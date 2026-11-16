@@ -1,7 +1,7 @@
 """Extra review tests for the email-security and tls-certificate scanners."""
 
 from datetime import datetime, timedelta, timezone
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
@@ -9,7 +9,8 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
 from django.test import SimpleTestCase, override_settings
 
-from scanners.email_security import EmailSecurityScanner
+from scanners.base import ScannerValidationError
+from scanners.email_security import EmailSecurityScanner, MtaStsUnavailable, check_mta_sts
 from scanners.tls_certificate import check_tls_certificate, parse_certificate
 
 NOW = datetime.now(timezone.utc)
@@ -70,24 +71,83 @@ class TlsEdgeCaseTests(SimpleTestCase):
                 self.assertTrue(any("mismatch" in f.title for f in findings))
 
 
+def _txt(*values):
+    rec = []
+    for v in values:
+        r = MagicMock()
+        r.strings = [v.encode()]
+        rec.append(r)
+    return rec
+
+
 @override_settings(SCAN_ALLOW_PRIVATE_TARGETS=False)
-class EmailMtaStsGuardTests(SimpleTestCase):
+class MtaStsCheckTests(SimpleTestCase):
+    """MTA-STS is checked by us: DNS TXT first, policy through safe_get."""
+
+    @patch("scanners.email_security.safe_get")
+    @patch("scanners.email_security.dns.resolver.resolve")
+    def test_no_txt_record_means_missing_without_any_http(self, resolve, get):
+        import dns.resolver
+        resolve.side_effect = dns.resolver.NXDOMAIN()
+        self.assertFalse(check_mta_sts("example.com")["valid"])
+        get.assert_not_called()
+
+    @patch("scanners.netguard.resolve_host")
+    @patch("scanners.email_security.dns.resolver.resolve")
+    def test_private_policy_host_raises_and_is_never_fetched(self, resolve, net_resolve):
+        resolve.return_value = _txt("v=STSv1; id=2026")
+        net_resolve.return_value = ["10.0.0.9"]
+        with patch("scanners.netguard._open") as op, self.assertRaises(MtaStsUnavailable):
+            check_mta_sts("example.com")
+        op.assert_not_called()
+
+    @patch("scanners.netguard.resolve_host")
+    @patch("scanners.email_security.dns.resolver.resolve")
+    def test_unresolvable_policy_host_raises(self, resolve, net_resolve):
+        resolve.return_value = _txt("v=STSv1; id=2026")
+        net_resolve.side_effect = ScannerValidationError("Host 'mta-sts.example.com' could not be resolved.")
+        with self.assertRaises(MtaStsUnavailable):
+            check_mta_sts("example.com")
+
+    @patch("scanners.email_security.safe_get")
+    @patch("scanners.email_security.dns.resolver.resolve")
+    def test_valid_enforce_policy(self, resolve, get):
+        resolve.return_value = _txt("v=STSv1; id=2026")
+        get.return_value = MagicMock(status_code=200, content=(
+            b"version: STSv1\nmode: enforce\nmx: mail.example.com\nmax_age: 86400\n"))
+        result = check_mta_sts("example.com")
+        self.assertTrue(result["valid"])
+        self.assertEqual(result["policy"]["mode"], "enforce")
+        self.assertFalse(get.call_args.kwargs["follow_redirects"])
+        self.assertIn("mta-sts.example.com/.well-known/mta-sts.txt", get.call_args.args[0])
+
+    @patch("scanners.email_security.safe_get")
+    @patch("scanners.email_security.dns.resolver.resolve")
+    def test_redirect_is_not_a_valid_policy(self, resolve, get):
+        resolve.return_value = _txt("v=STSv1; id=2026")
+        get.return_value = MagicMock(status_code=301, content=b"")
+        self.assertFalse(check_mta_sts("example.com")["valid"])
+
+    @patch("scanners.email_security.dns.resolver.resolve")
+    def test_dns_error_raises(self, resolve):
+        import dns.exception
+        resolve.side_effect = dns.exception.Timeout()
+        with self.assertRaises(MtaStsUnavailable):
+            check_mta_sts("example.com")
+
     @patch("scanners.email_security.has_mx_records", return_value=True)
-    @patch("scanners.email_security.check_mta_sts")
+    @patch("scanners.email_security.check_mta_sts", side_effect=MtaStsUnavailable("policy host not public"))
     @patch("scanners.email_security.check_dmarc", return_value={"valid": False, "error": "none"})
     @patch("scanners.email_security.check_spf", return_value={"valid": False, "error": "none"})
-    def test_mta_sts_skipped_when_policy_host_is_private(self, _spf, _dmarc, mta, _mx):
-        def fake_resolve(host):
-            return ["10.0.0.9"] if host.startswith("mta-sts.") else ["93.184.216.34"]
-
+    @patch("scanners.netguard.resolve_host", return_value=["93.184.216.34"])
+    def test_scan_skips_mta_sts_with_reason_when_unavailable(self, *_):
         class T:
             value = "example.com"
 
-        with patch("scanners.netguard.resolve_host", side_effect=fake_resolve):
-            result = EmailSecurityScanner().run(T())
-        mta.assert_not_called()
+        result = EmailSecurityScanner().run(T())
         self.assertNotIn("mta-sts", result.checks_run)
-        self.assertIn("mta-sts", [s["check"] for s in result.checks_skipped])
+        reasons = {s["check"]: s["reason"] for s in result.checks_skipped}
+        self.assertIn("not public", reasons["mta-sts"])
         self.assertFalse(any("MTA-STS" in f.title for f in result.findings))
 
     def test_rejects_url_instead_of_domain(self):

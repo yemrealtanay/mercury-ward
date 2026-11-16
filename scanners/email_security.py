@@ -13,11 +13,10 @@ from typing import Any, Dict, List, Optional
 import dns.exception
 import dns.resolver
 from checkdmarc.dmarc import check_dmarc
-from checkdmarc.mta_sts import check_mta_sts
 from checkdmarc.spf import check_spf
 
-from .base import BaseScanner, FindingData, ScannerValidationError, ScanResult
-from .netguard import assert_public_host
+from .base import BaseScanner, FindingData, ScannerRunError, ScannerValidationError, ScanResult
+from .netguard import assert_public_host, safe_get
 from .registry import scanners
 
 DNS_TIMEOUT_SECONDS = 5.0
@@ -130,6 +129,67 @@ def _dmarc_findings(dmarc: Optional[Dict[str, Any]], domain: str) -> List[Findin
     return findings
 
 
+class MtaStsUnavailable(Exception):
+    """MTA-STS could not be checked safely; reported as skipped, never as OK."""
+
+
+MTA_STS_MAX_BYTES = 64 * 1024
+
+
+def parse_mta_sts_policy(text: str) -> Dict[str, Any]:
+    """Parse an RFC 8461 policy file (``key: value`` lines, ``mx`` repeats)."""
+    policy: Dict[str, Any] = {"mx": []}
+    for line in text.splitlines():
+        key, sep, value = line.partition(":")
+        if not sep:
+            continue
+        key, value = key.strip().lower(), value.strip()
+        if key == "mx":
+            policy["mx"].append(value)
+        else:
+            policy[key] = value
+    return policy
+
+
+def check_mta_sts(domain: str, timeout: float = DNS_TIMEOUT_SECONDS) -> Dict[str, Any]:
+    """Check MTA-STS ourselves instead of via checkdmarc.
+
+    1. ``_mta-sts.<domain>`` TXT record (DNS only). None -> not deployed.
+    2. Policy from ``https://mta-sts.<domain>/.well-known/mta-sts.txt`` through
+       ``safe_get``: DNS-pinned, public addresses only, no redirects (RFC 8461),
+       64 KB cap. checkdmarc fetched it with its own resolver, which re-resolved
+       the name after our check (DNS rebinding).
+
+    Raises MtaStsUnavailable when the check cannot be completed safely.
+    """
+    try:
+        answers = dns.resolver.resolve(f"_mta-sts.{domain}", "TXT", lifetime=timeout)
+    except (dns.resolver.NXDOMAIN, dns.resolver.NoAnswer):
+        return {"valid": False, "error": "no _mta-sts TXT record"}
+    except dns.exception.DNSException as exc:
+        raise MtaStsUnavailable(f"DNS lookup for _mta-sts failed: {exc}") from exc
+    records = [b"".join(r.strings).decode("utf-8", "replace") for r in answers]
+    sts = [r for r in records if r.replace(" ", "").lower().startswith("v=stsv1")]
+    if not sts:
+        return {"valid": False, "error": "no v=STSv1 TXT record"}
+    url = f"https://mta-sts.{domain}/.well-known/mta-sts.txt"
+    try:
+        resp = safe_get(url, max_bytes=MTA_STS_MAX_BYTES, follow_redirects=False)
+    except ScannerValidationError as exc:
+        raise MtaStsUnavailable(f"policy host not public or not resolvable: {exc}") from exc
+    except ScannerRunError as exc:
+        raise MtaStsUnavailable(f"policy download failed: {exc}") from exc
+    if resp.status_code != 200:
+        return {"valid": False, "record": sts[0],
+                "error": f"policy returned HTTP {resp.status_code} (redirects are not allowed)"}
+    policy = parse_mta_sts_policy(resp.content.decode("utf-8", "replace"))
+    valid = (policy.get("version") == "STSv1"
+             and policy.get("mode") in {"enforce", "testing", "none"}
+             and bool(policy.get("max_age")))
+    return {"valid": valid, "record": sts[0], "policy": policy,
+            "error": None if valid else "policy file is invalid"}
+
+
 def _mta_sts_findings(mta_sts: Optional[Dict[str, Any]], domain: str) -> List[FindingData]:
     if not mta_sts or not mta_sts.get("valid"):
         return [_finding(
@@ -139,6 +199,13 @@ def _mta_sts_findings(mta_sts: Optional[Dict[str, Any]], domain: str) -> List[Fi
             domain=domain, record_type="MTA-STS",
         )]
     mode = str((mta_sts.get("policy") or {}).get("mode") or "").lower()
+    if mode == "none":
+        return [_finding(
+            "low", "MTA-STS policy is disabled (mode: none)",
+            "The policy exists but tells senders not to enforce TLS, so it gives no "
+            "protection.",
+            domain=domain, record_type="MTA-STS", observed=mode,
+        )]
     if mode == "testing":
         return [_finding(
             "info", "MTA-STS policy is in testing mode",
@@ -154,13 +221,16 @@ def check_email_security(
     dmarc: Optional[Dict[str, Any]] = None,
     mta_sts: Optional[Dict[str, Any]] = None,
     domain: str = "",
+    mta_sts_checked: bool = True,
 ) -> List[FindingData]:
-    """Return findings for the given checkdmarc results (``None`` = not found)."""
-    return (
-        _spf_findings(spf, domain)
-        + _dmarc_findings(dmarc, domain)
-        + _mta_sts_findings(mta_sts, domain)
-    )
+    """Return findings for the given results (``None`` = not found).
+
+    ``mta_sts_checked=False`` means MTA-STS was skipped: no finding either way.
+    """
+    findings = _spf_findings(spf, domain) + _dmarc_findings(dmarc, domain)
+    if mta_sts_checked:
+        findings += _mta_sts_findings(mta_sts, domain)
+    return findings
 
 
 def has_mx_records(domain: str) -> bool | None:
@@ -204,33 +274,26 @@ class EmailSecurityScanner(BaseScanner):
         spf = check_spf(domain, timeout=DNS_TIMEOUT_SECONDS)
         dmarc = check_dmarc(domain, timeout=DNS_TIMEOUT_SECONDS)
 
-        # checkdmarc downloads the MTA-STS policy from https://mta-sts.<domain>
-        # itself, outside safe_get. Make sure that host is not internal first.
-        mta_sts = None
+        mta_sts: Optional[Dict[str, Any]] = None
+        mta_skip_reason: Optional[str] = None
         has_mx = has_mx_records(domain)
         if has_mx is False:
             # MTA-STS only protects inbound mail; without MX the domain receives
             # no email, so reporting it as missing would be a false positive.
-            checks_run.remove("mta-sts")
-            skipped.append({"check": "mta-sts", "reason": "domain has no MX records (does not receive email)"})
-            mta_sts = "skipped"
-        if mta_sts is None:
+            mta_skip_reason = "domain has no MX records (does not receive email)"
+        else:
             try:
-                assert_public_host(f"mta-sts.{domain}")
-            except ScannerValidationError as exc:
-                if "could not be resolved" not in str(exc):
-                    checks_run.remove("mta-sts")
-                    skipped.append({"check": "mta-sts", "reason": f"policy host not public: {exc}"})
-                    mta_sts = "skipped"
-        if mta_sts is None:
-            mta_sts = check_mta_sts(domain, timeout=DNS_TIMEOUT_SECONDS)
+                mta_sts = check_mta_sts(domain, timeout=DNS_TIMEOUT_SECONDS)
+            except MtaStsUnavailable as exc:
+                mta_skip_reason = str(exc)
+        if mta_skip_reason:
+            checks_run.remove("mta-sts")
+            skipped.append({"check": "mta-sts", "reason": mta_skip_reason})
 
         findings = check_email_security(
-            spf=spf, dmarc=dmarc, mta_sts=None if mta_sts == "skipped" else mta_sts,
-            domain=domain,
+            spf=spf, dmarc=dmarc, mta_sts=mta_sts, domain=domain,
+            mta_sts_checked=mta_skip_reason is None,
         )
-        if mta_sts == "skipped":
-            findings = [f for f in findings if f.evidence.get("record_type") != "MTA-STS"]
 
         return ScanResult(
             findings=findings,
