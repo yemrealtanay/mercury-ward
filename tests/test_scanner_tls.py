@@ -73,7 +73,7 @@ class CheckTlsCertificateTests(SimpleTestCase):
         self.assertEqual(findings[0].severity, "medium")
 
     def test_checks_and_skipped(self):
-        self.assertEqual(CHECKS, ["certificate-expiry", "hostname-match", "certificate-chain", "tls-version"])
+        self.assertEqual(CHECKS, ["certificate-expiry", "hostname-match", "certificate-chain", "negotiated-protocol"])
         self.assertEqual(WEAK_SKIPPED["check"], "weak-protocols-and-ciphers")
         self.assertIn("testssl.sh", WEAK_SKIPPED["reason"])
 

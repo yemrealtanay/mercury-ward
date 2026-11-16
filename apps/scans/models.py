@@ -159,7 +159,7 @@ class Finding(models.Model):
 
     @classmethod
     def sorted_findings(cls, findings: Iterable["Finding"]) -> List["Finding"]:
-        """Return findings most-severe first, newest first within a severity."""
+        """Return findings most-severe first, oldest first within a severity."""
         return sorted(
             findings,
             key=lambda f: (-f.severity_rank, f.pk or 0),

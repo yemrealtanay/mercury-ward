@@ -41,6 +41,10 @@ CELERY_ACCEPT_CONTENT = ['json']
 CELERY_TASK_SERIALIZER = 'json'
 CELERY_RESULT_SERIALIZER = 'json'
 CELERY_TIMEZONE = 'UTC'
+# A scan may never hold a worker forever: soft limit -> the task records a
+# failure; hard limit -> the worker process is killed and replaced.
+CELERY_TASK_SOFT_TIME_LIMIT = int(os.environ.get('SCAN_SOFT_TIME_LIMIT', '300'))
+CELERY_TASK_TIME_LIMIT = int(os.environ.get('SCAN_HARD_TIME_LIMIT', '360'))
 
 INSTALLED_APPS = [
     'django.contrib.admin',

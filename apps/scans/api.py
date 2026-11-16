@@ -5,8 +5,10 @@ Endpoints
 POST /api/scans/        create a target (get-or-create) + scan, enqueue it
 GET  /api/scans/<uuid>/ read one scan with its findings
 
-Auth is deliberately out of scope for this local-dev skeleton: the POST view is
-CSRF-exempt and unauthenticated, and ``requested_by`` is taken from the body.
+Both endpoints require a logged-in user unless ``SCAN_API_REQUIRE_AUTH`` is
+False (local development only). The POST view is CSRF-exempt because it only
+accepts JSON; the operator is taken from the session, not from the body, when
+a user is logged in. Every request, accepted or rejected, is audit-logged.
 """
 
 from __future__ import annotations

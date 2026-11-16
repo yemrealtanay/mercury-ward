@@ -12,7 +12,7 @@ from apps.scans.models import AuditLog, Scan, Target
 from apps.scans.policy import ScanNotAllowed, assert_scan_allowed
 from apps.scans.tasks import run_scan
 from scanners.base import BaseScanner, FindingData, ScannerValidationError, ScanResult
-from scanners.netguard import assert_public_host, safe_get
+from scanners.netguard import assert_public_host, assert_public_url, safe_get
 from scanners.registry import scanners
 
 POST_URL = "/api/scans/"
@@ -92,19 +92,108 @@ class NetGuardTests(TestCase):
     def test_private_allowed_only_when_setting_is_on(self):
         assert_public_host("127.0.0.1")
 
-    @patch("scanners.netguard.requests.get")
-    def test_redirect_to_private_address_is_blocked(self, get):
-        redirect = MagicMock(is_redirect=True, headers={"location": "http://169.254.169.254/"})
-        get.return_value = redirect
+    @patch("scanners.netguard._open")
+    def test_redirect_to_private_address_is_blocked(self, op):
+        op.return_value = (MagicMock(), _raw(302, {"Location": "http://169.254.169.254/"}))
         with self.assertRaises(ScannerValidationError):
             safe_get("http://93.184.216.34/")
-        self.assertEqual(get.call_count, 1)
+        self.assertEqual(op.call_count, 1)
 
-    @patch("scanners.netguard.requests.get")
-    def test_sends_identifying_user_agent(self, get):
-        get.return_value = MagicMock(is_redirect=False, headers={})
+    @patch("scanners.netguard._open")
+    def test_sends_identifying_user_agent(self, op):
+        op.return_value = (MagicMock(), _raw(200, {}))
         safe_get("http://93.184.216.34/")
-        self.assertIn("Mercuryward", get.call_args.kwargs["headers"]["User-Agent"])
+        self.assertIn("Mercuryward", op.call_args.kwargs["user_agent"])
+
+
+def _raw(status, headers, body=b""):
+    raw = MagicMock()
+    raw.status = status
+    raw.headers.items.return_value = list(headers.items())
+    chunks = [body[i:i + 65536] for i in range(0, len(body), 65536)] + [b""]
+    raw.read.side_effect = chunks
+    return raw
+
+
+@override_settings(SCAN_ALLOW_PRIVATE_TARGETS=False)
+class DnsPinningTests(TestCase):
+    """The resolved IP is checked once and then used for the connection."""
+
+    @patch("scanners.netguard._open")
+    @patch("scanners.netguard.resolve_host")
+    def test_rebinding_answer_is_never_used(self, resolve, op):
+        # A TTL=0 attacker domain: public on the first lookup, internal after.
+        resolve.side_effect = [["93.184.216.34"], ["169.254.169.254"]]
+        op.return_value = (MagicMock(), _raw(200, {}))
+        safe_get("https://rebind.example.com/")
+        self.assertEqual(resolve.call_count, 1)
+        args = op.call_args.args
+        self.assertEqual(args[1], "93.184.216.34")      # connect to the checked IP
+        self.assertEqual(args[2], "rebind.example.com")  # Host header / SNI
+
+    @patch("scanners.netguard._open")
+    @patch("scanners.netguard.resolve_host", return_value=["93.184.216.34", "10.0.0.7"])
+    def test_any_private_address_blocks(self, _resolve, op):
+        with self.assertRaises(ScannerValidationError):
+            safe_get("https://mixed.example.com/")
+        op.assert_not_called()
+
+    @patch("scanners.netguard._open")
+    @patch("scanners.netguard.resolve_host")
+    def test_each_redirect_hop_is_resolved_and_checked(self, resolve, op):
+        resolve.side_effect = [["93.184.216.34"], ["10.0.0.5"]]
+        op.return_value = (MagicMock(), _raw(301, {"Location": "https://inner.example.com/"}))
+        with self.assertRaises(ScannerValidationError):
+            safe_get("https://outer.example.com/")
+        self.assertEqual(op.call_count, 1)
+
+    def test_ipv4_mapped_ipv6_is_not_public(self):
+        with self.assertRaises(ScannerValidationError):
+            assert_public_host("::ffff:127.0.0.1")
+        with self.assertRaises(ScannerValidationError):
+            assert_public_host("::ffff:169.254.169.254")
+
+
+@override_settings(SCAN_ALLOW_PRIVATE_TARGETS=False)
+class PortAndSizeLimitTests(TestCase):
+    def test_non_default_ports_are_rejected(self):
+        for url in ["https://93.184.216.34:22/", "http://93.184.216.34:6379/",
+                    "https://93.184.216.34:8443/", "http://93.184.216.34:443/"]:
+            with self.subTest(url=url), self.assertRaises(ScannerValidationError):
+                assert_public_url(url)
+
+    def test_default_ports_are_allowed(self):
+        assert_public_url("https://93.184.216.34:443/")
+        assert_public_url("http://93.184.216.34/")
+
+    def test_other_schemes_are_rejected(self):
+        for url in ["ftp://93.184.216.34/", "gopher://93.184.216.34/", "file:///etc/passwd"]:
+            with self.subTest(url=url), self.assertRaises(ScannerValidationError):
+                assert_public_url(url)
+
+    @patch("scanners.netguard._open")
+    def test_body_is_capped(self, op):
+        op.return_value = (MagicMock(), _raw(200, {}, b"x" * 300_000))
+        resp = safe_get("http://93.184.216.34/", max_bytes=100_000)
+        self.assertEqual(len(resp.content), 100_000)
+        self.assertTrue(resp.truncated)
+
+    @patch("scanners.netguard._open")
+    def test_max_bytes_zero_reads_no_body(self, op):
+        raw = _raw(200, {"X-Test": "1"}, b"secret body")
+        op.return_value = (MagicMock(), raw)
+        resp = safe_get("http://93.184.216.34/", max_bytes=0)
+        self.assertEqual(resp.content, b"")
+        raw.read.assert_not_called()
+
+    @patch("scanners.netguard.time.monotonic")
+    @patch("scanners.netguard._open")
+    def test_slow_body_hits_the_deadline(self, op, clock):
+        clock.side_effect = [0, 0, 0, 100, 100, 100]
+        op.return_value = (MagicMock(), _raw(200, {}, b"y" * 200_000))
+        from scanners.base import ScannerRunError
+        with self.assertRaises(ScannerRunError):
+            safe_get("http://93.184.216.34/", timeout=10)
 
 
 class PolicyTests(TestCase):
