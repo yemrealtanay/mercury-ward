@@ -147,6 +147,38 @@ class DnsPinningTests(TestCase):
             safe_get("https://outer.example.com/")
         self.assertEqual(op.call_count, 1)
 
+    @patch("scanners.netguard._open")
+    @patch("scanners.netguard.resolve_host", return_value=["2a0e:ac00::1", "93.184.216.34"])
+    def test_ipv4_first_and_fallback_between_checked_addresses(self, _resolve, op):
+        import urllib3
+        calls = []
+
+        def fake_open(scheme, ip, host, port, path, **kw):
+            calls.append(ip)
+            if ip == "93.184.216.34":
+                raise urllib3.exceptions.NewConnectionError(None, "network is unreachable")
+            return MagicMock(), _raw(200, {})
+
+        op.side_effect = fake_open
+        resp = safe_get("https://dual.example.com/")
+        self.assertEqual(calls, ["93.184.216.34", "2a0e:ac00::1"])
+        self.assertEqual(resp.ip, "2a0e:ac00::1")
+
+    @patch("scanners.netguard._open")
+    @patch("scanners.netguard.resolve_host", return_value=["93.184.216.34"])
+    def test_all_addresses_unreachable_fails_clearly(self, _resolve, op):
+        import urllib3
+        from scanners.base import ScannerRunError
+        op.side_effect = urllib3.exceptions.NewConnectionError(None, "unreachable")
+        with self.assertRaises(ScannerRunError) as ctx:
+            safe_get("https://down.example.com/")
+        self.assertIn("no address could be reached", str(ctx.exception))
+
+    def test_connect_order_puts_ipv4_first(self):
+        from scanners.netguard import connect_order
+        self.assertEqual(connect_order(["2001:db8::1", "93.184.216.34", "2001:db8::2", "1.1.1.1"]),
+                         ["93.184.216.34", "1.1.1.1", "2001:db8::1", "2001:db8::2"])
+
     def test_ipv4_mapped_ipv6_is_not_public(self):
         with self.assertRaises(ScannerValidationError):
             assert_public_host("::ffff:127.0.0.1")

@@ -96,6 +96,20 @@ def public_addresses(host: Optional[str]) -> List[str]:
     return addresses
 
 
+def connect_order(addresses: List[str]) -> List[str]:
+    """IPv4 first, then IPv6, keeping resolver order within each family.
+
+    Many hosts (Docker, some networks) have no IPv6 route; trying IPv4 first
+    avoids "network unreachable" when a name has both.
+    """
+    def family(addr: str) -> int:
+        try:
+            return 0 if ipaddress.ip_address(addr).version == 4 else 1
+        except ValueError:
+            return 2
+    return sorted(addresses, key=family)
+
+
 def assert_public_host(host: Optional[str]) -> None:
     """Raise ScannerValidationError unless ``host`` only resolves to public IPs."""
     public_addresses(host)
@@ -205,13 +219,31 @@ def safe_get(url: str, *, timeout: float = REQUEST_TIMEOUT_SECONDS,
     history: List[str] = []
     for _ in range(MAX_REDIRECTS + 1):
         scheme, host, port, path = check_url(current)
-        ip = public_addresses(host)[0]
+        addresses = connect_order(public_addresses(host))
         if time.monotonic() > deadline:
             raise ScannerRunError("Request took too long (deadline exceeded).")
-        pool = None
+        pool = raw = ip = None
+        errors = []
+        # Every address was checked above; try them in order until one
+        # connects. Only connection failures move on to the next address.
+        for ip in addresses:
+            try:
+                pool, raw = _open(scheme, ip, host, port, path,
+                                  timeout=timeout, user_agent=user_agent)
+                break
+            except (urllib3.exceptions.NewConnectionError,
+                    urllib3.exceptions.ConnectTimeoutError) as exc:
+                errors.append(f"{ip}: {exc}")
+                pool = raw = None
+                continue
+            except (urllib3.exceptions.HTTPError, OSError) as exc:
+                raise ScannerRunError(f"HTTP request to {current} failed: {exc}") from exc
+        if raw is None:
+            raise ScannerRunError(
+                f"HTTP request to {current} failed: no address could be reached ("
+                + "; ".join(errors) + ")"
+            )
         try:
-            pool, raw = _open(scheme, ip, host, port, path,
-                              timeout=timeout, user_agent=user_agent)
             status = raw.status
             headers = dict(raw.headers.items())
             location = next((v for k, v in headers.items() if k.lower() == "location"), None)
