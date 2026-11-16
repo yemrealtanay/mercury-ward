@@ -19,7 +19,7 @@ from .base import (
     ScannerValidationError,
     coerce_headers,
 )
-from .netguard import assert_public_host, safe_get
+from .netguard import assert_public_url, safe_get
 from .registry import scanners
 
 #: Checks performed by check_headers(), reported in the coverage section.
@@ -202,8 +202,9 @@ class HttpHeadersScanner(BaseScanner):
             )
         if not parts.hostname:
             raise ScannerValidationError("Target value has no host to scan.")
-        # SSRF guard: refuse private / loopback / link-local / metadata hosts.
-        assert_public_host(parts.hostname)
+        # SSRF guard: default port only; refuse private / loopback /
+        # link-local / metadata hosts.
+        assert_public_url(candidate)
 
     @staticmethod
     def build_url(value: str) -> str:
@@ -215,12 +216,12 @@ class HttpHeadersScanner(BaseScanner):
     def run(self, target, *, scan=None) -> ScanResult:
         url = self.build_url(target.value)
         started = time.perf_counter()
-        # safe_get re-checks every redirect hop against the SSRF guard.
-        response = safe_get(url)
+        # safe_get pins the resolved IP, re-checks every redirect hop and, with
+        # max_bytes=0, never downloads the body: only headers are needed.
+        response = safe_get(url, max_bytes=0)
 
         elapsed_ms = int((time.perf_counter() - started) * 1000)
         findings = check_headers(response.headers, url=response.url or url)
-        response.close()
 
         return ScanResult(
             findings=findings,
