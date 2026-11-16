@@ -39,6 +39,10 @@ _NO_CHECK_TIME = 0x200000
 _DATE_ERRORS = {9, 10}
 #: Trust store override for tests (None = system / certifi defaults).
 CA_FILE = None
+
+
+class _Unreachable(Exception):
+    """The TCP connection to one address failed; the next address is tried."""
 WEAK_SKIPPED = {
     "check": "weak-protocols-and-ciphers",
     "reason": "full protocol/cipher enumeration not implemented yet (planned: testssl.sh)",
@@ -179,10 +183,10 @@ class TlsCertificateScanner(BaseScanner):
     def validate(self, target) -> None:
         assert_public_host(_host_from_target(getattr(target, "value", "")))
 
-    def _pick_ip(self, host: str) -> str:
-        # Resolve once; every address must be public. We connect to this IP,
-        # so a second (rebinding) DNS answer is never used.
-        return netguard.public_addresses(host)[0]
+    def _addresses(self, host: str) -> List[str]:
+        # Resolve once; every address must be public. We connect to these IPs
+        # (IPv4 first), so a second (rebinding) DNS answer is never used.
+        return netguard.connect_order(netguard.public_addresses(host))
 
     def _handshake(self, host: str, ip: str, verify: bool,
                    ignore_dates: bool = False) -> Tuple[bytes, str]:
@@ -192,7 +196,11 @@ class TlsCertificateScanner(BaseScanner):
             context.verify_mode = ssl.CERT_NONE
         elif ignore_dates:
             context.verify_flags = context.verify_flags | _NO_CHECK_TIME
-        with socket.create_connection((ip, PORT), timeout=CONNECT_TIMEOUT_SECONDS) as sock:
+        try:
+            sock = socket.create_connection((ip, PORT), timeout=CONNECT_TIMEOUT_SECONDS)
+        except OSError as exc:
+            raise _Unreachable(f"{ip}: {exc}") from exc
+        with sock:
             with context.wrap_socket(sock, server_hostname=host) as tls:
                 return tls.getpeercert(binary_form=True), tls.version() or ""
 
@@ -216,6 +224,8 @@ class TlsCertificateScanner(BaseScanner):
                     except ssl.SSLCertVerificationError:
                         chain_trusted = False
                 der, protocol = self._handshake(host, ip, verify=False)
+        except _Unreachable:
+            raise
         except (OSError, ssl.SSLError) as exc:
             raise ScannerRunError(f"TLS connection to {host}:{PORT} failed: {exc}") from exc
         data = parse_certificate(der)
@@ -224,8 +234,18 @@ class TlsCertificateScanner(BaseScanner):
 
     def run(self, target, *, scan=None) -> ScanResult:
         host = _host_from_target(target.value)
-        ip = self._pick_ip(host)
-        cert, protocol = self._connect(host, ip)
+        errors = []
+        for ip in self._addresses(host):
+            try:
+                cert, protocol = self._connect(host, ip)
+                break
+            except _Unreachable as exc:
+                errors.append(str(exc))
+        else:
+            raise ScannerRunError(
+                f"TLS connection to {host}:{PORT} failed: no address could be reached ("
+                + "; ".join(errors) + ")"
+            )
         findings = check_tls_certificate(**cert, protocol=protocol, hostname=host)
         return ScanResult(
             findings=findings,

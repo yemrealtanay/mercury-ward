@@ -151,3 +151,26 @@ class TlsTargetTests(SimpleTestCase):
 
         with self.assertRaises(ScannerValidationError):
             tls.TlsCertificateScanner().validate(T())
+
+
+class TlsAddressFallbackTests(SimpleTestCase):
+    @patch("scanners.netguard.resolve_host", return_value=["2a0e:ac00::1", "93.184.216.34"])
+    def test_unreachable_address_falls_back_to_next(self, _resolve):
+        scanner = tls.TlsCertificateScanner()
+        seen = []
+
+        def fake_connect(host, ip):
+            seen.append(ip)
+            if ip == "93.184.216.34":
+                raise tls._Unreachable(f"{ip}: unreachable")
+            return ({"not_before": NOW - DAY, "not_after": NOW + 90 * DAY, "subject_cn": "example.com",
+                     "san": ["example.com"], "issuer_cn": "CA", "is_self_signed": False,
+                     "chain_trusted": True}, "TLSv1.3")
+
+        class T:
+            value = "example.com"
+
+        with patch.object(scanner, "_connect", side_effect=fake_connect):
+            result = scanner.run(T())
+        self.assertEqual(seen, ["93.184.216.34", "2a0e:ac00::1"])
+        self.assertEqual(result.metadata["ip"], "2a0e:ac00::1")
