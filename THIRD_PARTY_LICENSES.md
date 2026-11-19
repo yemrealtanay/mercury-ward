@@ -17,6 +17,7 @@ Mercuryward is MIT-licensed. Direct dependencies and how they are used:
 | checkdmarc | Apache-2.0 | SPF and DMARC checks |
 | cryptography | Apache-2.0 or BSD-3-Clause | Certificate parsing |
 | dnspython | ISC | DNS lookups (via checkdmarc) |
+| PyYAML | MIT | Loads the explanation library (`explanations/findings.yaml`) |
 
 Planned, called as separate processes only: nuclei, subfinder, httpx, dnsx
 (MIT); testssl.sh (GPL-2.0, never embedded). Not used: sslyze (AGPL-3.0).

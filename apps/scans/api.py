@@ -71,6 +71,7 @@ def _serialize_scan(scan: Scan, *, include_findings: bool = True) -> Dict[str, A
             {
                 "id": finding.pk,
                 "severity": finding.severity,
+                "code": finding.code,
                 "title": finding.title,
                 "description": finding.description,
                 "location": finding.location,

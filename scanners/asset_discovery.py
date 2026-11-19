@@ -46,6 +46,12 @@ CT_SOURCES = ("crt.sh", "certspotter")
 #: Checks reported in the coverage section.
 CHECKS = ["certificate-transparency", "dns-resolution"]
 
+#: Stable finding codes this scanner can emit (see explanations/findings.yaml).
+FINDING_CODES = [
+    "asset-discovery.hosts-discovered",
+    "asset-discovery.non-prod-host-exposed",
+]
+
 #: Always skipped – this is passive discovery only.
 BRUTEFORCE_SKIPPED = {
     "check": "subdomain-bruteforce",
@@ -267,6 +273,7 @@ class AssetDiscoveryScanner(BaseScanner):
             if public and _is_non_prod(hostname):
                 non_prod_findings.append(
                     FindingData(
+                        code="asset-discovery.non-prod-host-exposed",
                         severity="low",
                         title=f"Possible non-production host exposed: {hostname}",
                         description=(
@@ -282,6 +289,7 @@ class AssetDiscoveryScanner(BaseScanner):
 
         findings: List[FindingData] = [
             FindingData(
+                code="asset-discovery.hosts-discovered",
                 severity="info",
                 title=f"Discovered {len(assets)} hostname(s) via certificate transparency",
                 description=(

@@ -139,6 +139,9 @@ class Finding(models.Model):
         db_index=True,
     )
     title = models.CharField(max_length=255)
+    #: Stable finding code ``<scanner-slug>.<short-kebab-name>`` used to look up
+    #: the hand-written explanation. Blank for rows created before S1-07.
+    code = models.CharField(max_length=100, blank=True, db_index=True)
     description = models.TextField(blank=True)
     location = models.CharField(max_length=1024, blank=True)
     evidence = models.JSONField(default=dict, blank=True)

@@ -23,14 +23,32 @@ DNS_TIMEOUT_SECONDS = 5.0
 MAX_SPF_LOOKUPS = 10
 
 CHECKS = ["spf", "dmarc", "mta-sts"]
+#: Stable finding codes this scanner can emit (see explanations/findings.yaml).
+FINDING_CODES = [
+    "email-security.spf-missing",
+    "email-security.spf-multiple-records",
+    "email-security.spf-invalid",
+    "email-security.spf-allows-all",
+    "email-security.spf-neutral-all",
+    "email-security.spf-too-many-lookups",
+    "email-security.dmarc-missing",
+    "email-security.dmarc-invalid",
+    "email-security.dmarc-policy-none",
+    "email-security.dmarc-no-rua",
+    "email-security.mta-sts-missing",
+    "email-security.mta-sts-mode-none",
+    "email-security.mta-sts-testing",
+]
+
 DKIM_SKIPPED = {
     "check": "dkim",
     "reason": "selector unknown; DKIM cannot be verified without it",
 }
 
 
-def _finding(severity, title, description, *, domain, record_type, observed=None):
+def _finding(code, severity, title, description, *, domain, record_type, observed=None):
     return FindingData(
+        code=f"email-security.{code}",
         severity=severity,
         title=title,
         description=description,
@@ -46,7 +64,7 @@ def _missing(result: Optional[Dict[str, Any]]) -> bool:
 def _spf_findings(spf: Optional[Dict[str, Any]], domain: str) -> List[FindingData]:
     if _missing(spf):
         return [_finding(
-            "medium", "Missing SPF record",
+            "spf-missing", "medium", "Missing SPF record",
             "No SPF record was found, so anyone can send email that appears to come "
             "from this domain.",
             domain=domain, record_type="SPF",
@@ -56,13 +74,13 @@ def _spf_findings(spf: Optional[Dict[str, Any]], domain: str) -> List[FindingDat
     if not spf.get("valid"):
         if "multiple" in error.lower():
             return [_finding(
-                "medium", "Multiple SPF records",
+                "spf-multiple-records", "medium", "Multiple SPF records",
                 "More than one SPF record is published. Receivers treat this as an "
                 "error and SPF fails for every message.",
                 domain=domain, record_type="SPF", observed=record,
             )]
         return [_finding(
-            "medium", "Invalid SPF record",
+            "spf-invalid", "medium", "Invalid SPF record",
             f"The SPF record could not be evaluated: {error or 'unknown error'}.",
             domain=domain, record_type="SPF", observed=record,
         )]
@@ -71,14 +89,14 @@ def _spf_findings(spf: Optional[Dict[str, Any]], domain: str) -> List[FindingDat
     all_mechanism = ((spf.get("parsed") or {}).get("all") or "").lower()
     if all_mechanism == "pass":
         findings.append(_finding(
-            "high", "SPF record allows any sender (+all)",
+            "spf-allows-all", "high", "SPF record allows any sender (+all)",
             "The SPF record ends with +all, which authorises every server on the "
             "internet to send email for this domain.",
             domain=domain, record_type="SPF", observed=record,
         ))
     elif all_mechanism == "neutral":
         findings.append(_finding(
-            "low", "SPF record is neutral for unlisted senders (?all)",
+            "spf-neutral-all", "low", "SPF record is neutral for unlisted senders (?all)",
             "?all tells receivers to make no judgement about unlisted servers, so "
             "spoofed mail is not rejected. Use ~all or -all.",
             domain=domain, record_type="SPF", observed=record,
@@ -86,7 +104,7 @@ def _spf_findings(spf: Optional[Dict[str, Any]], domain: str) -> List[FindingDat
     lookups = spf.get("dns_lookups")
     if isinstance(lookups, int) and lookups > MAX_SPF_LOOKUPS:
         findings.append(_finding(
-            "medium", f"SPF record exceeds {MAX_SPF_LOOKUPS} DNS lookups",
+            "spf-too-many-lookups", "medium", f"SPF record exceeds {MAX_SPF_LOOKUPS} DNS lookups",
             f"The record needs {lookups} DNS lookups; above {MAX_SPF_LOOKUPS} "
             "receivers return a permanent error and SPF fails.",
             domain=domain, record_type="SPF", observed=record,
@@ -97,7 +115,7 @@ def _spf_findings(spf: Optional[Dict[str, Any]], domain: str) -> List[FindingDat
 def _dmarc_findings(dmarc: Optional[Dict[str, Any]], domain: str) -> List[FindingData]:
     if _missing(dmarc):
         return [_finding(
-            "medium", "Missing DMARC record",
+            "dmarc-missing", "medium", "Missing DMARC record",
             "No DMARC record was found, so receivers have no instruction for mail "
             "that fails SPF/DKIM and spoofing goes unreported.",
             domain=domain, record_type="DMARC",
@@ -105,7 +123,7 @@ def _dmarc_findings(dmarc: Optional[Dict[str, Any]], domain: str) -> List[Findin
     record = dmarc.get("record")
     if not dmarc.get("valid"):
         return [_finding(
-            "medium", "Invalid DMARC record",
+            "dmarc-invalid", "medium", "Invalid DMARC record",
             f"The DMARC record could not be parsed: {dmarc.get('error') or 'unknown error'}.",
             domain=domain, record_type="DMARC", observed=record,
         )]
@@ -114,14 +132,14 @@ def _dmarc_findings(dmarc: Optional[Dict[str, Any]], domain: str) -> List[Findin
     policy = str((tags.get("p") or {}).get("value") or "").lower()
     if policy == "none":
         findings.append(_finding(
-            "medium", "DMARC policy is p=none",
+            "dmarc-policy-none", "medium", "DMARC policy is p=none",
             "p=none only monitors: spoofed mail is still delivered. Move to "
             "p=quarantine or p=reject once reports look clean.",
             domain=domain, record_type="DMARC", observed=record,
         ))
     if not (tags.get("rua") or {}).get("value"):
         findings.append(_finding(
-            "low", "DMARC record has no rua reporting address",
+            "dmarc-no-rua", "low", "DMARC record has no rua reporting address",
             "Without a rua address you receive no aggregate reports, so abuse of "
             "the domain goes unnoticed.",
             domain=domain, record_type="DMARC", observed=record,
@@ -193,7 +211,7 @@ def check_mta_sts(domain: str, timeout: float = DNS_TIMEOUT_SECONDS) -> Dict[str
 def _mta_sts_findings(mta_sts: Optional[Dict[str, Any]], domain: str) -> List[FindingData]:
     if not mta_sts or not mta_sts.get("valid"):
         return [_finding(
-            "low", "Missing MTA-STS policy",
+            "mta-sts-missing", "low", "Missing MTA-STS policy",
             "Without MTA-STS, mail sent to this domain can be downgraded to an "
             "unencrypted connection by an attacker on the network path.",
             domain=domain, record_type="MTA-STS",
@@ -201,14 +219,14 @@ def _mta_sts_findings(mta_sts: Optional[Dict[str, Any]], domain: str) -> List[Fi
     mode = str((mta_sts.get("policy") or {}).get("mode") or "").lower()
     if mode == "none":
         return [_finding(
-            "low", "MTA-STS policy is disabled (mode: none)",
+            "mta-sts-mode-none", "low", "MTA-STS policy is disabled (mode: none)",
             "The policy exists but tells senders not to enforce TLS, so it gives no "
             "protection.",
             domain=domain, record_type="MTA-STS", observed=mode,
         )]
     if mode == "testing":
         return [_finding(
-            "info", "MTA-STS policy is in testing mode",
+            "mta-sts-testing", "info", "MTA-STS policy is in testing mode",
             "The policy only reports failures; switch to mode: enforce when ready.",
             domain=domain, record_type="MTA-STS", observed=mode,
         )]

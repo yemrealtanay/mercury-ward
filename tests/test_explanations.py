@@ -1,0 +1,202 @@
+"""Tests for the explanation library and stable finding codes (no internet)."""
+
+import re
+from datetime import datetime, timedelta, timezone
+from unittest.mock import patch
+
+from django.test import SimpleTestCase, TestCase, override_settings
+
+from apps.scans.models import Finding, Scan, Target
+from apps.scans.tasks import run_scan
+from explanations import loader
+from explanations.loader import REQUIRED_FIELDS, TEXT_FIELDS, get_explanation
+from scanners import asset_discovery, email_security, http_headers, tls_certificate
+from scanners.base import (
+    FINDING_CODE_RE,
+    BaseScanner,
+    FindingData,
+    ScanResult,
+)
+from scanners.registry import scanners
+
+SCANNER_MODULES = {
+    "http-headers": http_headers,
+    "email-security": email_security,
+    "tls-certificate": tls_certificate,
+    "asset-discovery": asset_discovery,
+}
+ALL_CODES = [code for module in SCANNER_MODULES.values() for code in module.FINDING_CODES]
+
+
+def _emitted_header_codes():
+    cases = [
+        {},  # everything missing
+        {"Strict-Transport-Security": "max-age=0",
+         "Content-Security-Policy-Report-Only": "default-src 'self'",
+         "X-Frame-Options": "ALLOW-FROM https://a.example",
+         "Server": "nginx/1.25.3"},
+    ]
+    return {f.code for h in cases for f in http_headers.check_headers(h, url="https://x.test")}
+
+
+def _emitted_email_codes():
+    findings = []
+    findings += email_security.check_email_security(domain="x.test")  # all missing
+    findings += email_security.check_email_security(
+        spf={"valid": False, "record": "v=spf1", "error": "Multiple SPF records"},
+        dmarc={"valid": False, "record": "v=DMARC1", "error": "bad"},
+        mta_sts={"valid": True, "policy": {"mode": "none"}},
+        domain="x.test",
+    )
+    findings += email_security.check_email_security(
+        spf={"valid": False, "record": "v=spf1 x", "error": "syntax"},
+        dmarc={"valid": True, "record": "v=DMARC1; p=none",
+               "tags": {"p": {"value": "none"}}},
+        mta_sts={"valid": True, "policy": {"mode": "testing"}},
+        domain="x.test",
+    )
+    findings += email_security.check_email_security(
+        spf={"valid": True, "record": "v=spf1 +all", "parsed": {"all": "pass"},
+             "dns_lookups": 11},
+        domain="x.test",
+    )
+    findings += email_security.check_email_security(
+        spf={"valid": True, "record": "v=spf1 ?all", "parsed": {"all": "neutral"}},
+        domain="x.test",
+    )
+    return {f.code for f in findings}
+
+
+def _emitted_tls_codes():
+    now = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    year_ago, in_year = now - timedelta(days=365), now + timedelta(days=365)
+    cases = [
+        dict(not_before=year_ago, not_after=now - timedelta(days=1)),
+        dict(not_before=year_ago, not_after=now + timedelta(days=5)),
+        dict(not_before=year_ago, not_after=now + timedelta(days=20)),
+        dict(not_before=now + timedelta(days=1), not_after=in_year,
+             san=["other.test"], is_self_signed=True, protocol="TLSv1"),
+        dict(not_before=year_ago, not_after=in_year, chain_trusted=False),
+    ]
+    codes = set()
+    for case in cases:
+        case.setdefault("san", ["x.test"])
+        codes |= {f.code for f in tls_certificate.check_tls_certificate(
+            **case, hostname="x.test", now=now)}
+    return codes
+
+
+def _emitted_asset_codes():
+    target = Target(kind=Target.Kind.DOMAIN, value="example.com")
+    with patch.object(asset_discovery, "fetch_crtsh",
+                      return_value=["dev.example.com", "www.example.com"]), \
+         patch.object(asset_discovery, "fetch_certspotter", return_value=[]), \
+         patch.object(asset_discovery, "resolve_host", return_value=["93.184.216.34"]):
+        result = asset_discovery.AssetDiscoveryScanner().run(target)
+    return {f.code for f in result.findings}
+
+
+class FindingCodeTests(SimpleTestCase):
+    def test_codes_are_unique_well_formed_and_prefixed_with_slug(self):
+        self.assertEqual(len(ALL_CODES), len(set(ALL_CODES)))
+        for slug, module in SCANNER_MODULES.items():
+            for code in module.FINDING_CODES:
+                self.assertRegex(code, FINDING_CODE_RE)
+                self.assertEqual(code.split(".", 1)[0], slug, code)
+
+    def test_every_code_is_emitted_and_nothing_else(self):
+        """Each FINDING_CODES list matches exactly what the analysis can emit."""
+        emitted = {
+            "http-headers": _emitted_header_codes(),
+            "email-security": _emitted_email_codes(),
+            "tls-certificate": _emitted_tls_codes(),
+            "asset-discovery": _emitted_asset_codes(),
+        }
+        for slug, codes in emitted.items():
+            self.assertNotIn("", codes, f"{slug} emitted a finding without a code")
+            self.assertEqual(codes, set(SCANNER_MODULES[slug].FINDING_CODES), slug)
+
+    def test_finding_data_rejects_malformed_code(self):
+        for bad in ("nodot", "Upper.case", "a.b c", "a..b", "x." + "y" * 100):
+            with self.assertRaises(ValueError, msg=bad):
+                FindingData(severity="low", title="t", code=bad)
+        self.assertEqual(FindingData(severity="low", title="t").code, "")
+
+
+class ExplanationLibraryTests(SimpleTestCase):
+    def setUp(self):
+        loader.clear_cache()
+
+    def test_every_scanner_code_has_a_complete_entry(self):
+        for code in ALL_CODES:
+            self.assertTrue(loader.has_explanation(code), f"missing explanation for {code}")
+            entry = get_explanation(code)
+            self.assertEqual(set(entry), set(REQUIRED_FIELDS), code)
+            for name in TEXT_FIELDS:
+                self.assertIsInstance(entry[name], str, f"{code}.{name}")
+                self.assertTrue(entry[name].strip(), f"{code}.{name} is empty")
+            refs = entry["references"]
+            self.assertIsInstance(refs, list, code)
+            self.assertTrue(1 <= len(refs) <= 3, f"{code}: 1-3 references expected")
+            for url in refs:
+                self.assertTrue(url.startswith("https://"), f"{code}: bad reference {url}")
+
+    def test_plain_text_is_short(self):
+        """Business text: at most three sentences."""
+        for code in ALL_CODES:
+            plain = get_explanation(code)["plain"]
+            sentences = [s for s in re.split(r"(?<=[.!?])\s+", plain.strip()) if s]
+            self.assertLessEqual(len(sentences), 3, code)
+
+    def test_yaml_has_no_orphan_codes(self):
+        self.assertEqual(set(loader.all_codes()) - set(ALL_CODES), set())
+
+    def test_unknown_and_empty_code_return_placeholder(self):
+        for code in ("does-not-exist.unknown", "", None):
+            entry = get_explanation(code)
+            self.assertEqual(entry["title"], loader.PLACEHOLDER_TEXT)
+            self.assertEqual(entry["plain"], loader.PLACEHOLDER_TEXT)
+            self.assertEqual(entry["references"], [])
+
+    def test_returned_entry_is_a_copy(self):
+        code = ALL_CODES[0]
+        get_explanation(code)["references"].append("https://mutated.test")
+        get_explanation("nope.nope")["references"].append("x")
+        self.assertNotIn("https://mutated.test", get_explanation(code)["references"])
+        self.assertEqual(get_explanation("nope.nope")["references"], [])
+
+
+class StubCodeScanner(BaseScanner):
+    slug = "stub-code"
+    name = "Stub scanner with a finding code"
+    target_kinds = ("domain",)
+
+    def validate(self, target):
+        return None
+
+    def run(self, target, *, scan=None):
+        return ScanResult(findings=[
+            FindingData(severity="low", title="Stub", code="stub-code.something"),
+        ])
+
+
+class FindingCodePersistenceTests(TestCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        scanners.register(StubCodeScanner)
+
+    @classmethod
+    def tearDownClass(cls):
+        scanners.unregister(StubCodeScanner.slug)
+        super().tearDownClass()
+
+    @override_settings(SCAN_API_REQUIRE_AUTH=False)
+    def test_code_is_stored_and_returned_by_api(self):
+        target = Target.objects.create(kind=Target.Kind.DOMAIN, value="example.com")
+        scan = Scan.objects.create(target=target, scanner="stub-code")
+        outcome = run_scan(str(scan.id))
+        self.assertEqual(outcome["status"], "succeeded", outcome)
+        self.assertEqual(Finding.objects.get(scan=scan).code, "stub-code.something")
+        body = self.client.get(f"/api/scans/{scan.id}/").json()
+        self.assertEqual(body["findings"][0]["code"], "stub-code.something")

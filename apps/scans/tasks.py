@@ -87,6 +87,7 @@ def run_scan(scan_id: str) -> dict:
                         scan=scan,
                         severity=finding.severity,
                         title=finding.title,
+                        code=finding.code,
                         description=finding.description,
                         location=finding.location,
                         evidence=finding.evidence,
