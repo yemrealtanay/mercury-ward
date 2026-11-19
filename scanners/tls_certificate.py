@@ -33,6 +33,18 @@ MODERN_PROTOCOLS = {"TLSv1.2", "TLSv1.3"}
 # reports which version was negotiated.
 CHECKS = ["certificate-expiry", "hostname-match", "certificate-chain", "negotiated-protocol"]
 
+#: Stable finding codes this scanner can emit (see explanations/findings.yaml).
+FINDING_CODES = [
+    "tls-certificate.expired",
+    "tls-certificate.expires-within-14-days",
+    "tls-certificate.expires-within-30-days",
+    "tls-certificate.not-yet-valid",
+    "tls-certificate.hostname-mismatch",
+    "tls-certificate.self-signed",
+    "tls-certificate.untrusted-chain",
+    "tls-certificate.old-protocol",
+]
+
 #: OpenSSL X509_V_FLAG_NO_CHECK_TIME: verify the chain while ignoring dates.
 _NO_CHECK_TIME = 0x200000
 #: X509_V_ERR_CERT_NOT_YET_VALID, X509_V_ERR_CERT_HAS_EXPIRED
@@ -83,50 +95,50 @@ def check_tls_certificate(
     location = f"{hostname}:{PORT}" if hostname else ""
     findings: List[FindingData] = []
 
-    def add(severity, title, description, **evidence):
+    def add(code, severity, title, description, **evidence):
         evidence.setdefault("host", hostname or None)
         findings.append(FindingData(
-            severity=severity, title=title, description=description,
+            code=f"tls-certificate.{code}", severity=severity, title=title, description=description,
             location=location, evidence=evidence,
         ))
 
     expires = not_after.isoformat() if not_after else None
     remaining = (not_after - now).days if not_after else None
     if not_after and not_after <= now:
-        add("high", "TLS certificate has expired",
+        add("expired", "high", "TLS certificate has expired",
             "Browsers show a full-page security warning and most visitors will leave.",
             not_after=expires)
     elif remaining is not None and remaining < EXPIRY_HIGH_DAYS:
-        add("high", f"TLS certificate expires within {EXPIRY_HIGH_DAYS} days",
+        add("expires-within-14-days", "high", f"TLS certificate expires within {EXPIRY_HIGH_DAYS} days",
             f"The certificate expires in {remaining} day(s). Renew it now to avoid an outage.",
             not_after=expires, days_remaining=remaining)
     elif remaining is not None and remaining < EXPIRY_MEDIUM_DAYS:
-        add("medium", f"TLS certificate expires within {EXPIRY_MEDIUM_DAYS} days",
+        add("expires-within-30-days", "medium", f"TLS certificate expires within {EXPIRY_MEDIUM_DAYS} days",
             f"The certificate expires in {remaining} day(s). Check that automatic renewal works.",
             not_after=expires, days_remaining=remaining)
     if not_before and not_before > now:
-        add("medium", "TLS certificate is not yet valid",
+        add("not-yet-valid", "medium", "TLS certificate is not yet valid",
             "The certificate's start date is in the future, so browsers reject it.",
             not_before=not_before.isoformat())
 
     names = list(san or []) or ([subject_cn] if subject_cn else [])
     if hostname and not _hostname_matches(hostname, names):
-        add("high", "TLS certificate hostname mismatch",
+        add("hostname-mismatch", "high", "TLS certificate hostname mismatch",
             "The certificate is not issued for this hostname, so browsers show a warning "
             "and visitors cannot trust they reached the real site.",
             certificate_names=names[:20])
 
     if is_self_signed:
-        add("high", "Self-signed TLS certificate",
+        add("self-signed", "high", "Self-signed TLS certificate",
             "The certificate is signed by itself rather than a trusted authority, so "
             "browsers reject it.", issuer=issuer_cn or None)
     elif not chain_trusted:
-        add("high", "Untrusted TLS certificate chain",
+        add("untrusted-chain", "high", "Untrusted TLS certificate chain",
             "The certificate chain could not be verified against trusted authorities "
             "(missing intermediate or unknown issuer).", issuer=issuer_cn or None)
 
     if protocol and protocol not in MODERN_PROTOCOLS:
-        add("medium", "Negotiated TLS version is older than TLS 1.2",
+        add("old-protocol", "medium", "Negotiated TLS version is older than TLS 1.2",
             "The server negotiated an outdated protocol version with known weaknesses. "
             "Enable TLS 1.2 and 1.3 and disable older versions.", protocol=protocol)
     return findings

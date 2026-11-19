@@ -1,0 +1,548 @@
+# Hand-written explanations for every finding code.
+#
+# Keyed by the stable code "<scanner-slug>.<short-kebab-name>" that the scanner
+# module lists in FINDING_CODES. Report texts come only from here, never from AI.
+#
+# Fields (all required):
+#   title           short neutral heading
+#   technical       for developers: what exactly was observed
+#   plain           for business owners: 2-3 calm sentences, no jargon, no scare words
+#   why_it_matters  the realistic impact
+#   fix             concrete next step
+#   references      up to 3 https:// links to official / standards sources
+
+# --------------------------------------------------------------------------
+# http-headers
+# --------------------------------------------------------------------------
+
+http-headers.hsts-missing:
+  title: Browsers are not told to always use HTTPS
+  technical: >-
+    The response has no Strict-Transport-Security header, so browsers may still
+    make a first request over plain HTTP and can be downgraded by an attacker
+    on the network path.
+  plain: >-
+    Your website does not tell browsers to always use the secure (HTTPS)
+    version. On public Wi-Fi a visitor could be quietly sent to an insecure
+    connection instead.
+  why_it_matters: >-
+    Without HSTS, login cookies and form data can be intercepted during an
+    HTTP-to-HTTPS downgrade.
+  fix: >-
+    Send "Strict-Transport-Security: max-age=31536000; includeSubDomains" on
+    every HTTPS response, after confirming all subdomains work over HTTPS.
+  references:
+    - https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Strict-Transport-Security
+    - https://www.rfc-editor.org/rfc/rfc6797
+
+http-headers.hsts-max-age-zero:
+  title: HTTPS enforcement is switched off (max-age=0)
+  technical: >-
+    A Strict-Transport-Security header is present but sets max-age=0, which
+    tells browsers to forget any stored HSTS policy for this host.
+  plain: >-
+    Your website has the "always use HTTPS" setting, but it is set to expire
+    immediately. In practice the protection is turned off.
+  why_it_matters: >-
+    Returning visitors lose the protection against HTTP downgrades that HSTS
+    is meant to provide.
+  fix: >-
+    Set a long max-age (for example 31536000 seconds) unless you are
+    deliberately removing HSTS.
+  references:
+    - https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Strict-Transport-Security
+    - https://www.rfc-editor.org/rfc/rfc6797
+
+http-headers.csp-missing:
+  title: No Content Security Policy
+  technical: >-
+    The response has no Content-Security-Policy header, so the browser places
+    no restriction on where scripts, styles and frames may be loaded from.
+  plain: >-
+    Your website does not give browsers a list of trusted sources for its
+    code. If someone manages to insert a harmful script, nothing stops the
+    browser from running it.
+  why_it_matters: >-
+    A CSP is an important second line of defence against cross-site scripting
+    (XSS), which can steal sessions or change what visitors see.
+  fix: >-
+    Start with a Content-Security-Policy-Report-Only policy, review the
+    reports, then enforce it as Content-Security-Policy.
+  references:
+    - https://developer.mozilla.org/en-US/docs/Web/HTTP/CSP
+    - https://cheatsheetseries.owasp.org/cheatsheets/Content_Security_Policy_Cheat_Sheet.html
+
+http-headers.csp-report-only:
+  title: Content Security Policy is only in report mode
+  technical: >-
+    Only Content-Security-Policy-Report-Only is sent. Violations are reported
+    but not blocked; no enforcing Content-Security-Policy header is present.
+  plain: >-
+    Your website has a list of trusted code sources, but it is only being
+    tested and not enforced yet. Harmful scripts would still run.
+  why_it_matters: >-
+    Report-only mode gives visibility but no protection against cross-site
+    scripting.
+  fix: >-
+    Once the reports show no legitimate violations, send the same policy as
+    Content-Security-Policy.
+  references:
+    - https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Content-Security-Policy-Report-Only
+    - https://cheatsheetseries.owasp.org/cheatsheets/Content_Security_Policy_Cheat_Sheet.html
+
+http-headers.x-content-type-options-missing:
+  title: Browsers may guess file types
+  technical: >-
+    X-Content-Type-Options is missing or not set to "nosniff", so browsers may
+    MIME-sniff responses and treat them as a different content type.
+  plain: >-
+    Your website does not tell browsers to trust the declared type of each
+    file. A browser could treat an uploaded file as code.
+  why_it_matters: >-
+    MIME sniffing can turn user-uploaded content into executable script.
+  fix: >-
+    Send "X-Content-Type-Options: nosniff" on all responses.
+  references:
+    - https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/X-Content-Type-Options
+    - https://cheatsheetseries.owasp.org/cheatsheets/HTTP_Headers_Cheat_Sheet.html
+
+http-headers.clickjacking-protection-missing:
+  title: Pages can be embedded by other websites
+  technical: >-
+    Neither X-Frame-Options nor a CSP frame-ancestors directive is set, so any
+    site can load this page in a frame.
+  plain: >-
+    Other websites can show your pages inside their own. This can be used to
+    trick visitors into clicking buttons on your site without realising it.
+  why_it_matters: >-
+    Clickjacking can lead users to change settings or confirm actions they did
+    not intend.
+  fix: >-
+    Add "Content-Security-Policy: frame-ancestors 'self'" (or
+    "X-Frame-Options: DENY" / "SAMEORIGIN").
+  references:
+    - https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/X-Frame-Options
+    - https://cheatsheetseries.owasp.org/cheatsheets/Clickjacking_Defense_Cheat_Sheet.html
+
+http-headers.x-frame-options-weak:
+  title: Frame protection uses an unsupported value
+  technical: >-
+    X-Frame-Options has a value other than DENY or SAMEORIGIN (for example the
+    obsolete ALLOW-FROM), and no CSP frame-ancestors directive is set.
+    Browsers ignore such values.
+  plain: >-
+    Your website tries to stop other sites from embedding it, but uses a
+    setting modern browsers ignore. The protection is not working.
+  why_it_matters: >-
+    The page can still be framed for clickjacking.
+  fix: >-
+    Use "X-Frame-Options: DENY" or "SAMEORIGIN", or express allowed parents
+    with CSP frame-ancestors.
+  references:
+    - https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/X-Frame-Options
+    - https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Content-Security-Policy/frame-ancestors
+
+http-headers.referrer-policy-missing:
+  title: No Referrer-Policy
+  technical: >-
+    No Referrer-Policy header is sent, so the browser default decides how much
+    of the page URL is shared with other sites in the Referer header.
+  plain: >-
+    Your website does not control what address information is shared when
+    visitors click a link to another site. Addresses can sometimes contain
+    private details.
+  why_it_matters: >-
+    URLs with tokens, search terms or internal paths can leak to third
+    parties.
+  fix: >-
+    Send "Referrer-Policy: strict-origin-when-cross-origin" (or stricter).
+  references:
+    - https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Referrer-Policy
+    - https://cheatsheetseries.owasp.org/cheatsheets/HTTP_Headers_Cheat_Sheet.html
+
+http-headers.server-version-disclosure:
+  title: Server software version is visible
+  technical: >-
+    The Server header includes a product name with an exact version number
+    (for example nginx/1.25.3).
+  plain: >-
+    Your web server announces exactly which software version it runs. This
+    does not cause harm by itself, but it makes it easier for someone to look
+    up known weaknesses.
+  why_it_matters: >-
+    Version banners help automated tools pick exploits for outdated software.
+    Keeping the software updated matters more than hiding the banner.
+  fix: >-
+    Turn off version tokens (for example "server_tokens off" in nginx or
+    "ServerTokens Prod" in Apache) and keep the server patched.
+  references:
+    - https://cheatsheetseries.owasp.org/cheatsheets/HTTP_Headers_Cheat_Sheet.html
+    - https://nginx.org/en/docs/http/ngx_http_core_module.html#server_tokens
+
+# --------------------------------------------------------------------------
+# email-security
+# --------------------------------------------------------------------------
+
+email-security.spf-missing:
+  title: No SPF record
+  technical: No SPF (v=spf1) TXT record is published for the domain.
+  plain: >-
+    Your domain does not list which servers may send email in its name. This
+    makes it easier for others to send fake emails that look like yours.
+  why_it_matters: >-
+    Spoofed invoices and phishing emails from your domain can reach customers,
+    and your real email is more likely to land in spam.
+  fix: >-
+    Publish a TXT record such as "v=spf1 include:<your mail provider> -all"
+    listing every service that sends mail for you.
+  references:
+    - https://www.rfc-editor.org/rfc/rfc7208
+
+email-security.spf-multiple-records:
+  title: More than one SPF record
+  technical: >-
+    Multiple v=spf1 TXT records are published. RFC 7208 treats this as a
+    permanent error, so SPF fails for every message.
+  plain: >-
+    Your domain has two or more conflicting sender lists. Receiving mail
+    servers treat this as broken, so your sender list has no effect.
+  why_it_matters: >-
+    Legitimate mail may be marked as spam and spoofing is not blocked.
+  fix: Merge all entries into a single v=spf1 record and delete the others.
+  references:
+    - https://www.rfc-editor.org/rfc/rfc7208#section-4.5
+
+email-security.spf-invalid:
+  title: SPF record cannot be evaluated
+  technical: >-
+    The SPF record exists but fails to parse or evaluate (syntax error,
+    unresolvable include, or similar). See the finding description for the
+    exact error.
+  plain: >-
+    Your domain's list of allowed email senders contains an error. Receiving
+    servers cannot use it.
+  why_it_matters: >-
+    A broken SPF record gives no spoofing protection and can hurt delivery of
+    your real email.
+  fix: >-
+    Correct the record using the error shown, then re-check it with your mail
+    provider's tools.
+  references:
+    - https://www.rfc-editor.org/rfc/rfc7208
+
+email-security.spf-allows-all:
+  title: SPF allows every server (+all)
+  technical: >-
+    The SPF record ends with "+all", which authorises any host on the internet
+    to send mail for the domain.
+  plain: >-
+    Your domain's sender list says that any server in the world may send email
+    as you. That makes the list useless against fake emails.
+  why_it_matters: >-
+    Spoofed mail passes SPF checks, which also weakens DMARC.
+  fix: Replace "+all" with "-all" (or "~all" while testing).
+  references:
+    - https://www.rfc-editor.org/rfc/rfc7208#section-5.1
+
+email-security.spf-neutral-all:
+  title: SPF is neutral for unknown senders (?all)
+  technical: >-
+    The SPF record ends with "?all", so receivers get no guidance for servers
+    that are not listed.
+  plain: >-
+    Your domain's sender list does not say what to do with unknown senders.
+    Fake emails are not rejected because of it.
+  why_it_matters: >-
+    The record gives very little protection against spoofing.
+  fix: Use "-all" (or "~all" while testing) once all real senders are listed.
+  references:
+    - https://www.rfc-editor.org/rfc/rfc7208#section-5.1
+
+email-security.spf-too-many-lookups:
+  title: SPF record needs too many DNS lookups
+  technical: >-
+    Evaluating the SPF record requires more than 10 DNS lookups (include, a,
+    mx, ptr, exists, redirect). Receivers return a permanent error (permerror).
+  plain: >-
+    Your domain's sender list refers to too many other lists. Receiving
+    servers stop checking and treat it as broken.
+  why_it_matters: >-
+    SPF fails for all mail, which hurts delivery and removes spoofing
+    protection.
+  fix: >-
+    Remove unused includes or replace some with ip4/ip6 ranges to stay at 10
+    lookups or fewer.
+  references:
+    - https://www.rfc-editor.org/rfc/rfc7208#section-4.6.4
+
+email-security.dmarc-missing:
+  title: No DMARC record
+  technical: No DMARC (v=DMARC1) TXT record is published at _dmarc.<domain>.
+  plain: >-
+    Your domain does not tell receiving mail servers what to do with emails
+    that fail authenticity checks. You also receive no reports about misuse.
+  why_it_matters: >-
+    Without DMARC, spoofed mail is usually delivered and abuse of your domain
+    goes unnoticed.
+  fix: >-
+    Publish "v=DMARC1; p=none; rua=mailto:<address>" first, review the
+    reports, then move to p=quarantine or p=reject.
+  references:
+    - https://www.rfc-editor.org/rfc/rfc7489
+    - https://dmarc.org/overview/
+
+email-security.dmarc-invalid:
+  title: DMARC record cannot be parsed
+  technical: >-
+    A DMARC record exists but is invalid. See the finding description for the
+    parser error.
+  plain: >-
+    Your domain's email protection setting contains an error, so mail servers
+    ignore it.
+  why_it_matters: An invalid record gives the same result as no DMARC record.
+  fix: Correct the syntax (v=DMARC1 must come first, tags separated by ";").
+  references:
+    - https://www.rfc-editor.org/rfc/rfc7489#section-6.4
+
+email-security.dmarc-policy-none:
+  title: DMARC is in monitoring mode only (p=none)
+  technical: >-
+    The DMARC policy is p=none, which asks receivers to deliver failing mail
+    normally and only report it.
+  plain: >-
+    Your domain watches for fake emails but does not ask mail servers to block
+    them. This is a normal first step, but it does not protect you yet.
+  why_it_matters: >-
+    Spoofed mail from your domain is still delivered to recipients.
+  fix: >-
+    After reviewing aggregate reports and fixing legitimate senders, move to
+    p=quarantine and then p=reject.
+  references:
+    - https://www.rfc-editor.org/rfc/rfc7489#section-6.3
+    - https://dmarc.org/overview/
+
+email-security.dmarc-no-rua:
+  title: DMARC reports are not collected
+  technical: The DMARC record has no rua tag, so no aggregate reports are sent.
+  plain: >-
+    Your domain's email protection does not send you reports. You cannot see
+    who is sending email in your name.
+  why_it_matters: >-
+    Without reports you cannot safely tighten the policy or notice abuse.
+  fix: Add "rua=mailto:<address>" pointing to a mailbox or DMARC report service.
+  references:
+    - https://www.rfc-editor.org/rfc/rfc7489#section-7.2
+
+email-security.mta-sts-missing:
+  title: No MTA-STS policy
+  technical: >-
+    No valid MTA-STS policy was found (no _mta-sts TXT record, or the policy
+    file at https://mta-sts.<domain>/.well-known/mta-sts.txt is missing or
+    invalid).
+  plain: >-
+    Email sent to you is usually encrypted, but nothing requires it. Someone
+    on the network path could force a message to travel unencrypted.
+  why_it_matters: >-
+    Incoming mail can be read or changed by an attacker who can downgrade the
+    connection.
+  fix: >-
+    Publish an MTA-STS policy (start with mode: testing) and the matching
+    _mta-sts TXT record; many mail providers document the exact values.
+  references:
+    - https://www.rfc-editor.org/rfc/rfc8461
+
+email-security.mta-sts-mode-none:
+  title: MTA-STS policy is switched off
+  technical: >-
+    The MTA-STS policy file sets "mode: none".
+  plain: >-
+    Your domain has the setting that requires encrypted incoming email, but it
+    is turned off.
+  why_it_matters: The policy gives no protection in this mode.
+  fix: >-
+    Switch to "mode: testing", then to "mode: enforce".
+  references:
+    - https://www.rfc-editor.org/rfc/rfc8461#section-5
+
+email-security.mta-sts-testing:
+  title: MTA-STS policy is in testing mode
+  technical: >-
+    The MTA-STS policy file sets "mode: testing": failures are reported (with
+    TLS-RPT) but delivery is not blocked.
+  plain: >-
+    Your domain is testing encrypted incoming email. This is a good step; it
+    will protect you once it is switched to enforce.
+  why_it_matters: Testing mode does not yet stop downgraded connections.
+  fix: >-
+    Check TLS-RPT reports for failures, then change to "mode: enforce".
+  references:
+    - https://www.rfc-editor.org/rfc/rfc8461#section-5
+    - https://www.rfc-editor.org/rfc/rfc8460
+
+# --------------------------------------------------------------------------
+# tls-certificate
+# --------------------------------------------------------------------------
+
+tls-certificate.expired:
+  title: TLS certificate has expired
+  technical: The certificate's notAfter date is in the past.
+  plain: >-
+    Your website's security certificate has run out. Visitors now see a full
+    warning page from their browser, and most will leave.
+  why_it_matters: >-
+    The site is effectively unavailable to normal visitors and trust is
+    damaged.
+  fix: >-
+    Renew the certificate now and set up automatic renewal (for example with
+    an ACME client such as certbot).
+  references:
+    - https://letsencrypt.org/docs/
+    - https://www.rfc-editor.org/rfc/rfc5280#section-4.1.2.5
+
+tls-certificate.expires-within-14-days:
+  title: TLS certificate expires within 14 days
+  technical: The certificate's notAfter date is less than 14 days away.
+  plain: >-
+    Your website's security certificate runs out in under two weeks. If it is
+    not renewed, visitors will see a warning page.
+  why_it_matters: An expired certificate makes the site unusable for visitors.
+  fix: Renew now and check that automatic renewal is working.
+  references:
+    - https://letsencrypt.org/docs/integration-guide/
+
+tls-certificate.expires-within-30-days:
+  title: TLS certificate expires within 30 days
+  technical: The certificate's notAfter date is between 14 and 30 days away.
+  plain: >-
+    Your website's security certificate runs out within a month. This is a
+    reminder to make sure renewal is in place.
+  why_it_matters: >-
+    Automatic renewal usually happens around this time; if it has not, it may
+    be failing.
+  fix: Confirm automatic renewal works, or plan a manual renewal.
+  references:
+    - https://letsencrypt.org/docs/integration-guide/
+
+tls-certificate.not-yet-valid:
+  title: TLS certificate is not valid yet
+  technical: The certificate's notBefore date is in the future.
+  plain: >-
+    Your website's security certificate has a start date in the future, so
+    browsers reject it for now.
+  why_it_matters: Visitors see a warning page until the start date is reached.
+  fix: >-
+    Check the server clock and the certificate dates; install a certificate
+    that is valid now.
+  references:
+    - https://www.rfc-editor.org/rfc/rfc5280#section-4.1.2.5
+
+tls-certificate.hostname-mismatch:
+  title: Certificate does not match the website name
+  technical: >-
+    None of the certificate's subjectAltName DNS names (or the CN when no SAN
+    is present) match the requested hostname.
+  plain: >-
+    Your website's security certificate was issued for a different name.
+    Browsers show a warning because they cannot confirm visitors reached the
+    right site.
+  why_it_matters: >-
+    Visitors see a warning page, and teaching them to click through warnings
+    makes real attacks easier.
+  fix: >-
+    Issue a certificate that includes this exact hostname (or a matching
+    wildcard) and install it.
+  references:
+    - https://www.rfc-editor.org/rfc/rfc6125
+
+tls-certificate.self-signed:
+  title: Self-signed certificate
+  technical: >-
+    The leaf certificate's issuer equals its subject; it is not issued by a
+    publicly trusted certificate authority.
+  plain: >-
+    Your website's security certificate was made by the server itself, not by
+    a trusted authority. Browsers do not accept it and show a warning.
+  why_it_matters: >-
+    Visitors cannot tell your site apart from an impostor, and most will
+    leave.
+  fix: >-
+    Replace it with a certificate from a public CA; free certificates are
+    available through Let's Encrypt.
+  references:
+    - https://letsencrypt.org/getting-started/
+
+tls-certificate.untrusted-chain:
+  title: Certificate chain is not trusted
+  technical: >-
+    The chain could not be verified against the trust store, usually because
+    an intermediate certificate is missing or the issuer is unknown.
+  plain: >-
+    Browsers cannot confirm who issued your website's certificate. Some
+    visitors, especially on phones or older devices, will see a warning.
+  why_it_matters: >-
+    Connections fail or show warnings for part of your audience, and API
+    clients may refuse to connect.
+  fix: >-
+    Install the full chain (leaf + intermediates) provided by your CA, for
+    example "fullchain.pem".
+  references:
+    - https://www.rfc-editor.org/rfc/rfc5280#section-6
+    - https://letsencrypt.org/certificates/
+
+tls-certificate.old-protocol:
+  title: Outdated TLS version negotiated
+  technical: >-
+    The handshake negotiated a protocol older than TLS 1.2 (TLS 1.0/1.1 are
+    deprecated). Only the negotiated version was observed; full protocol and
+    cipher enumeration was not performed.
+  plain: >-
+    Your website used an old version of the encryption standard. Old versions
+    have known weaknesses and modern browsers are dropping them.
+  why_it_matters: >-
+    Deprecated protocols weaken encryption and may fail compliance checks.
+  fix: Enable TLS 1.2 and 1.3 and disable TLS 1.0 and 1.1.
+  references:
+    - https://www.rfc-editor.org/rfc/rfc8996
+    - https://wiki.mozilla.org/Security/Server_Side_TLS
+
+# --------------------------------------------------------------------------
+# asset-discovery
+# --------------------------------------------------------------------------
+
+asset-discovery.hosts-discovered:
+  title: Hostnames found in public certificate logs
+  technical: >-
+    Hostnames under the domain were collected from certificate transparency
+    logs (crt.sh, Cert Spotter) and resolved with DNS only. Hosts were not
+    contacted. Names without a public certificate are not found.
+  plain: >-
+    These are the website addresses linked to your domain that appear in
+    public certificate records. Anyone can see this list, so it is worth
+    checking that every address is still needed.
+  why_it_matters: >-
+    Forgotten or unmaintained systems are a common way in for attackers.
+  fix: >-
+    Review the list, shut down hosts you no longer use, and make sure the rest
+    are kept up to date.
+  references:
+    - https://certificate.transparency.dev/
+    - https://www.rfc-editor.org/rfc/rfc6962
+
+asset-discovery.non-prod-host-exposed:
+  title: Possible test or staging system is public
+  technical: >-
+    The hostname contains a non-production keyword (dev, test, staging, uat,
+    beta, old, backup, admin, ...) and resolves only to public IP addresses.
+    Only the name and DNS were checked; the host was not contacted.
+  plain: >-
+    One of your addresses looks like a test or internal system and can be
+    reached from the internet. This may be intended, but such systems are
+    often less protected than your main website.
+  why_it_matters: >-
+    Test systems often have weaker passwords, debug features or copies of real
+    data.
+  fix: >-
+    Confirm the host is meant to be public. If not, restrict it (VPN, IP
+    allow-list or login) or remove it.
+  references:
+    - https://owasp.org/Top10/A05_2021-Security_Misconfiguration/

@@ -32,6 +32,19 @@ CHECKS = [
     "server-version-disclosure",
 ]
 
+#: Stable finding codes this scanner can emit (see explanations/findings.yaml).
+FINDING_CODES = [
+    "http-headers.hsts-missing",
+    "http-headers.hsts-max-age-zero",
+    "http-headers.csp-missing",
+    "http-headers.csp-report-only",
+    "http-headers.x-content-type-options-missing",
+    "http-headers.clickjacking-protection-missing",
+    "http-headers.x-frame-options-weak",
+    "http-headers.referrer-policy-missing",
+    "http-headers.server-version-disclosure",
+]
+
 #: Matches a product token carrying a version, e.g. ``nginx/1.25.3`` or
 #: ``Apache/2.4.58 (Ubuntu)``. A bare ``nginx`` does not match.
 _SERVER_VERSION_RE = re.compile(r"[A-Za-z][\w.+-]*/\d+(?:\.\d+)*")
@@ -65,9 +78,12 @@ def check_headers(
     normalised = coerce_headers(headers)
     findings: List[FindingData] = []
 
-    def add(severity: str, title: str, description: str, header: str, observed: str) -> None:
+    def add(
+        code: str, severity: str, title: str, description: str, header: str, observed: str
+    ) -> None:
         findings.append(
             FindingData(
+                code=f"http-headers.{code}",
                 severity=severity,
                 title=title,
                 description=description,
@@ -84,6 +100,7 @@ def check_headers(
     hsts = _header(normalised, _HSTS)
     if not hsts:
         add(
+            "hsts-missing",
             "medium",
             "Missing Strict-Transport-Security header",
             "Without HSTS, browsers may still reach the site over plain HTTP, "
@@ -93,6 +110,7 @@ def check_headers(
         )
     elif "max-age=0" in hsts.replace(" ", "").lower():
         add(
+            "hsts-max-age-zero",
             "low",
             "Strict-Transport-Security has max-age=0",
             "An HSTS policy with max-age=0 effectively disables HTTPS "
@@ -106,21 +124,24 @@ def check_headers(
     csp_report_only = _header(normalised, _CSP_REPORT_ONLY)
     if not csp:
         observed = csp_report_only
+        code = "csp-missing"
         description = (
             "No Content-Security-Policy is enforced, so injected scripts can "
             "run with the page's full privileges."
         )
         if csp_report_only:
+            code = "csp-report-only"
             description = (
                 "Only a report-only Content-Security-Policy is present, so the "
                 "browser reports violations but does not block injected scripts."
             )
-        add("medium", "Missing Content-Security-Policy header", description, _CSP, observed)
+        add(code, "medium", "Missing Content-Security-Policy header", description, _CSP, observed)
 
     # --- X-Content-Type-Options ------------------------------------------
     xcto = _header(normalised, _XCTO)
     if xcto.lower() != "nosniff":
         add(
+            "x-content-type-options-missing",
             "low",
             "Missing or invalid X-Content-Type-Options header",
             "Without `X-Content-Type-Options: nosniff`, browsers may "
@@ -135,6 +156,7 @@ def check_headers(
     csp_has_frame_ancestors = "frame-ancestors" in csp_lower
     if not xfo and not csp_has_frame_ancestors:
         add(
+            "clickjacking-protection-missing",
             "low",
             "Missing clickjacking protection",
             "Neither X-Frame-Options nor a CSP frame-ancestors directive is "
@@ -144,6 +166,7 @@ def check_headers(
         )
     elif xfo and xfo.lower() not in {"deny", "sameorigin"} and not csp_has_frame_ancestors:
         add(
+            "x-frame-options-weak",
             "low",
             "Weak X-Frame-Options value",
             "An X-Frame-Options value other than DENY or SAMEORIGIN allows "
@@ -156,6 +179,7 @@ def check_headers(
     referrer = _header(normalised, _REFERRER)
     if not referrer:
         add(
+            "referrer-policy-missing",
             "low",
             "Missing Referrer-Policy header",
             "Without a Referrer-Policy, full URLs (which may contain tokens or "
@@ -168,6 +192,7 @@ def check_headers(
     server = _header(normalised, "server")
     if server and _SERVER_VERSION_RE.search(server):
         add(
+            "server-version-disclosure",
             "low",
             "Server header discloses software version",
             "The Server header advertises an exact product version, which "

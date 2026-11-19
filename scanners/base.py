@@ -9,10 +9,16 @@ objects so the scanning logic stays testable without a database.
 from __future__ import annotations
 
 import abc
+import re
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Mapping, Sequence
 
 from apps.scans.models import Finding
+
+
+#: ``<scanner-slug>.<short-kebab-name>``, both parts lower-case kebab-case.
+FINDING_CODE_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*\.[a-z0-9]+(?:-[a-z0-9]+)*$")
+FINDING_CODE_MAX_LENGTH = 100
 
 
 class ScannerValidationError(ValueError):
@@ -32,6 +38,11 @@ class FindingData:
     description: str = ""
     location: str = ""
     evidence: Dict[str, Any] = field(default_factory=dict)
+    #: Stable identifier ``<scanner-slug>.<short-kebab-name>`` listed in the
+    #: scanner module's ``FINDING_CODES``. Report texts are looked up by it in
+    #: ``explanations/findings.yaml``. Every real scanner sets it; it is only
+    #: optional so test stubs and legacy rows stay valid.
+    code: str = ""
 
     def __post_init__(self) -> None:
         if self.severity not in dict(Finding.Severity.choices):
@@ -40,6 +51,11 @@ class FindingData:
         if not self.title:
             raise ValueError("FindingData.title must not be empty")
         self.evidence = dict(self.evidence or {})
+        self.code = (self.code or "").strip()
+        if self.code and (
+            len(self.code) > FINDING_CODE_MAX_LENGTH or not FINDING_CODE_RE.match(self.code)
+        ):
+            raise ValueError(f"Invalid finding code: {self.code!r}")
 
 
 @dataclass

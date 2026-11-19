@@ -23,6 +23,15 @@ Add a scanner: subclass `scanners.base.BaseScanner`, keep the analysis in a
 pure function, fetch only through `netguard.safe_get`, register it in
 `scanners/__init__.py`, and test it without network access.
 
+Finding codes: every `FindingData` carries a stable `code`
+(`<scanner-slug>.<short-kebab-name>`) listed in the module's `FINDING_CODES`.
+Report texts (`title`, `technical`, `plain`, `why_it_matters`, `fix`,
+`references`) are hand-written in `explanations/findings.yaml` and read with
+`explanations.get_explanation(code)`; an unknown code returns a placeholder.
+`tests/test_explanations.py` fails if a code is missing from the YAML, the YAML
+has an orphan code, or a scanner can emit a code it does not list. Codes are
+never renamed once released; add a new code instead.
+
 Try it (PowerShell, stack running, `SCAN_API_REQUIRE_AUTH=False` locally):
 
 ```powershell
