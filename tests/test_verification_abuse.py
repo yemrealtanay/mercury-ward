@@ -221,7 +221,6 @@ ACTIVE_ON = override_settings(
 
 @ACTIVE_ON
 class VerificationContractTests(Fixtures, TestCase):
-    @xfail_b4
     def test_matching_txt_record_verifies_owner(self):
         _, verify, _ = _b4()
         row = self.verification(self.alice, "example.com", ALICE_TOKEN, verified=False)
@@ -235,7 +234,6 @@ class VerificationContractTests(Fixtures, TestCase):
         self.assertIn(("_mercuryward.example.com", "TXT"), self.dns.queries)
         self.assert_allowed(self.target("example.com"), self.alice)
 
-    @xfail_b4
     def test_unique_per_user_and_hostname(self):
         self.verification(self.alice, "example.com", ALICE_TOKEN)
         # Another user may start their own verification for the same name...
@@ -244,7 +242,6 @@ class VerificationContractTests(Fixtures, TestCase):
         with self.assertRaises(IntegrityError), transaction.atomic():
             self.verification(self.alice, "example.com", "alice-second-token")
 
-    @xfail_b4
     def test_txt_on_wrong_name_does_not_verify(self):
         _, verify, _ = _b4()
         row = self.verification(self.alice, "example.com", ALICE_TOKEN, verified=False)
@@ -256,7 +253,6 @@ class VerificationContractTests(Fixtures, TestCase):
         row.refresh_from_db()
         self.assertIsNone(row.verified_at)
 
-    @xfail_b4
     def test_token_must_match_exactly(self):
         _, verify, _ = _b4()
         row = self.verification(self.alice, "example.com", ALICE_TOKEN, verified=False)
@@ -277,14 +273,12 @@ class VerificationContractTests(Fixtures, TestCase):
 
 @ACTIVE_ON
 class OtherUsersVerificationTests(Fixtures, TestCase):
-    @xfail_b4
     def test_policy_rejects_other_users_verification(self):
         self.verification(self.alice, "example.com", ALICE_TOKEN)
         target = self.target("example.com")
         self.assert_allowed(target, self.alice)
         self.assert_denied(target, self.bob)
 
-    @xfail_b4
     def test_bob_cannot_verify_with_alices_txt_record(self):
         DomainVerification, verify, _ = _b4()
         alice_row = self.verification(self.alice, "example.com", ALICE_TOKEN)
@@ -301,7 +295,6 @@ class OtherUsersVerificationTests(Fixtures, TestCase):
         self.assertIsNotNone(alice_row.verified_at)
         self.assert_denied(self.target("example.com"), self.bob)
 
-    @xfail_b4
     def test_verify_without_own_row_never_creates_verified_row(self):
         DomainVerification, verify, _ = _b4()
         self.verification(self.alice, "example.com", ALICE_TOKEN)
@@ -316,7 +309,6 @@ class OtherUsersVerificationTests(Fixtures, TestCase):
             DomainVerification.objects.filter(user=self.bob, verified_at__isnull=False).exists()
         )
 
-    @xfail_b4
     @patch("apps.scans.tasks.run_scan.delay")
     def test_api_rejects_other_users_verification(self, delay):
         self.verification(self.alice, "example.com", ALICE_TOKEN)
@@ -329,7 +321,6 @@ class OtherUsersVerificationTests(Fixtures, TestCase):
         response = self.post_scan(self.alice, "example.com")
         self.assertEqual(response.status_code, 202, response.content)
 
-    @xfail_b4
     def test_worker_rejects_scan_owned_by_other_user(self):
         self.verification(self.alice, "example.com", ALICE_TOKEN)
         self.publish("example.com", f"mw-verify={ALICE_TOKEN}")
@@ -345,7 +336,6 @@ class OtherUsersVerificationTests(Fixtures, TestCase):
 
 @ACTIVE_ON
 class ExactHostnameTests(Fixtures, TestCase):
-    @xfail_b4
     def test_apex_does_not_cover_subdomains(self):
         self.verification(self.alice, "example.com", ALICE_TOKEN)
         self.assert_allowed(self.target("example.com"), self.alice)
@@ -357,7 +347,6 @@ class ExactHostnameTests(Fixtures, TestCase):
                 self.assert_denied(self.target(host), self.alice)
         self.assert_denied(self.target("https://shop.example.com/", kind="url"), self.alice)
 
-    @xfail_b4
     def test_subdomain_does_not_cover_parent(self):
         self.verification(self.alice, "shop.example.com", ALICE_TOKEN)
         self.publish("example.com", f"mw-verify={ALICE_TOKEN}")
@@ -366,14 +355,12 @@ class ExactHostnameTests(Fixtures, TestCase):
         self.assert_denied(self.target("example.com"), self.alice)
         self.assert_denied(self.target("other.shop.example.com"), self.alice)
 
-    @xfail_b4
     def test_lookalike_names_are_not_covered(self):
         self.verification(self.alice, "example.com", ALICE_TOKEN)
         for host in ("example.com.evil.net", "evilexample.com", "example.co", "xn--exmple-cua.com"):
             with self.subTest(host=host):
                 self.assert_denied(self.target(host), self.alice)
 
-    @xfail_b4
     def test_parent_txt_record_does_not_verify_subdomain(self):
         _, verify, _ = _b4()
         row = self.verification(self.alice, "shop.example.com", ALICE_TOKEN, verified=False)
@@ -385,7 +372,6 @@ class ExactHostnameTests(Fixtures, TestCase):
         row.refresh_from_db()
         self.assertIsNone(row.verified_at)
 
-    @xfail_b4
     @patch("apps.scans.tasks.run_scan.delay")
     def test_api_rejects_subdomain_of_verified_apex(self, delay):
         self.verification(self.alice, "example.com", ALICE_TOKEN)
@@ -401,7 +387,6 @@ class ExactHostnameTests(Fixtures, TestCase):
 
 @ACTIVE_ON
 class RecordRemovedTests(Fixtures, TestCase):
-    @xfail_b4
     def test_removed_record_drops_verification(self):
         _, verify, _ = _b4()
         for exc in (dns.resolver.NXDOMAIN(), dns.resolver.NoAnswer()):
@@ -418,7 +403,6 @@ class RecordRemovedTests(Fixtures, TestCase):
                 self.assert_denied(self.target("example.com"), self.alice)
                 row.delete()
 
-    @xfail_b4
     def test_replaced_token_drops_verification(self):
         _, verify, _ = _b4()
         row = self.verification(self.alice, "example.com", ALICE_TOKEN)
@@ -428,7 +412,6 @@ class RecordRemovedTests(Fixtures, TestCase):
         row.refresh_from_db()
         self.assertIsNone(row.verified_at)
 
-    @xfail_b4
     def test_worker_does_not_start_active_scan_after_record_removed(self):
         # Row still says verified (no re-check has run yet), but TXT is gone.
         self.verification(self.alice, "example.com", ALICE_TOKEN)
@@ -439,7 +422,6 @@ class RecordRemovedTests(Fixtures, TestCase):
         self.assertEqual(AbuseActiveScanner.runs, [])
         self.assertIn(("_mercuryward.example.com", "TXT"), self.dns.queries)
 
-    @xfail_b4
     def test_worker_runs_active_scan_while_record_present(self):
         self.verification(self.alice, "example.com", ALICE_TOKEN)
         self.publish("example.com", f"mw-verify={ALICE_TOKEN}")
@@ -457,7 +439,6 @@ class DnsErrorTests(Fixtures, TestCase):
         dns.resolver.NoNameservers(),
     )
 
-    @xfail_b4
     def test_dns_error_keeps_verification(self):
         _, verify, _ = _b4()
         row = self.verification(self.alice, "example.com", ALICE_TOKEN)
@@ -471,7 +452,6 @@ class DnsErrorTests(Fixtures, TestCase):
                 row.refresh_from_db()
                 self.assertEqual(row.verified_at, verified_at)
 
-    @xfail_b4
     def test_dns_error_blocks_active_scan_in_worker(self):
         row = self.verification(self.alice, "example.com", ALICE_TOKEN)
         verified_at = row.verified_at
@@ -499,14 +479,12 @@ VARIANTS = (
 
 @ACTIVE_ON
 class SpellingVariantTests(Fixtures, TestCase):
-    @xfail_b4
     def test_variants_do_not_match_other_users_verification(self):
         self.verification(self.alice, "example.com", ALICE_TOKEN)
         for kind, value in VARIANTS:
             with self.subTest(value=value):
                 self.assert_denied(self.target(value, kind=kind), self.bob)
 
-    @xfail_b4
     def test_variants_still_match_for_the_owner(self):
         # Positive control: denial for bob must come from ownership, not parsing.
         self.verification(self.alice, "example.com", ALICE_TOKEN)
@@ -514,7 +492,6 @@ class SpellingVariantTests(Fixtures, TestCase):
             with self.subTest(value=value):
                 self.assert_allowed(self.target(value, kind=kind), self.alice)
 
-    @xfail_b4
     @patch("apps.scans.tasks.run_scan.delay")
     def test_api_variants_rejected_for_other_user(self, delay):
         self.verification(self.alice, "example.com", ALICE_TOKEN)
@@ -524,7 +501,6 @@ class SpellingVariantTests(Fixtures, TestCase):
                 self.assertEqual(response.status_code, 403, response.content)
         delay.assert_not_called()
 
-    @xfail_b4
     def test_variant_verification_is_normalized_and_checked_against_own_token(self):
         DomainVerification, verify, _ = _b4()
         self.verification(self.alice, "example.com", ALICE_TOKEN)
@@ -552,7 +528,6 @@ class TokenLeakTests(Fixtures, TestCase):
         for row in AuditLog.objects.values():
             self.assert_no_token(row, where=f"AuditLog {row['event']}")
 
-    @xfail_b4
     def test_verify_result_does_not_contain_token(self):
         _, verify, _ = _b4()
         self.verification(self.bob, "example.com", BOB_TOKEN, verified=False)
@@ -572,7 +547,6 @@ class TokenLeakTests(Fixtures, TestCase):
                                      where="VerificationResult fields")
         self.assert_audit_log_clean()
 
-    @xfail_b4
     @patch("apps.scans.tasks.run_scan.delay")
     def test_rejected_scan_response_and_audit_do_not_contain_token(self, delay):
         self.verification(self.alice, "example.com", ALICE_TOKEN)
@@ -588,7 +562,6 @@ class TokenLeakTests(Fixtures, TestCase):
         self.assert_no_token(response.content.decode(), where="API response (mismatch)")
         self.assert_audit_log_clean()
 
-    @xfail_b4
     def test_worker_error_and_scan_detail_do_not_contain_token(self):
         self.verification(self.alice, "example.com", ALICE_TOKEN)
         self.publish("example.com", f"mw-verify={BOB_TOKEN}")  # mismatch at scan time

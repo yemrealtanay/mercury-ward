@@ -10,7 +10,9 @@ from __future__ import annotations
 
 import uuid
 from typing import Iterable, List
+from urllib.parse import urlsplit
 
+from django.conf import settings
 from django.db import models
 
 
@@ -31,14 +33,9 @@ class Target(models.Model):
         db_index=True,
     )
     value = models.CharField(max_length=1024)
-    #: Set when ownership was verified (DNS TXT record). Active scanners
-    #: refuse targets without it. The verification flow itself comes in B4.
-    verified_at = models.DateTimeField(null=True, blank=True)
+    # Ownership is not a property of the target: it is per user + exact
+    # hostname, see ``DomainVerification``.
     created_at = models.DateTimeField(auto_now_add=True)
-
-    @property
-    def is_verified(self) -> bool:
-        return self.verified_at is not None
 
     class Meta:
         ordering = ["-created_at", "-id"]
@@ -182,6 +179,14 @@ class AuditLog(models.Model):
         SCAN_STARTED = "scan_started", "Scan started"
         SCAN_SUCCEEDED = "scan_succeeded", "Scan succeeded"
         SCAN_FAILED = "scan_failed", "Scan failed"
+        DOMAIN_VERIFICATION_REQUESTED = (
+            "domain_verification_requested", "Domain verification requested"
+        )
+        DOMAIN_VERIFIED = "domain_verified", "Domain verified"
+        DOMAIN_VERIFICATION_FAILED = "domain_verification_failed", "Domain verification failed"
+        DOMAIN_VERIFICATION_REVOKED = (
+            "domain_verification_revoked", "Domain verification revoked"
+        )
 
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
     event = models.CharField(max_length=32, choices=Event.choices, db_index=True)
@@ -216,6 +221,85 @@ class AuditLog(models.Model):
             checks=list(checks or []),
             detail=(detail or "")[:4000],
         )
+
+
+def normalize_hostname(value: str) -> str:
+    """Canonical hostname for ownership checks, or ``""`` if there is none.
+
+    Accepts a bare hostname or a URL: lower-cases it, drops a port and the
+    trailing root dot. ``EXAMPLE.com.``, ``example.com:443`` and
+    ``https://Example.COM./path`` all become ``example.com``. Nothing else is
+    folded: ``shop.example.com`` stays distinct from ``example.com``.
+    """
+    text =(value or "").strip()
+    if not text:
+        return ""
+    if "://" in text:
+        try:
+            host = urlsplit(text).hostname or ""
+        except ValueError:
+            return ""
+    else:
+        host = text.split("/", 1)[0]
+        if host.count(":") == 1:  # host:port (an IPv6 literal has more colons)
+            host = host.split(":", 1)[0]
+    host = host.strip().lower().rstrip(".")
+    if not host or len(host) > 253 or any(c.isspace() for c in host) or "@" in host:
+        return ""
+    return host
+
+
+class DomainVerification(models.Model):
+    """Proof that one user controls one exact hostname (B4).
+
+    Proof is a DNS TXT record at ``_mercuryward.<hostname>`` whose value is
+    exactly ``mw-verify=<token>``. A row covers only its own hostname:
+    ``example.com`` does not cover ``shop.example.com`` and vice versa.
+    ``verified_at`` is ``None`` until a check succeeds and is cleared again
+    when a re-check finds the record gone or changed.
+
+    The token is a secret between the user and the DNS zone; it must never be
+    written to logs, audit entries, error messages or API responses.
+    """
+
+    class Method(models.TextChoices):
+        DNS_TXT = "dns_txt", "DNS TXT record"
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="domain_verifications",
+    )
+    hostname = models.CharField(max_length=253)
+    token = models.CharField(max_length=128)
+    method = models.CharField(max_length=16, choices=Method.choices, default=Method.DNS_TXT)
+    verified_at = models.DateTimeField(null=True, blank=True)
+    last_checked_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["hostname", "user_id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "hostname"],
+                name="uniq_domain_verification_user_hostname",
+            ),
+        ]
+
+    def save(self, *args, **kwargs):
+        self.hostname = normalize_hostname(self.hostname)
+        super().save(*args, **kwargs)
+
+    @property
+    def is_verified(self) -> bool:
+        return self.verified_at is not None
+
+    def __str__(self) -> str:  # never include the token
+        state = "verified" if self.is_verified else "pending"
+        return f"{self.hostname} ({state})"
+
+    def __repr__(self) -> str:
+        return f"<DomainVerification {self.pk} user={self.user_id} {self}>"
 
 
 class DiscoveredAsset(models.Model):

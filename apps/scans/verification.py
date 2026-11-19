@@ -1,0 +1,193 @@
+"""Domain ownership verification (B4: S1-02/03/04).
+
+Flow
+----
+1. :func:`request_verification` creates (or returns) the user's
+   :class:`~apps.scans.models.DomainVerification` row with a random token.
+2. The user publishes a TXT record ``_mercuryward.<hostname>`` with the value
+   ``mw-verify=<token>`` (see :func:`txt_record_name` / :func:`txt_record_value`).
+3. :func:`verify` looks the record up and updates the row.
+
+The policy gate re-runs the same check right before every active scan
+(:func:`recheck`), so removing the record revokes the permission.
+
+Outcomes (``VerificationResult.reason``):
+
+* ``ok`` - a TXT string equals ``mw-verify=<token>`` exactly; row verified.
+* ``record_missing`` - no TXT record at ``_mercuryward.<hostname>``
+  (NXDOMAIN / no answer); verification is dropped.
+* ``token_mismatch`` - TXT strings exist but none is an exact match;
+  verification is dropped.
+* ``dns_error`` - the lookup itself failed (timeout, no nameservers, ...);
+  the row is left as it was, but callers must not treat it as a success.
+* ``not_requested`` - the user has no verification row for that hostname.
+
+The token is never put in a result, log line, audit entry or error message.
+"""
+
+from __future__ import annotations
+
+import hmac
+import logging
+import secrets
+from dataclasses import dataclass
+
+import dns.exception
+import dns.resolver
+from django.db import IntegrityError, transaction
+from django.utils import timezone
+
+from .models import AuditLog, DomainVerification, normalize_hostname
+
+logger = logging.getLogger(__name__)
+
+TXT_PREFIX = "_mercuryward."
+VALUE_PREFIX = "mw-verify="
+#: Total time budget for one TXT lookup (seconds).
+DNS_TIMEOUT = 5.0
+
+OK = "ok"
+RECORD_MISSING = "record_missing"
+TOKEN_MISMATCH = "token_mismatch"
+DNS_ERROR = "dns_error"
+NOT_REQUESTED = "not_requested"
+
+
+@dataclass(frozen=True)
+class VerificationResult:
+    """Outcome of one check. Holds no token, only the hostname and a reason."""
+
+    ok: bool
+    reason: str
+    hostname: str = ""
+
+
+def new_token() -> str:
+    return secrets.token_urlsafe(24)
+
+
+def txt_record_name(hostname: str) -> str:
+    return f"{TXT_PREFIX}{normalize_hostname(hostname)}"
+
+
+def txt_record_value(token: str) -> str:
+    return f"{VALUE_PREFIX}{token}"
+
+
+def _operator(user) -> str:
+    try:
+        return user.get_username()
+    except AttributeError:
+        return ""
+
+
+def request_verification(user, hostname: str) -> DomainVerification:
+    """Return the user's verification row for ``hostname``, creating it if needed.
+
+    The caller shows ``row.token`` to the user once, out of band (CLI / UI);
+    it is not logged here.
+    """
+    host = normalize_hostname(hostname)
+    if not host:
+        raise ValueError("A hostname is required.")
+    row = DomainVerification.objects.filter(user=user, hostname=host).first()
+    if row is not None:
+        return row
+    try:
+        with transaction.atomic():
+            row = DomainVerification.objects.create(
+                user=user, hostname=host, token=new_token(),
+                method=DomainVerification.Method.DNS_TXT,
+            )
+    except IntegrityError:  # concurrent request created it first
+        return DomainVerification.objects.get(user=user, hostname=host)
+    AuditLog.record(
+        AuditLog.Event.DOMAIN_VERIFICATION_REQUESTED,
+        target_value=host, operator=_operator(user),
+        detail=f"TXT record expected at {txt_record_name(host)}",
+    )
+    return row
+
+
+def _lookup_txt(name: str) -> list[str]:
+    """Return the TXT strings at ``name`` (multi-string records joined).
+
+    Raises ``dns.resolver.NXDOMAIN`` / ``NoAnswer`` when there is no record and
+    other ``dns.exception.DNSException`` subclasses on lookup failure.
+    """
+    resolver = dns.resolver.Resolver()
+    resolver.timeout = DNS_TIMEOUT
+    resolver.lifetime = DNS_TIMEOUT
+    answer = resolver.resolve(name, "TXT", lifetime=DNS_TIMEOUT)
+    values = []
+    for rdata in answer:
+        chunks = getattr(rdata, "strings", None) or ()
+        values.append(b"".join(chunks).decode("utf-8", errors="replace"))
+    return values
+
+
+def _check_dns(row: DomainVerification) -> str:
+    try:
+        values = _lookup_txt(txt_record_name(row.hostname))
+    except (dns.resolver.NXDOMAIN, dns.resolver.NoAnswer):
+        return RECORD_MISSING
+    except dns.exception.DNSException as exc:
+        logger.warning("TXT lookup for %s failed: %s", row.hostname, type(exc).__name__)
+        return DNS_ERROR
+    except Exception as exc:  # noqa: BLE001 - resolver config errors and the like
+        logger.warning("TXT lookup for %s failed: %s", row.hostname, type(exc).__name__)
+        return DNS_ERROR
+    if not values:
+        return RECORD_MISSING
+    expected = txt_record_value(row.token).encode()
+    for value in values:
+        if hmac.compare_digest(value.encode(), expected):
+            return OK
+    return TOKEN_MISMATCH
+
+
+def check(row: DomainVerification) -> VerificationResult:
+    """Look up the TXT record for ``row`` and update it; audit state changes."""
+    reason = _check_dns(row)
+    was_verified = row.is_verified
+    operator = _operator(row.user)
+    now = timezone.now()
+
+    if reason == OK:
+        row.last_checked_at = now
+        if not was_verified:
+            row.verified_at = now
+        row.save(update_fields=["verified_at", "last_checked_at"])
+        if not was_verified:
+            AuditLog.record(AuditLog.Event.DOMAIN_VERIFIED, target_value=row.hostname,
+                            operator=operator, detail="TXT record matched")
+    elif reason in (RECORD_MISSING, TOKEN_MISMATCH):
+        row.verified_at = None
+        row.last_checked_at = now
+        row.save(update_fields=["verified_at", "last_checked_at"])
+        event = (AuditLog.Event.DOMAIN_VERIFICATION_REVOKED if was_verified
+                 else AuditLog.Event.DOMAIN_VERIFICATION_FAILED)
+        AuditLog.record(event, target_value=row.hostname, operator=operator, detail=reason)
+    else:  # DNS_ERROR: keep the row as it is; the check simply did not happen
+        AuditLog.record(
+            AuditLog.Event.DOMAIN_VERIFICATION_FAILED, target_value=row.hostname,
+            operator=operator,
+            detail=f"{reason} (existing verification state unchanged)",
+        )
+    return VerificationResult(ok=reason == OK, reason=reason, hostname=row.hostname)
+
+
+def verify(user, hostname: str) -> VerificationResult:
+    """Check the TXT record for the user's own verification of ``hostname``.
+
+    Only the user's own row (and therefore their own token) is ever checked;
+    a record holding someone else's token is a ``token_mismatch``.
+    """
+    host = normalize_hostname(hostname)
+    row = None
+    if host and getattr(user, "pk", None) is not None:
+        row = (DomainVerification.objects.select_related("user")
+               .filter(user=user, hostname=host).first())
+    if row is None:
+        return VerificationResult(ok=False, reason=NOT_REQUESTED, hostname=host)
+    return check(row)
