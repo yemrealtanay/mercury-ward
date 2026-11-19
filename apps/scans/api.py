@@ -183,7 +183,7 @@ def create_scan(request: HttpRequest) -> JsonResponse:
     )
 
     try:
-        assert_scan_allowed(scanner, target)
+        assert_scan_allowed(scanner, target, request.user, recheck_dns=True)
     except ScanNotAllowed as exc:
         AuditLog.record(
             AuditLog.Event.SCAN_REJECTED, target_value=value, scanner=scanner_slug,

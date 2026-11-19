@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import AuditLog, DiscoveredAsset, Finding, Scan, Target
+from .models import AuditLog, DiscoveredAsset, DomainVerification, Finding, Scan, Target
 
 
 class FindingInline(admin.TabularInline):
@@ -29,11 +29,29 @@ class DiscoveredAssetInline(admin.TabularInline):
 
 @admin.register(Target)
 class TargetAdmin(admin.ModelAdmin):
-    list_display = ("name", "kind", "value", "verified_at", "created_at")
+    list_display = ("name", "kind", "value", "created_at")
     list_filter = ("kind",)
     search_fields = ("name", "value")
     readonly_fields = ("created_at",)
     ordering = ("-created_at",)
+
+
+@admin.register(DomainVerification)
+class DomainVerificationAdmin(admin.ModelAdmin):
+    """Read-only view; the token is a secret and is never shown here."""
+
+    list_display = ("hostname", "user", "method", "verified_at", "last_checked_at", "created_at")
+    list_filter = ("method",)
+    search_fields = ("hostname", "user__username")
+    fields = ("user", "hostname", "method", "verified_at", "last_checked_at", "created_at")
+    readonly_fields = fields
+    list_select_related = ("user",)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(Scan)

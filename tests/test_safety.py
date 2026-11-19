@@ -8,7 +8,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
-from apps.scans.models import AuditLog, Scan, Target
+from apps.scans.models import AuditLog, DomainVerification, Scan, Target
 from apps.scans.policy import ScanNotAllowed, assert_scan_allowed
 from apps.scans.tasks import run_scan
 from scanners.base import BaseScanner, FindingData, ScannerValidationError, ScanResult
@@ -229,27 +229,40 @@ class PortAndSizeLimitTests(TestCase):
 
 
 class PolicyTests(TestCase):
+    """Basic gate checks; ownership abuse cases live in test_verification_abuse."""
+
     def setUp(self):
         self.target = Target.objects.create(kind="domain", value="example.com", name="x")
+        self.user = get_user_model().objects.create_user("owner", password="owner-test-pass-1")
+
+    def _verify(self):
+        DomainVerification.objects.create(
+            user=self.user, hostname="example.com", token="policy-test-token",
+            verified_at=timezone.now(),
+        )
 
     def test_passive_scanner_always_allowed(self):
         assert_scan_allowed(StubPassiveScanner(), self.target)
+        assert_scan_allowed(StubPassiveScanner(), self.target, None)
 
     @override_settings(ACTIVE_SCANS_ENABLED=False)
     def test_active_blocked_when_disabled_even_if_verified(self):
-        self.target.verified_at = timezone.now()
+        self._verify()
         with self.assertRaises(ScanNotAllowed):
-            assert_scan_allowed(StubActiveScanner(), self.target)
+            assert_scan_allowed(StubActiveScanner(), self.target, self.user)
 
     @override_settings(ACTIVE_SCANS_ENABLED=True)
     def test_active_blocked_when_not_verified(self):
         with self.assertRaises(ScanNotAllowed):
-            assert_scan_allowed(StubActiveScanner(), self.target)
+            assert_scan_allowed(StubActiveScanner(), self.target, self.user)
+        self._verify()
+        with self.assertRaises(ScanNotAllowed):  # verified, but no user given
+            assert_scan_allowed(StubActiveScanner(), self.target, None)
 
     @override_settings(ACTIVE_SCANS_ENABLED=True)
     def test_active_allowed_when_enabled_and_verified(self):
-        self.target.verified_at = timezone.now()
-        assert_scan_allowed(StubActiveScanner(), self.target)
+        self._verify()
+        assert_scan_allowed(StubActiveScanner(), self.target, self.user)
 
 
 @override_settings(CELERY_TASK_ALWAYS_EAGER=False, SCAN_API_REQUIRE_AUTH=False)

@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 
 from celery import shared_task
+from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
@@ -17,7 +18,7 @@ from scanners import ScannerValidationError
 from scanners.registry import scanners
 
 from .models import AuditLog, DiscoveredAsset, Finding, Scan
-from .policy import assert_scan_allowed
+from .policy import ScanNotAllowed, assert_scan_allowed
 
 logger = logging.getLogger(__name__)
 
@@ -39,6 +40,18 @@ def _fail(scan: Scan, message: str) -> None:
     scan.finished_at = timezone.now()
     scan.save(update_fields=["status", "error", "finished_at"])
     AuditLog.record(AuditLog.Event.SCAN_FAILED, scan=scan, detail=scan.error)
+
+
+def _scan_user(scan: Scan):
+    """The account the scan runs for: ``Scan.user`` once S1-10 adds it,
+    otherwise the user named in ``requested_by``; ``None`` if unknown."""
+    user = getattr(scan, "user", None)
+    if user is not None:
+        return user
+    if not scan.requested_by:
+        return None
+    User = get_user_model()
+    return User.objects.filter(**{User.USERNAME_FIELD: scan.requested_by}).first()
 
 
 @shared_task
@@ -72,7 +85,12 @@ def run_scan(scan_id: str) -> dict:
 
         scanner = scanner_cls()
         # Re-check policy in the worker: never trust that the API did it.
-        assert_scan_allowed(scanner, scan.target)
+        # For active scanners this also re-checks the ownership TXT record.
+        try:
+            assert_scan_allowed(scanner, scan.target, _scan_user(scan), recheck_dns=True)
+        except ScanNotAllowed as exc:
+            AuditLog.record(AuditLog.Event.SCAN_REJECTED, scan=scan, detail=str(exc))
+            raise
         try:
             scanner.validate(scan.target)
         except ScannerValidationError as exc:
