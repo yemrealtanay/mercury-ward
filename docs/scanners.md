@@ -3,6 +3,20 @@
 | Slug | Type | Checks run | Always skipped |
 | --- | --- | --- | --- |
 | `http-headers` | Passive | strict-transport-security, content-security-policy, x-content-type-options, clickjacking-protection, referrer-policy, server-version-disclosure | — |
+| `email-security` | Passive | spf, dmarc, mta-sts | dkim (selector unknown); mta-sts when the domain has no MX, or when the policy host is not public / not resolvable |
+| `tls-certificate` | Passive | certificate-expiry, hostname-match, certificate-chain, negotiated-protocol | weak-protocols-and-ciphers (needs testssl.sh, which is **active**) |
+
+Notes:
+
+- `email-security`: SPF and DMARC via `checkdmarc` (DNS only). MTA-STS is
+  checked by our own code: `_mta-sts` TXT record first, then the policy file
+  through `safe_get` (DNS-pinned, no redirects as RFC 8461 requires, 64 KB cap).
+  checkdmarc fetched it with its own resolver, which re-resolved the name after
+  our check.
+- `tls-certificate`: one handshake to the checked IP on port 443. An expired or
+  not-yet-valid certificate is re-verified with dates ignored, so a date
+  problem is not also reported as an untrusted chain. Covered by real-handshake
+  tests in `tests/test_tls_lab.py`.
 
 Add a scanner: subclass `scanners.base.BaseScanner`, keep the analysis in a
 pure function, fetch only through `netguard.safe_get`, register it in
