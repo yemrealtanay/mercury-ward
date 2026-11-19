@@ -16,7 +16,7 @@ from django.utils import timezone
 from scanners import ScannerValidationError
 from scanners.registry import scanners
 
-from .models import AuditLog, Finding, Scan
+from .models import AuditLog, DiscoveredAsset, Finding, Scan
 from .policy import assert_scan_allowed
 
 logger = logging.getLogger(__name__)
@@ -94,6 +94,23 @@ def run_scan(scan_id: str) -> dict:
                     for finding in result.findings
                 ]
             )
+            # Persist discovered assets in the same transaction as findings.
+            assets = getattr(result, "assets", None) or []
+            if assets:
+                DiscoveredAsset.objects.bulk_create(
+                    [
+                        DiscoveredAsset(
+                            scan=scan,
+                            hostname=str(asset.get("hostname"))[:1024],
+                            ip_addresses=list(asset.get("ip_addresses") or []),
+                            is_public=bool(asset.get("is_public")),
+                            source=str(asset.get("source") or "crt.sh")[:64],
+                        )
+                        for asset in assets
+                        if asset.get("hostname")
+                    ],
+                    ignore_conflicts=True,
+                )
             scan.status = Scan.Status.SUCCEEDED
             scan.finished_at = timezone.now()
             scan.error = ""

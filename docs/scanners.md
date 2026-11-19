@@ -4,6 +4,7 @@
 | --- | --- | --- | --- |
 | `http-headers` | Passive | strict-transport-security, content-security-policy, x-content-type-options, clickjacking-protection, referrer-policy, server-version-disclosure | — |
 | `email-security` | Passive | spf, dmarc, mta-sts | dkim (selector unknown); mta-sts when the domain has no MX, or when the policy host is not public / not resolvable |
+| `asset-discovery` | Passive | certificate-transparency (crt.sh + Cert Spotter), dns-resolution | subdomain-bruteforce; a CT source that failed (`certificate-transparency:<source>`) |
 | `tls-certificate` | Passive | certificate-expiry, hostname-match, certificate-chain, negotiated-protocol | weak-protocols-and-ciphers (needs testssl.sh, which is **active**) |
 
 Notes:
@@ -29,3 +30,8 @@ $b = '{"target":{"kind":"url","value":"https://app.mercuryward.co.uk"},"scanner"
 $r = Invoke-RestMethod -Method Post -Uri http://localhost:8000/api/scans/ -ContentType 'application/json' -Body $b
 Start-Sleep 5; Invoke-RestMethod ("http://localhost:8000/api/scans/" + $r.id + "/") | ConvertTo-Json -Depth 6
 ```
+- `asset-discovery`: discovered hosts are never contacted (DNS only). Both CT
+  sources are queried and merged because crt.sh sometimes answers HTTP 200 with
+  an empty list under load. Transient errors are retried twice; an oversized
+  answer (over 25 MB) fails that source instead of being parsed partially. All
+  sources failing marks the scan failed, never "0 hostnames".

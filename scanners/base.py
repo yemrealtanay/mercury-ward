@@ -55,6 +55,9 @@ class ScanResult:
     metadata: Dict[str, Any] = field(default_factory=dict)
     checks_run: List[str] = field(default_factory=list)
     checks_skipped: List[Dict[str, str]] = field(default_factory=list)
+    #: Optional list of discovered assets (dicts) produced by the scanner.
+    #: The worker persists these as DiscoveredAsset rows when present.
+    assets: List[Dict[str, Any]] = field(default_factory=list)
 
     @property
     def coverage(self) -> Dict[str, Any]:
