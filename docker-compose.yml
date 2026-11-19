@@ -35,6 +35,9 @@ services:
       SECRET_KEY: dev-secret-key-change-me-in-production
       DEBUG: "True"
       ALLOWED_HOSTS: "*"
+      ACTIVE_SCANS_ENABLED: "False"
+      SCAN_ALLOW_PRIVATE_TARGETS: "False"
+      SCAN_API_REQUIRE_AUTH: "False"
     depends_on:
       db:
         condition: service_healthy
@@ -52,6 +55,9 @@ services:
       SECRET_KEY: dev-secret-key-change-me-in-production
       DEBUG: "True"
       ALLOWED_HOSTS: "*"
+      ACTIVE_SCANS_ENABLED: "False"
+      SCAN_ALLOW_PRIVATE_TARGETS: "False"
+      SCAN_API_REQUIRE_AUTH: "False"
     depends_on:
       redis:
         condition: service_healthy

@@ -41,6 +41,10 @@ CELERY_ACCEPT_CONTENT = ['json']
 CELERY_TASK_SERIALIZER = 'json'
 CELERY_RESULT_SERIALIZER = 'json'
 CELERY_TIMEZONE = 'UTC'
+# A scan may never hold a worker forever: soft limit -> the task records a
+# failure; hard limit -> the worker process is killed and replaced.
+CELERY_TASK_SOFT_TIME_LIMIT = int(os.environ.get('SCAN_SOFT_TIME_LIMIT', '300'))
+CELERY_TASK_TIME_LIMIT = int(os.environ.get('SCAN_HARD_TIME_LIMIT', '360'))
 
 INSTALLED_APPS = [
     'django.contrib.admin',
@@ -97,3 +101,31 @@ USE_TZ = True
 
 STATIC_URL = 'static/'
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+
+def _env_bool(name: str, default: bool) -> bool:
+    value = os.environ.get(name)
+    if value is None:
+        return default
+    return value.strip().lower() in ('true', '1', 'yes', 'on')
+
+
+# --- Mercuryward safety settings -------------------------------------------
+# Active (intrusive) scanners only run when this is True AND the target's
+# ownership is verified. Keep False on Railway until the hosting provider has
+# approved active scanning.
+ACTIVE_SCANS_ENABLED = _env_bool('ACTIVE_SCANS_ENABLED', False)
+
+# Block scans of private, loopback, link-local and other non-public addresses
+# (SSRF protection). Only set True locally to scan a lab target such as
+# OWASP Juice Shop running in docker-compose.
+SCAN_ALLOW_PRIVATE_TARGETS = _env_bool('SCAN_ALLOW_PRIVATE_TARGETS', False)
+
+# The scan API requires a logged-in user unless explicitly disabled
+# (local development only).
+SCAN_API_REQUIRE_AUTH = _env_bool('SCAN_API_REQUIRE_AUTH', not DEBUG)
+
+# Identifies our traffic to scanned sites and points to the abuse contact.
+SCANNER_USER_AGENT = os.environ.get(
+    'SCANNER_USER_AGENT', 'Mercuryward/0.1 (+https://mercuryward.co.uk)'
+)

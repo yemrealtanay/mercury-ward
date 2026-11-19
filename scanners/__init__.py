@@ -1,0 +1,20 @@
+"""Scanner plugins.
+
+Importing this package registers every built-in scanner in
+``scanners.registry.scanners``. New scanners only need to be added below.
+"""
+
+from .base import BaseScanner, FindingData, ScanResult, ScannerValidationError
+from .registry import ScannerRegistry, scanners
+
+# Import built-in scanners for their registration side effect.
+from . import http_headers  # noqa: E402,F401
+
+__all__ = [
+    "BaseScanner",
+    "FindingData",
+    "ScanResult",
+    "ScannerValidationError",
+    "ScannerRegistry",
+    "scanners",
+]
