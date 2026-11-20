@@ -57,11 +57,16 @@ def assert_scan_allowed(scanner, target, user=None, *, recheck_dns: bool = False
             "(each hostname is verified separately; subdomains are not covered)."
         )
     if recheck_dns:
-        from .verification import DNS_ERROR, check
+        from .verification import DNS_ERROR, NOT_PUBLIC, check
 
         result = check(row)
         if result.ok:
             return
+        if result.reason == NOT_PUBLIC:
+            raise ScanNotAllowed(
+                f"{hostname} does not resolve to a public address; internal hosts "
+                "cannot be verified or actively scanned."
+            )
         if result.reason == DNS_ERROR:
             raise ScanNotAllowed(
                 f"Could not re-check the ownership record for {hostname} (DNS error); "

@@ -16,14 +16,15 @@ Design under test (from CLAUDE.md / sprint plan)
   ``ok`` / ``record_missing`` / ``token_mismatch`` / ``dns_error``.
 * Proof: TXT ``_mercuryward.<hostname>`` containing ``"mw-verify=<token>"``.
 
-Assumed locations (change ``_b4()`` / ``_scan_for()`` if B4 differs):
-``apps.scans.models.DomainVerification``, ``apps.scans.verification.verify`` and
-``VerificationResult``; the worker finds the scan's user via ``Scan.user`` when
-that field exists (S1-10), otherwise via ``requested_by``.
+Locations: ``apps.scans.models.DomainVerification``,
+``apps.scans.verification.verify`` and ``VerificationResult``; the worker
+finds the scan's user via ``Scan.user`` (S1-10).
 
 Tests never touch the network: DNS goes through a fake installed on
 ``dns.resolver.Resolver.resolve`` (which also backs ``dns.resolver.resolve``),
-and ``socket.getaddrinfo`` raises if anything tries a real lookup.
+``netguard.resolve_host`` answers with one public address (verification
+refuses hostnames that resolve to internal addresses, S1-10), and
+``socket.getaddrinfo`` raises if anything tries a real lookup.
 """
 
 from __future__ import annotations
@@ -114,6 +115,11 @@ class FakeDnsMixin:
             patcher = patch(target, side_effect=fake)
             patcher.start()
             self.addCleanup(patcher.stop)
+        # A/AAAA lookups of the hostname itself: public, so the S1-10
+        # "internal address" refusal does not interfere with these tests.
+        patcher = patch("scanners.netguard.resolve_host", return_value=["93.184.216.34"])
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def publish(self, hostname, *values):
         self.dns.records[f"_mercuryward.{hostname}"] = list(values)
@@ -189,13 +195,9 @@ class Fixtures(FakeDnsMixin):
         assert_scan_allowed(self.scanner, target, user)
 
     def scan_for(self, target, user):
-        """Create a queued scan owned by ``user`` (adjust when S1-10 lands)."""
-        fields = {f.name for f in Scan._meta.get_fields()}
-        kwargs = {"target": target, "scanner": self.scanner.slug,
-                  "requested_by": user.get_username()}
-        if "user" in fields:
-            kwargs["user"] = user
-        return Scan.objects.create(**kwargs)
+        """Create a queued scan owned by ``user`` (``Scan.user``, S1-10)."""
+        return Scan.objects.create(target=target, scanner=self.scanner.slug, user=user,
+                                   requested_by=user.get_username())
 
     def post_scan(self, user, value, kind="domain"):
         self.client.force_login(user)

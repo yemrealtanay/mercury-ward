@@ -2,7 +2,7 @@ import json
 import uuid
 from unittest.mock import patch
 
-from django.test import TestCase, override_settings
+from django.test import TestCase, TransactionTestCase, override_settings
 
 from apps.scans.models import Finding, Scan, Target
 from scanners.base import BaseScanner, FindingData, ScanResult
@@ -46,9 +46,12 @@ class CreateScanApiTests(TestCase):
         super().tearDownClass()
 
     def _post(self, payload):
-        return self.client.post(
-            POST_URL, data=json.dumps(payload), content_type="application/json"
-        )
+        # S1-10: the task is sent on transaction commit; TestCase never
+        # commits, so run the on_commit callbacks explicitly.
+        with self.captureOnCommitCallbacks(execute=True):
+            return self.client.post(
+                POST_URL, data=json.dumps(payload), content_type="application/json"
+            )
 
     @patch("apps.scans.tasks.run_scan.delay")
     def test_post_creates_scan_and_enqueues(self, delay):
@@ -145,20 +148,40 @@ class CreateScanApiTests(TestCase):
         )
         self.assertEqual(response.status_code, 400)
 
+    def test_get_requires_get_method(self):
+        response = self.client.delete(POST_URL)
+        self.assertEqual(response.status_code, 405)
+
+
+@override_settings(CELERY_TASK_ALWAYS_EAGER=False, SCAN_API_REQUIRE_AUTH=False)
+class EnqueueFailureApiTests(TransactionTestCase):
+    """Moved out of CreateScanApiTests in S1-10: the broker call now runs on
+    commit, which only happens synchronously inside the request when the
+    request is not wrapped in a test transaction (TransactionTestCase)."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        scanners.register(StubApiScanner)
+
+    @classmethod
+    def tearDownClass(cls):
+        scanners.unregister(StubApiScanner.slug)
+        super().tearDownClass()
+
     def test_enqueue_failure_marks_scan_failed_and_returns_503(self):
         with patch("apps.scans.tasks.run_scan.delay", side_effect=RuntimeError("no broker")):
-            response = self._post(
-                {"target": {"kind": "url", "value": "https://example.com"}, "scanner": "stub-api"}
+            response = self.client.post(
+                POST_URL,
+                data=json.dumps({"target": {"kind": "url", "value": "https://example.com"},
+                                 "scanner": "stub-api"}),
+                content_type="application/json",
             )
         self.assertEqual(response.status_code, 503)
         self.assertIn("scan_id", response.json()["details"])
         scan = Scan.objects.get(pk=response.json()["details"]["scan_id"])
         self.assertEqual(scan.status, Scan.Status.FAILED)
         self.assertIsNotNone(scan.finished_at)
-
-    def test_get_requires_get_method(self):
-        response = self.client.delete(POST_URL)
-        self.assertEqual(response.status_code, 405)
 
 
 @override_settings(CELERY_TASK_ALWAYS_EAGER=False, SCAN_API_REQUIRE_AUTH=False)

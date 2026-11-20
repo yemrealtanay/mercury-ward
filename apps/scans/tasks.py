@@ -9,7 +9,6 @@ from __future__ import annotations
 import logging
 
 from celery import shared_task
-from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
@@ -42,36 +41,36 @@ def _fail(scan: Scan, message: str) -> None:
     AuditLog.record(AuditLog.Event.SCAN_FAILED, scan=scan, detail=scan.error)
 
 
-def _scan_user(scan: Scan):
-    """The account the scan runs for: ``Scan.user`` once S1-10 adds it,
-    otherwise the user named in ``requested_by``; ``None`` if unknown."""
-    user = getattr(scan, "user", None)
-    if user is not None:
-        return user
-    if not scan.requested_by:
-        return None
-    User = get_user_model()
-    return User.objects.filter(**{User.USERNAME_FIELD: scan.requested_by}).first()
-
-
 @shared_task
 def run_scan(scan_id: str) -> dict:
     """Execute one scan and persist its findings.
+
+    Only a scan in ``queued`` state is run. The queued -> running switch is a
+    single conditional UPDATE, so if the broker delivers the same task twice
+    (or two workers race) exactly one of them runs the scanner; the others
+    return ``{"status": "skipped"}`` without touching the scan.
 
     Returns a small dict describing the outcome, which is handy both from
     Celery's result backend and from tests running in eager mode.
     """
     try:
-        scan = Scan.objects.select_related("target").get(pk=scan_id)
-    except (Scan.DoesNotExist, ValidationError, ValueError, TypeError):
+        exists = Scan.objects.filter(pk=scan_id).exists()
+    except (ValidationError, ValueError, TypeError):
+        exists = False
+    if not exists:
         logger.warning("run_scan: scan %s does not exist", scan_id)
         return {"scan_id": str(scan_id), "status": "missing"}
 
-    scan.status = Scan.Status.RUNNING
-    scan.started_at = timezone.now()
-    scan.finished_at = None
-    scan.error = ""
-    scan.save(update_fields=["status", "started_at", "finished_at", "error"])
+    claimed = Scan.objects.filter(pk=scan_id, status=Scan.Status.QUEUED).update(
+        status=Scan.Status.RUNNING,
+        started_at=timezone.now(),
+        finished_at=None,
+        error="",
+    )
+    scan = Scan.objects.select_related("target", "user").get(pk=scan_id)
+    if not claimed:
+        logger.info("run_scan: scan %s is %s, not queued; skipping", scan_id, scan.status)
+        return {"scan_id": str(scan.id), "status": "skipped", "scan_status": scan.status}
     AuditLog.record(AuditLog.Event.SCAN_STARTED, scan=scan)
 
     try:
@@ -87,7 +86,7 @@ def run_scan(scan_id: str) -> dict:
         # Re-check policy in the worker: never trust that the API did it.
         # For active scanners this also re-checks the ownership TXT record.
         try:
-            assert_scan_allowed(scanner, scan.target, _scan_user(scan), recheck_dns=True)
+            assert_scan_allowed(scanner, scan.target, scan.user, recheck_dns=True)
         except ScanNotAllowed as exc:
             AuditLog.record(AuditLog.Event.SCAN_REJECTED, scan=scan, detail=str(exc))
             raise
@@ -162,6 +161,26 @@ def run_scan(scan_id: str) -> dict:
     }
 
 
+def mark_enqueue_failed(scan: Scan, exc: BaseException) -> None:
+    """Record that ``scan`` never reached the broker (it will not run)."""
+    _fail(scan, f"Could not enqueue scan: {type(exc).__name__}: {exc}")
+
+
 def enqueue_scan(scan: Scan) -> None:
-    """Hand ``scan`` to the Celery worker. Safe to call inside a transaction."""
-    run_scan.delay(str(scan.id))
+    """Hand ``scan`` to the Celery worker once the surrounding transaction commits.
+
+    Sending inside an open transaction would let the worker look for a row it
+    cannot see yet (or one that is later rolled back). Outside a transaction
+    (autocommit, the API's normal case) the task is sent immediately, and a
+    broker error is recorded on the scan and re-raised to the caller.
+    """
+    scan_id = str(scan.id)
+
+    def _send() -> None:
+        try:
+            run_scan.delay(scan_id)
+        except Exception as exc:
+            mark_enqueue_failed(scan, exc)
+            raise
+
+    transaction.on_commit(_send)

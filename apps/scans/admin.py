@@ -61,6 +61,7 @@ class ScanAdmin(admin.ModelAdmin):
         "target",
         "scanner",
         "status",
+        "user",
         "requested_by",
         "created_at",
         "started_at",
@@ -68,10 +69,11 @@ class ScanAdmin(admin.ModelAdmin):
         "duration_seconds",
     )
     list_filter = ("status", "scanner", "created_at")
-    search_fields = ("id", "target__value", "target__name", "requested_by")
+    search_fields = ("id", "target__value", "target__name", "requested_by", "user__username")
     readonly_fields = ("id", "created_at", "duration_seconds")
+    raw_id_fields = ("user",)
     date_hierarchy = "created_at"
-    list_select_related = ("target",)
+    list_select_related = ("target", "user")
     inlines = [FindingInline, DiscoveredAssetInline]
 
     @admin.display(description="Duration (s)")
