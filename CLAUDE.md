@@ -57,9 +57,10 @@ docker compose exec -T web python manage.py test     # must pass, needs no inter
 - `.env` and real secrets are never committed.
 
 ## Current sprint (Sprint 1)
-- Done: S1-07 explanation library (finding codes) · S1-06 abuse tests for ownership verification ·
+- Done: S1-05 CLI (`verify_domain`, `scan`, `report` in `apps/scans/management/commands/`;
+  same policy gate and audit as the API, operator `cli:<username>`) · S1-07 explanation library (finding codes) · S1-06 abuse tests for ownership verification ·
   S1-02/03/04 ownership verification B4 (`DomainVerification(user, hostname, ...)`, TXT
   `_mercuryward.<hostname> "mw-verify=<token>"`) · S1-10 scan ownership (`Scan.user`, detail
   visible to owner/staff only, target normalisation, full rejection audit, on-commit enqueue +
   idempotent `run_scan`, verification refuses internal addresses). B4 and S1-10 were done by Göktuğ.
-- Next: S1-05 CLI (`scan`, `verify_domain`, `report`) – Göktuğ.
+- Next: to be decided by Göktuğ.
