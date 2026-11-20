@@ -88,11 +88,13 @@ def _operator(user) -> str:
         return ""
 
 
-def request_verification(user, hostname: str) -> DomainVerification:
+def request_verification(user, hostname: str, *, operator: str | None = None
+                         ) -> DomainVerification:
     """Return the user's verification row for ``hostname``, creating it if needed.
 
     The caller shows ``row.token`` to the user once, out of band (CLI / UI);
-    it is not logged here.
+    it is not logged here. ``operator`` overrides the audit operator name
+    (default: the user's username; the CLI passes ``cli:<username>``).
     """
     host = normalize_hostname(hostname)
     if not host:
@@ -110,7 +112,7 @@ def request_verification(user, hostname: str) -> DomainVerification:
         return DomainVerification.objects.get(user=user, hostname=host)
     AuditLog.record(
         AuditLog.Event.DOMAIN_VERIFICATION_REQUESTED,
-        target_value=host, operator=_operator(user),
+        target_value=host, operator=operator or _operator(user),
         detail=f"TXT record expected at {txt_record_name(host)}",
     )
     return row
@@ -166,26 +168,27 @@ def _check_public(hostname: str) -> bool:
     return True
 
 
-def check(row: DomainVerification) -> VerificationResult:
+def check(row: DomainVerification, *, operator: str | None = None) -> VerificationResult:
     """Look up the TXT record for ``row`` and update it; audit state changes.
 
     A hostname that resolves to an internal/private address (or not at all)
     is refused before the TXT record is looked at: nobody can claim
     ownership of ``intranet.example.com -> 10.0.0.5``. The row is left as it
     was (a DNS hiccup must not wipe a good verification), but the result is
-    not ``ok``, so the policy gate blocks active scans.
+    not ``ok``, so the policy gate blocks active scans. ``operator``
+    overrides the audit operator name (default: the row owner's username).
     """
+    operator = operator or _operator(row.user)
     if not _check_public(row.hostname):
         AuditLog.record(
             AuditLog.Event.DOMAIN_VERIFICATION_FAILED, target_value=row.hostname,
-            operator=_operator(row.user),
+            operator=operator,
             detail=f"{NOT_PUBLIC} (existing verification state unchanged)",
         )
         return VerificationResult(ok=False, reason=NOT_PUBLIC, hostname=row.hostname)
 
     reason = _check_dns(row)
     was_verified = row.is_verified
-    operator = _operator(row.user)
     now = timezone.now()
 
     if reason == OK:
@@ -212,7 +215,7 @@ def check(row: DomainVerification) -> VerificationResult:
     return VerificationResult(ok=reason == OK, reason=reason, hostname=row.hostname)
 
 
-def verify(user, hostname: str) -> VerificationResult:
+def verify(user, hostname: str, *, operator: str | None = None) -> VerificationResult:
     """Check the TXT record for the user's own verification of ``hostname``.
 
     Only the user's own row (and therefore their own token) is ever checked;
@@ -225,4 +228,4 @@ def verify(user, hostname: str) -> VerificationResult:
                .filter(user=user, hostname=host).first())
     if row is None:
         return VerificationResult(ok=False, reason=NOT_REQUESTED, hostname=host)
-    return check(row)
+    return check(row, operator=operator)

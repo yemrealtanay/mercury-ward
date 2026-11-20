@@ -51,7 +51,8 @@ def _iso(value) -> str | None:
     return value.isoformat() if value else None
 
 
-def _serialize_scan(scan: Scan, *, include_findings: bool = True) -> Dict[str, Any]:
+def serialize_scan(scan: Scan, *, include_findings: bool = True) -> Dict[str, Any]:
+    """JSON shape of ``GET /api/scans/<id>/`` (also used by the CLI commands)."""
     payload: Dict[str, Any] = {
         "id": str(scan.id),
         "status": scan.status,
@@ -264,4 +265,4 @@ def scan_detail(request: HttpRequest, scan_id) -> JsonResponse:
     # scan IDs cannot be probed for existence.
     if scan is None or not _can_read(request, scan):
         return _error("Scan not found.", status=404)
-    return JsonResponse(_serialize_scan(scan))
+    return JsonResponse(serialize_scan(scan))

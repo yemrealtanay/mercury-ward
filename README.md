@@ -36,6 +36,38 @@ docker compose exec web python manage.py shell -c "from apps.core.tasks import p
 
 Expected output: `pong`. The worker log also shows `Task apps.core.tasks.ping[...] succeeded ... 'pong'`.
 
+## Command line (CLI)
+
+The CLI uses the same engine and rules as the web API (policy gate, DNS re-check,
+SSRF protection, audit log with operator `cli:<username>`). `--user` must name an
+existing, active account.
+
+1. Verify that you own a hostname (exact name only; subdomains need their own
+   verification). The first run prints the TXT record to add, shown only once; run
+   it again after publishing the record to check it:
+
+   ```powershell
+   docker compose exec -T web python manage.py verify_domain example.com --user alice
+   ```
+
+2. Run one scan now, in the same process (no queue). Prints the same JSON as
+   `GET /api/scans/<id>/`, or writes it to a file inside the container:
+
+   ```powershell
+   docker compose exec -T web python manage.py scan example.com --scanner http-headers --user alice --output /tmp/scan.json
+   ```
+
+   Exit codes: `0` success, `1` rejected (unknown user, policy, internal address;
+   audit-logged as `scan_rejected`), `2` scan accepted but failed.
+
+3. Print a report (JSON for now; HTML/PDF later) with the explanation for every finding:
+
+   ```powershell
+   docker compose exec -T web python manage.py report 3f1c2b9e-0000-0000-0000-000000000000 --format json --user alice
+   ```
+
+   With `--user`, only the scan's owner or a staff account can read it.
+
 ## Run tests
 
 ```powershell
