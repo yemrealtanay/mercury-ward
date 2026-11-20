@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import uuid
 from typing import Iterable, List
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlunsplit
 
 from django.conf import settings
 from django.db import models
@@ -72,6 +72,17 @@ class Scan(models.Model):
         default=Status.QUEUED,
         db_index=True,
     )
+    #: The account the scan belongs to and runs for (policy, ownership,
+    #: who may read it). ``None`` for rows created before S1-10 and for
+    #: anonymous scans in local development (SCAN_API_REQUIRE_AUTH=False).
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="scans",
+    )
+    #: Display name of the operator, kept for the audit trail.
     requested_by = models.CharField(max_length=255, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     started_at = models.DateTimeField(null=True, blank=True)
@@ -247,6 +258,62 @@ def normalize_hostname(value: str) -> str:
     if not host or len(host) > 253 or any(c.isspace() for c in host) or "@" in host:
         return ""
     return host
+
+
+_DEFAULT_PORTS = {"http": 80, "https": 443}
+
+
+def normalize_target_value(kind: str, value: str) -> str:
+    """Canonical spelling of a target value so variants map to one ``Target``.
+
+    * domain: surrounding whitespace and trailing root dots are dropped and
+      the name is lower-cased (``" Example.COM. "`` -> ``example.com``).
+    * url: scheme and host are lower-cased, the host's trailing dot, a default
+      port, a bare ``/`` path and the fragment are dropped
+      (``HTTPS://Example.com.:443/`` -> ``https://example.com``). Path and
+      query keep their case. A value that does not parse as an absolute URL
+      is only stripped, so the scanner's own validation still rejects it.
+    * other kinds: only surrounding whitespace is dropped.
+    """
+    text = (value or "").strip()
+    if kind == Target.Kind.DOMAIN:
+        return text.lower().rstrip(".")
+    if kind != Target.Kind.URL:
+        return text
+    try:
+        parts = urlsplit(text)
+        port = parts.port
+    except ValueError:
+        return text
+    host = parts.hostname
+    if not parts.scheme or not host or "@" in parts.netloc:
+        return text  # leave odd values (userinfo, no host) to the scanner
+    scheme = parts.scheme.lower()
+    host = host.rstrip(".")
+    if ":" in host:  # IPv6 literal
+        host = f"[{host}]"
+    netloc = host if port in (None, _DEFAULT_PORTS.get(scheme)) else f"{host}:{port}"
+    path = "" if parts.path == "/" else parts.path
+    return urlunsplit((scheme, netloc, path, parts.query, ""))
+
+
+def bare_https_hostname(kind: str, value: str) -> str:
+    """Hostname if ``value`` is a URL that names nothing but an HTTPS host.
+
+    ``https://Example.com/`` names exactly what the domain target
+    ``example.com`` names (scanners default a domain to ``https://<host>``), so
+    the API stores both as one domain ``Target``. Returns ``""`` for anything
+    else (plain http, a path, a query, a non-default port, userinfo).
+    """
+    if kind != Target.Kind.URL:
+        return ""
+    canonical = normalize_target_value(kind, value)
+    parts = urlsplit(canonical)
+    if parts.scheme != "https" or parts.path or parts.query or parts.port is not None:
+        return ""
+    if "@" in parts.netloc or not parts.hostname or ":" in parts.hostname:
+        return ""
+    return parts.hostname
 
 
 class DomainVerification(models.Model):

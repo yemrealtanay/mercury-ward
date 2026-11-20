@@ -3,12 +3,14 @@
 Endpoints
 ---------
 POST /api/scans/        create a target (get-or-create) + scan, enqueue it
-GET  /api/scans/<uuid>/ read one scan with its findings
+GET  /api/scans/<uuid>/ read one scan with its findings (owner or staff only;
+                        anyone else gets 404)
 
 Both endpoints require a logged-in user unless ``SCAN_API_REQUIRE_AUTH`` is
 False (local development only). The POST view is CSRF-exempt because it only
-accepts JSON; the operator is taken from the session, not from the body, when
-a user is logged in. Every request, accepted or rejected, is audit-logged.
+accepts JSON; the scan belongs to the logged-in user (``Scan.user``) and the
+operator name comes from the session, not from the body. Every POST, accepted
+or rejected (including 401 and malformed bodies), is audit-logged.
 """
 
 from __future__ import annotations
@@ -18,14 +20,20 @@ from typing import Any, Dict
 
 from django.conf import settings
 from django.http import HttpRequest, JsonResponse
-from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
 
 from scanners import ScannerValidationError
 from scanners.registry import scanners
 
-from .models import AuditLog, Finding, Scan, Target
+from .models import (
+    AuditLog,
+    Finding,
+    Scan,
+    Target,
+    bare_https_hostname,
+    normalize_target_value,
+)
 from .policy import ScanNotAllowed, assert_scan_allowed
 from .tasks import enqueue_scan
 
@@ -102,79 +110,111 @@ def _auth_required(request: HttpRequest):
     return None
 
 
+def _username(request: HttpRequest) -> str:
+    return request.user.get_username() if request.user.is_authenticated else ""
+
+
+def _can_read(request: HttpRequest, scan: Scan) -> bool:
+    """Only the scan's owner and staff may read it.
+
+    An anonymous request (possible only with SCAN_API_REQUIRE_AUTH=False, local
+    development) owns exactly the scans that have no user.
+    """
+    user = request.user
+    if user.is_authenticated and user.is_staff:
+        return True
+    owner_id = user.pk if user.is_authenticated else None
+    return scan.user_id == owner_id
+
+
 @csrf_exempt  # JSON API; protected by SCAN_API_REQUIRE_AUTH (session auth for now)
 @require_POST
 def create_scan(request: HttpRequest) -> JsonResponse:
-    denied = _auth_required(request)
-    if denied is not None:
-        return denied
+    # Every rejection below is audit-logged as scan_rejected; ``audit`` holds
+    # what is known about the request so far. The body itself is never stored.
+    audit: Dict[str, str] = {"target_value": "", "scanner": "", "operator": _username(request)}
+
+    def reject(message: str, *, status: int = 400, details: Any = None) -> JsonResponse:
+        AuditLog.record(AuditLog.Event.SCAN_REJECTED, detail=f"HTTP {status}: {message}",
+                        **audit)
+        return _error(message, status=status, details=details)
+
+    if getattr(settings, "SCAN_API_REQUIRE_AUTH", True) and not request.user.is_authenticated:
+        return reject("Authentication required.", status=401)
     if len(request.body) > MAX_BODY_BYTES:
-        return _error("Request body too large.", status=413)
+        return reject("Request body too large.", status=413)
     try:
         data = json.loads(request.body or b"{}")
     except (json.JSONDecodeError, UnicodeDecodeError):
-        return _error("Request body must be valid JSON.")
+        return reject("Request body must be valid JSON.")
     if not isinstance(data, dict):
-        return _error("Request body must be a JSON object.")
+        return reject("Request body must be a JSON object.")
 
     scanner_slug = data.get("scanner")
+    if isinstance(scanner_slug, str):
+        audit["scanner"] = scanner_slug.strip()
+    target_data = data.get("target")
+    if isinstance(target_data, dict) and isinstance(target_data.get("value"), str):
+        audit["target_value"] = target_data["value"].strip()
+    requested_by = data.get("requested_by") or ""
+    if request.user.is_authenticated:
+        # Never trust a client-supplied operator name when we know the user.
+        requested_by = request.user.get_username()
+    elif isinstance(requested_by, str):
+        audit["operator"] = requested_by.strip()
+
     if not isinstance(scanner_slug, str) or not scanner_slug.strip():
-        return _error("Field 'scanner' is required (e.g. \"http-headers\").")
+        return reject("Field 'scanner' is required (e.g. \"http-headers\").")
     scanner_slug = scanner_slug.strip()
 
-    target_data = data.get("target")
     if not isinstance(target_data, dict):
-        return _error("Field 'target' must be an object with kind/value/name.")
+        return reject("Field 'target' must be an object with kind/value/name.")
 
     kind = target_data.get("kind") or Target.Kind.DOMAIN
     if not isinstance(kind, str):
-        return _error("Field 'target.kind' must be a string.")
+        return reject("Field 'target.kind' must be a string.")
     kind = kind.strip()
     value = target_data.get("value")
     name = target_data.get("name") or ""
 
     if kind not in dict(Target.Kind.choices):
-        return _error(
+        return reject(
             f"Unknown target kind {kind!r}. "
             f"Valid kinds: {', '.join(Target.Kind.values)}."
         )
     if not isinstance(value, str) or not value.strip():
-        return _error("Field 'target.value' is required.")
+        return reject("Field 'target.value' is required.")
     if not isinstance(name, str):
-        return _error("Field 'target.name' must be a string.")
-    value = value.strip()
-    name = name.strip() or value
-
-    requested_by = data.get("requested_by") or ""
+        return reject("Field 'target.name' must be a string.")
     if not isinstance(requested_by, str):
-        return _error("Field 'requested_by' must be a string.")
-    if request.user.is_authenticated:
-        # Never trust a client-supplied operator name when we know the user.
-        requested_by = request.user.get_username()
+        return reject("Field 'requested_by' must be a string.")
 
     if not scanners.has(scanner_slug):
-        return _error(
+        return reject(
             f"Unknown scanner {scanner_slug!r}. "
             f"Available scanners: {', '.join(scanners.slugs()) or 'none'}.",
-            status=400,
         )
     scanner = scanners.get(scanner_slug)()
     if not scanner.supports(kind):
-        return _error(
+        return reject(
             f"Scanner {scanner_slug!r} does not support target kind {kind!r}. "
             f"Supported kinds: {', '.join(scanner.target_kinds)}.",
-            status=400,
         )
+
+    # One spelling per target: case, trailing dots/whitespace, default ports
+    # and a bare "/" do not create new rows; https://<host>/ is the domain.
+    value = normalize_target_value(kind, value)
+    bare_host = bare_https_hostname(kind, value)
+    if bare_host and scanner.supports(Target.Kind.DOMAIN):
+        kind, value = Target.Kind.DOMAIN, bare_host
+    audit["target_value"] = value
+    name = name.strip() or value
 
     target = Target(kind=kind, value=value, name=name)
     try:
         scanner.validate(target)
     except ScannerValidationError as exc:
-        AuditLog.record(
-            AuditLog.Event.SCAN_REJECTED, target_value=value, scanner=scanner_slug,
-            operator=requested_by, detail=str(exc),
-        )
-        return _error(str(exc), details={"target": value})
+        return reject(str(exc), details={"target": value})
 
     target, _created = Target.objects.get_or_create(
         kind=kind,
@@ -185,25 +225,18 @@ def create_scan(request: HttpRequest) -> JsonResponse:
     try:
         assert_scan_allowed(scanner, target, request.user, recheck_dns=True)
     except ScanNotAllowed as exc:
-        AuditLog.record(
-            AuditLog.Event.SCAN_REJECTED, target_value=value, scanner=scanner_slug,
-            operator=requested_by, detail=str(exc),
-        )
-        return _error(str(exc), status=403)
+        return reject(str(exc), status=403)
 
     scan = Scan.objects.create(
         target=target,
         scanner=scanner_slug,
+        user=request.user if request.user.is_authenticated else None,
         requested_by=requested_by[:255],
     )
     AuditLog.record(AuditLog.Event.SCAN_REQUESTED, scan=scan)
     try:
-        enqueue_scan(scan)
-    except Exception as exc:  # broker down: keep the row, report the failure
-        scan.status = Scan.Status.FAILED
-        scan.error = f"Could not enqueue scan: {type(exc).__name__}: {exc}"
-        scan.finished_at = timezone.now()
-        scan.save(update_fields=["status", "error", "finished_at"])
+        enqueue_scan(scan)  # sent once the scan row is committed
+    except Exception:  # broker down: enqueue_scan marked the scan failed
         return _error(
             "Scan was saved but could not be queued: worker/broker unavailable.",
             status=503,
@@ -227,6 +260,8 @@ def scan_detail(request: HttpRequest, scan_id) -> JsonResponse:
         .filter(pk=scan_id)
         .first()
     )
-    if scan is None:
+    # Someone else's scan looks exactly like a missing one (404, not 403), so
+    # scan IDs cannot be probed for existence.
+    if scan is None or not _can_read(request, scan):
         return _error("Scan not found.", status=404)
     return JsonResponse(_serialize_scan(scan))

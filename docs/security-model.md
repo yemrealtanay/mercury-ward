@@ -78,6 +78,7 @@ record at the apex or at a parent name does not count.
 | `token_mismatch` | as above | as above |
 | `dns_error` (timeout, no nameservers, ...) | unchanged | `domain_verification_failed` |
 | `not_requested` (no row for this user) | none | none |
+| `not_public` (hostname resolves to an internal/private address, or not at all; checked with `netguard.public_addresses` before the TXT lookup) | unchanged | `domain_verification_failed` |
 
 **Policy gate.** `assert_scan_allowed(scanner, target, user, *, recheck_dns=False)`.
 For an active scanner it requires `ACTIVE_SCANS_ENABLED`, a logged-in user and
@@ -87,8 +88,27 @@ before queueing and again right before the scanner runs. Record missing or
 token changed → the verification is revoked and the scan refused; DNS error →
 the verification stays but the scan does not start. Every refusal is written
 to the audit log as `scan_rejected` (the worker also marks the scan failed).
-The worker finds the user via `Scan.user` once S1-10 adds it, until then via
-the username in `requested_by`.
+The worker runs the gate for `Scan.user` (set by the API from the session);
+`requested_by` is only a display name for the audit trail and is never used to
+find an account. A scan without a user (old rows, local dev) cannot run an
+active scanner.
+
+**Scan ownership (S1-10).** `GET /api/scans/<id>/` answers only the scan's
+owner and staff; anyone else gets the same 404 as for a missing scan, so scan
+IDs cannot be probed. Every rejected `POST /api/scans/` (401, malformed JSON,
+unknown scanner, unsupported kind, validation, policy) is audit-logged as
+`scan_rejected`; the request body itself is not stored.
+
+**Queue safety.** `enqueue_scan` sends the task with `transaction.on_commit`,
+so a worker never sees a scan row that is not committed (or is rolled back).
+`run_scan` claims the scan with a single conditional UPDATE `queued -> running`;
+a duplicate delivery finds it no longer queued and does nothing, so findings
+are never written twice.
+
+**Target spelling.** The API normalises targets before storing them (lower
+case, trailing dot and whitespace removed, default port / bare `/` / fragment
+dropped). A URL that names only an HTTPS host (`https://Example.com/`) is
+stored as the domain target `example.com` when the scanner supports domains.
 
 **Secrecy.** The token is never written to logs, audit entries, error messages,
 `VerificationResult` or API responses, and is hidden in the admin. The only
@@ -96,6 +116,5 @@ place it is shown is the out-of-band instruction to the user (CLI / UI).
 
 ## Planned (tracked in the project plan)
 
-- Scan results readable only by their owner (and staff); per-user and
-  per-target rate limits.
+- Per-user and per-target rate limits.
 - Secret/PII redaction of evidence, metadata and error text before storage.

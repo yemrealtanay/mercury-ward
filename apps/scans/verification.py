@@ -21,6 +21,9 @@ Outcomes (``VerificationResult.reason``):
 * ``dns_error`` - the lookup itself failed (timeout, no nameservers, ...);
   the row is left as it was, but callers must not treat it as a success.
 * ``not_requested`` - the user has no verification row for that hostname.
+* ``not_public`` - the hostname resolves to an internal / private address
+  (or does not resolve); checked through ``netguard.public_addresses`` before
+  the TXT lookup. The row is left as it was; never a success.
 
 The token is never put in a result, log line, audit entry or error message.
 """
@@ -37,6 +40,9 @@ import dns.resolver
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
+from scanners import netguard
+from scanners.base import ScannerValidationError
+
 from .models import AuditLog, DomainVerification, normalize_hostname
 
 logger = logging.getLogger(__name__)
@@ -51,6 +57,7 @@ RECORD_MISSING = "record_missing"
 TOKEN_MISMATCH = "token_mismatch"
 DNS_ERROR = "dns_error"
 NOT_REQUESTED = "not_requested"
+NOT_PUBLIC = "not_public"
 
 
 @dataclass(frozen=True)
@@ -146,8 +153,36 @@ def _check_dns(row: DomainVerification) -> str:
     return TOKEN_MISMATCH
 
 
+def _check_public(hostname: str) -> bool:
+    """True if ``hostname`` resolves, and only to public addresses.
+
+    Uses the scanners' own SSRF guard so verification and scanning agree on
+    what "internal" means (and SCAN_ALLOW_PRIVATE_TARGETS works for the lab).
+    """
+    try:
+        netguard.public_addresses(hostname)
+    except (ScannerValidationError, OSError, UnicodeError, ValueError):
+        return False
+    return True
+
+
 def check(row: DomainVerification) -> VerificationResult:
-    """Look up the TXT record for ``row`` and update it; audit state changes."""
+    """Look up the TXT record for ``row`` and update it; audit state changes.
+
+    A hostname that resolves to an internal/private address (or not at all)
+    is refused before the TXT record is looked at: nobody can claim
+    ownership of ``intranet.example.com -> 10.0.0.5``. The row is left as it
+    was (a DNS hiccup must not wipe a good verification), but the result is
+    not ``ok``, so the policy gate blocks active scans.
+    """
+    if not _check_public(row.hostname):
+        AuditLog.record(
+            AuditLog.Event.DOMAIN_VERIFICATION_FAILED, target_value=row.hostname,
+            operator=_operator(row.user),
+            detail=f"{NOT_PUBLIC} (existing verification state unchanged)",
+        )
+        return VerificationResult(ok=False, reason=NOT_PUBLIC, hostname=row.hostname)
+
     reason = _check_dns(row)
     was_verified = row.is_verified
     operator = _operator(row.user)
