@@ -66,7 +66,7 @@ existing, active account.
    docker compose exec -T web python manage.py report 3f1c2b9e-0000-0000-0000-000000000000 --format json --user alice
    ```
 
-   With `--user`, only the scan's owner or a staff account can read it.
+   Only the scan's owner or a staff account can read it; for anyone else it is "not found".
 
 ## Run tests
 

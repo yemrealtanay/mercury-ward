@@ -1,12 +1,13 @@
-"""``manage.py report <scan_id> --format json [--user <username>] [--output file.json]``
+"""``manage.py report <scan_id> --format json --user <username> [--output file.json]``
 
 Prints a finished scan in the ``GET /api/scans/<id>/`` JSON shape, with the
 hand-written explanation from ``explanations/findings.yaml`` added to every
 finding (looked up by its ``code``; never generated). Only JSON for now; the
 HTML/PDF reports come later.
 
-With ``--user`` the same read rule as the API applies: only the scan's owner
-or a staff user may read it, and anyone else gets "not found".
+``--user`` is required (an unknown or inactive user stops the command) and the
+same read rule as the API applies: only the scan's owner or a staff user may
+read it; for anyone else the scan is "not found".
 """
 
 from __future__ import annotations
@@ -34,11 +35,12 @@ class Command(BaseCommand):
         parser.add_argument("scan_id", help="Scan UUID")
         parser.add_argument("--format", choices=["json"], default="json",
                             help="Output format (only json for now; HTML/PDF come later)")
-        parser.add_argument("--user", help="Read the scan as this user (owner or staff only)")
+        parser.add_argument("--user", required=True,
+                            help="Read the scan as this user (owner or staff only)")
         parser.add_argument("--output", help="Write the report to this file")
 
     def handle(self, *args, **options):
-        user = require_user(options["user"]) if options.get("user") is not None else None
+        user = require_user(options.get("user"))
         not_found = CommandError(f"Scan {options['scan_id']!r} not found.",
                                  returncode=EXIT_REJECTED)
         try:
@@ -49,6 +51,6 @@ class Command(BaseCommand):
             scan = None
         if scan is None:
             raise not_found
-        if user is not None and not (user.is_staff or scan.user_id == user.pk):
+        if not (user.is_staff or scan.user_id == user.pk):
             raise not_found  # same as the API: someone else's scan looks missing
         emit_json(self, build_report(scan), options.get("output"))

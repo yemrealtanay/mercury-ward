@@ -307,10 +307,22 @@ class ReportCommandTests(CliFixtures, TestCase):
         self.assertEqual(by_code["stub.unexplained"]["explanation"],
                          get_explanation("stub.unexplained"))
 
-    def test_report_without_user_option(self):
+    def test_report_without_user_is_refused(self):
         scan_id = self.make_scan(self.alice)
-        out, _ = self.run_cmd("report", scan_id)
-        self.assertEqual(json.loads(out)["id"], scan_id)
+        out = io.StringIO()
+        with self.assertRaises(CommandError):  # argparse: --user is required
+            call_command("report", scan_id, format="json", stdout=out, stderr=io.StringIO())
+        self.assertEqual(out.getvalue(), "")
+        # An empty name does not count as a user either.
+        exc, out = self.run_cmd_error("report", scan_id, user="")
+        self.assertEqual(out, "")
+
+    def test_report_inactive_owner_is_refused(self):
+        scan_id = self.make_scan(self.alice)
+        self.alice.is_active = False
+        self.alice.save()
+        exc, out = self.run_cmd_error("report", scan_id, user="alice")
+        self.assertEqual(out, "")
 
     def test_report_is_owner_or_staff_only(self):
         scan_id = self.make_scan(self.alice)
@@ -333,5 +345,6 @@ class ReportCommandTests(CliFixtures, TestCase):
         scan_id = self.make_scan(self.alice)
         # Passed as argv so argparse's ``choices`` check runs.
         with self.assertRaises(CommandError):
-            call_command("report", scan_id, "--format", "html", stdout=io.StringIO(),
+            call_command("report", scan_id, "--format", "html", "--user", "alice",
+                         stdout=io.StringIO(),
                          stderr=io.StringIO())
