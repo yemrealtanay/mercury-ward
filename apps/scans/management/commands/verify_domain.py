@@ -6,6 +6,10 @@ shown, and only once (as the record's value).
 
 Later runs: look the TXT record up (same ``verify()`` as everywhere else) and
 explain the result in plain words. A failed check exits non-zero.
+
+``--new-token``: the token was lost or may have leaked. Issues a new one
+(``rotate_token()``), drops the current verification and prints the new
+record once. On a first run the flag is ignored (a token is issued anyway).
 """
 
 from __future__ import annotations
@@ -55,6 +59,21 @@ class Command(BaseCommand):
     def add_arguments(self, parser):
         parser.add_argument("hostname", help="Exact hostname, e.g. shop.example.com")
         parser.add_argument("--user", required=True, help="Username the verification is for")
+        parser.add_argument(
+            "--new-token", action="store_true",
+            help="Issue a new token (lost or leaked token). The current verification "
+                 "is dropped until the new TXT record is published and checked.",
+        )
+
+    def _print_record(self, host: str, token: str) -> None:
+        self.stdout.write(
+            "Add this DNS TXT record at your DNS provider:\n\n"
+            f"  Name:  {verification.txt_record_name(host)}\n"
+            f"  Value: {verification.txt_record_value(token)}\n\n"
+            "This value is shown only once. When the record is published, run the "
+            "same command again (without --new-token) to check it. DNS changes can "
+            "take a few minutes."
+        )
 
     def handle(self, *args, **options):
         user = require_user(options["user"])
@@ -66,14 +85,18 @@ class Command(BaseCommand):
 
         if not DomainVerification.objects.filter(user=user, hostname=host).exists():
             row = verification.request_verification(user, host, operator=operator)
+            self.stdout.write(f"Verification requested for {host} ({user.get_username()}).")
+            self._print_record(host, row.token)
+            return
+
+        if options.get("new_token"):
+            row = verification.rotate_token(user, host, operator=operator)
             self.stdout.write(
-                f"Verification requested for {host} ({user.get_username()}).\n"
-                "Add this DNS TXT record at your DNS provider:\n\n"
-                f"  Name:  {verification.txt_record_name(host)}\n"
-                f"  Value: {verification.txt_record_value(row.token)}\n\n"
-                "This value is shown only once. When the record is published, run the "
-                "same command again to check it. DNS changes can take a few minutes."
+                f"New token issued for {host} ({user.get_username()}). The previous "
+                "verification no longer counts: active scans are refused until the new "
+                "record is checked. Replace the old TXT value with the new one."
             )
+            self._print_record(host, row.token)
             return
 
         result = verification.verify(user, host, operator=operator)

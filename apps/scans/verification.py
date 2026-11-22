@@ -7,6 +7,8 @@ Flow
 2. The user publishes a TXT record ``_mercuryward.<hostname>`` with the value
    ``mw-verify=<token>`` (see :func:`txt_record_name` / :func:`txt_record_value`).
 3. :func:`verify` looks the record up and updates the row.
+4. :func:`rotate_token` replaces a lost or leaked token; the verification is
+   dropped until the new record is published and checked.
 
 The policy gate re-runs the same check right before every active scan
 (:func:`recheck`), so removing the record revokes the permission.
@@ -118,6 +120,39 @@ def request_verification(user, hostname: str, *, operator: str | None = None
     return row
 
 
+def rotate_token(user, hostname: str, *, operator: str | None = None
+                 ) -> DomainVerification:
+    """Issue a new token for the user's existing row and drop its verification.
+
+    Use when the token was lost or may have leaked. The old TXT value stops
+    matching at once, so active scans are refused until the new record is
+    published and checked. Other users' rows for the same hostname are not
+    touched. Raises ``DomainVerification.DoesNotExist`` if the user has no
+    row for ``hostname`` (start with :func:`request_verification`).
+
+    As with :func:`request_verification`, the caller shows the new token once;
+    it is not logged here.
+    """
+    host = normalize_hostname(hostname)
+    if not host:
+        raise ValueError("A hostname is required.")
+    with transaction.atomic():
+        row = DomainVerification.objects.select_for_update().get(user=user, hostname=host)
+        was_verified = row.is_verified
+        row.token = new_token()
+        row.verified_at = None
+        row.last_checked_at = None
+        row.save(update_fields=["token", "verified_at", "last_checked_at"])
+    AuditLog.record(
+        AuditLog.Event.DOMAIN_TOKEN_ROTATED,
+        target_value=host, operator=operator or _operator(user),
+        detail=("New token issued; previous verification dropped" if was_verified
+                else "New token issued (was not verified)")
+        + f". TXT record expected at {txt_record_name(host)}",
+    )
+    return row
+
+
 def _lookup_txt(name: str) -> list[str]:
     """Return the TXT strings at ``name`` (multi-string records joined).
 
@@ -195,7 +230,19 @@ def check(row: DomainVerification, *, operator: str | None = None) -> Verificati
         row.last_checked_at = now
         if not was_verified:
             row.verified_at = now
-        row.save(update_fields=["verified_at", "last_checked_at"])
+        # Only mark the row verified if its token is still the one we matched:
+        # a rotate_token() during the DNS lookup must not let the old record
+        # verify the new token.
+        updated = DomainVerification.objects.filter(pk=row.pk, token=row.token).update(
+            verified_at=row.verified_at, last_checked_at=now,
+        )
+        if not updated:
+            row.refresh_from_db()
+            AuditLog.record(
+                AuditLog.Event.DOMAIN_VERIFICATION_FAILED, target_value=row.hostname,
+                operator=operator, detail=f"{TOKEN_MISMATCH} (token rotated during check)",
+            )
+            return VerificationResult(ok=False, reason=TOKEN_MISMATCH, hostname=row.hostname)
         if not was_verified:
             AuditLog.record(AuditLog.Event.DOMAIN_VERIFIED, target_value=row.hostname,
                             operator=operator, detail="TXT record matched")
