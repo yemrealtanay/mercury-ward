@@ -198,6 +198,7 @@ class AuditLog(models.Model):
         DOMAIN_VERIFICATION_REVOKED = (
             "domain_verification_revoked", "Domain verification revoked"
         )
+        DOMAIN_TOKEN_ROTATED = "domain_token_rotated", "Domain verification token rotated"
 
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
     event = models.CharField(max_length=32, choices=Event.choices, db_index=True)

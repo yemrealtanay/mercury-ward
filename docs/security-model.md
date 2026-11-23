@@ -69,7 +69,8 @@ record at the apex or at a parent name does not count.
 | --- | --- |
 | `request_verification(user, hostname)` | Get or create the row with a fresh token; audit `domain_verification_requested`. |
 | `verify(user, hostname) -> VerificationResult(ok, reason, hostname)` | Check the user's own row only. |
-| `check(row)` | Same check for a known row (used by the policy gate). |
+| `check(row)` | Same check for a known row (used by the policy gate). Marks the row verified only if its token is unchanged since it was read, so a check racing a rotation cannot verify the new token. |
+| `rotate_token(user, hostname)` | Lost or leaked token: new token, `verified_at`/`last_checked_at` cleared, audit `domain_token_rotated` (no token). Other users' rows untouched. CLI: `verify_domain <host> --user <u> --new-token`. |
 | `txt_record_name(hostname)`, `txt_record_value(token)` | Strings to show the user. |
 
 | `reason` | Row | Audit event |
