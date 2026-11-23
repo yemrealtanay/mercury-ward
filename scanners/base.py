@@ -9,6 +9,7 @@ objects so the scanning logic stays testable without a database.
 from __future__ import annotations
 
 import abc
+import functools
 import re
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Mapping, Sequence
@@ -104,6 +105,30 @@ class BaseScanner(abc.ABC):
         super().__init_subclass__(**kwargs)
         if not cls.slug:
             raise ValueError(f"{cls.__name__} must define a non-empty `slug`")
+        # Active scanners: run() always executes inside
+        # netguard.active_scan_scope(), so every safe_get it makes (directly or
+        # via self.fetch) refuses redirects to another host, no matter which
+        # entry point (worker, CLI, shell, tests) calls run().
+        run = getattr(cls, "run", None)
+        if (cls.is_active and run is not None
+                and not getattr(run, "__isabstractmethod__", False)
+                and not getattr(run, "_mw_active_scope", False)):
+            cls.run = _with_active_scope(run)
+
+    def fetch(self, url: str, **kwargs: Any):
+        """GET ``url`` through ``netguard.safe_get``.
+
+        Active scanners always get ``same_host_only=True`` (a redirect to any
+        other host, subdomains included, raises ``ScannerRunError``); passive
+        scanners keep the default (other public hosts allowed).
+        """
+        from . import netguard
+
+        if self.is_active:
+            if kwargs.get("same_host_only") is False:
+                raise ScannerRunError("Active scanners may only follow same-host redirects.")
+            kwargs["same_host_only"] = True
+        return netguard.safe_get(url, **kwargs)
 
     @abc.abstractmethod
     def validate(self, target) -> None:
@@ -118,6 +143,20 @@ class BaseScanner(abc.ABC):
 
     def __repr__(self) -> str:  # pragma: no cover - debugging helper
         return f"<{self.__class__.__name__} slug={self.slug!r}>"
+
+
+def _with_active_scope(run):
+    """Wrap an active scanner's ``run`` in ``netguard.active_scan_scope()``."""
+
+    @functools.wraps(run)
+    def scoped_run(self, *args: Any, **kwargs: Any):
+        from . import netguard
+
+        with netguard.active_scan_scope():
+            return run(self, *args, **kwargs)
+
+    scoped_run._mw_active_scope = True  # type: ignore[attr-defined]
+    return scoped_run
 
 
 def coerce_headers(headers: Mapping[str, str]) -> Dict[str, str]:

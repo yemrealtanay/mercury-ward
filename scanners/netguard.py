@@ -9,6 +9,8 @@ Every outbound HTTP request a scanner makes must go through :func:`safe_get`.
   lookup, so a DNS-rebinding answer (public first, internal second) cannot
   redirect the request to internal infrastructure.
 * Redirects are followed manually and every hop goes through the same check.
+  Active scanners (and callers passing ``same_host_only=True``) never follow a
+  redirect to a different host: ownership is verified per exact hostname.
 * Only ports 80 and 443 are allowed, so the scanner cannot be used to probe
   other services (SSH, databases, ...) on third-party hosts.
 * The response body is streamed and capped (``max_bytes``) and the whole
@@ -22,8 +24,10 @@ import ipaddress
 import json
 import socket
 import time
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
-from typing import Any, List, Mapping, Optional, Tuple
+from typing import Any, Iterator, List, Mapping, Optional, Tuple
 from urllib.parse import urljoin, urlsplit
 
 import certifi
@@ -204,21 +208,65 @@ def _read_capped(response, max_bytes: int, deadline: float) -> Tuple[bytes, bool
             return bytes(body[:max_bytes]), True
 
 
+#: True while an active scanner's ``run()`` is executing (set by
+#: :func:`active_scan_scope`, which ``BaseScanner`` wraps around every active
+#: scanner's ``run``). Inside it, :func:`safe_get` never follows a redirect to
+#: another host, whatever the caller passes.
+_ACTIVE_SCOPE: ContextVar[bool] = ContextVar("mercuryward_active_scan_scope", default=False)
+
+
+@contextmanager
+def active_scan_scope() -> Iterator[None]:
+    """Mark the enclosed code as an active scan (same-host redirects only)."""
+    token = _ACTIVE_SCOPE.set(True)
+    try:
+        yield
+    finally:
+        _ACTIVE_SCOPE.reset(token)
+
+
+def in_active_scan_scope() -> bool:
+    return _ACTIVE_SCOPE.get()
+
+
 def safe_get(url: str, *, timeout: float = REQUEST_TIMEOUT_SECONDS,
              max_bytes: int = DEFAULT_MAX_BYTES,
              total_seconds: Optional[float] = None,
-             follow_redirects: bool = True) -> SafeResponse:
+             follow_redirects: bool = True,
+             same_host_only: Optional[bool] = None) -> SafeResponse:
     """GET ``url`` with DNS pinning, manual redirects, a size cap and a deadline.
 
     ``max_bytes=0`` reads no body at all (enough for header checks).
     ``follow_redirects=False`` returns the 3xx response itself.
+    ``same_host_only=True`` refuses (``ScannerRunError``) a redirect whose host
+    differs from the first URL's host, before that host is resolved or
+    contacted; scheme (http <-> https) and path changes on the same host are
+    still followed. Subdomains count as other hosts. ``None`` (default) means
+    False for passive scanners and True inside :func:`active_scan_scope`;
+    passing False inside that scope raises ``ScannerRunError``.
     """
+    if in_active_scan_scope():
+        if same_host_only is False:
+            raise ScannerRunError(
+                "Active scanners may only follow redirects on the same host "
+                "(same_host_only=False is not allowed)."
+            )
+        same_host_only = True
+    same_host_only = bool(same_host_only)
     user_agent = getattr(settings, "SCANNER_USER_AGENT", "Mercuryward/0.1")
     deadline = time.monotonic() + (total_seconds or timeout * 3)
     current = url
     history: List[str] = []
+    origin_host: Optional[str] = None
     for _ in range(MAX_REDIRECTS + 1):
         scheme, host, port, path = check_url(current)
+        if origin_host is None:
+            origin_host = host
+        elif same_host_only and host != origin_host:
+            raise ScannerRunError(
+                f"Redirect from {origin_host} to another host ({host}) was not "
+                "followed: active scans stay on the verified host."
+            )
         addresses = connect_order(public_addresses(host))
         if time.monotonic() > deadline:
             raise ScannerRunError("Request took too long (deadline exceeded).")

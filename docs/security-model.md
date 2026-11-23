@@ -26,6 +26,7 @@ crawling. A scanner declares this with `BaseScanner.is_active`.
 | Every outbound HTTP request goes through one function | `scanners.netguard.safe_get` |
 | Host resolved once, every address must be public, connection made to that IP (no DNS rebinding) | `netguard.public_addresses`, `netguard._open` |
 | Redirects followed manually, each hop re-checked | `netguard.safe_get` |
+| Active scanners never follow a redirect to another host (subdomains included); http↔https and path changes on the same host are allowed | `safe_get(same_host_only=True)`, `netguard.active_scan_scope`, `BaseScanner` |
 | Only ports 80/443 | `netguard.check_url` |
 | Body capped (`max_bytes`, header checks read none), wall-clock deadline | `netguard.safe_get` |
 | Celery soft/hard time limit per scan | `CELERY_TASK_SOFT_TIME_LIMIT`, `CELERY_TASK_TIME_LIMIT` |
@@ -33,6 +34,21 @@ crawling. A scanner declares this with `BaseScanner.is_active`.
 | CSRF-exempt `POST /api/scans/` accepts only `Content-Type: application/json` (else 415, audited), so HTML forms cannot submit it | `apps/scans/api.py` |
 | Every request, start, result and rejection logged | `AuditLog` (read-only in admin) |
 | Results state what was and was not checked | `ScanResult.checks_run` / `checks_skipped` → `Scan.coverage` |
+
+**Same-host redirects for active scanners (S2-01).** The policy gate checks
+only the target's exact hostname, so an active scanner must not be led by a
+redirect from a verified host to an unverified one. `safe_get(...,
+same_host_only=True)` stops with `ScannerRunError` when a redirect's host
+differs from the first URL's host, before that host is resolved or contacted.
+For active scanners this is enforced, not optional: `BaseScanner` wraps the
+`run()` of every `is_active` scanner in `netguard.active_scan_scope()`, and
+inside that scope `safe_get` always behaves as `same_host_only=True` and
+raises if a caller passes `same_host_only=False`. Because the rule sits in
+`safe_get` itself, it also covers an active scanner that calls `safe_get`
+directly instead of the `BaseScanner.fetch(...)` helper, whichever entry point
+(worker, CLI, shell) runs it. Passive scanners keep the old behaviour (other
+public hosts allowed). Internal addresses stay blocked on every hop in both
+modes.
 
 Libraries that make their own network calls must have their target checked
 with `public_addresses` first, and must be skipped (with a reason in
