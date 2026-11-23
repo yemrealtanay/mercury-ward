@@ -106,8 +106,9 @@ class BaseScanner(abc.ABC):
         if not cls.slug:
             raise ValueError(f"{cls.__name__} must define a non-empty `slug`")
         # Active scanners: run() always executes inside
-        # netguard.active_scan_scope(), so every safe_get it makes (directly or
-        # via self.fetch) refuses redirects to another host, no matter which
+        # netguard.active_scan_scope(<target host>), so every safe_get,
+        # public_addresses and connect_order it makes (directly or via
+        # self.fetch) is limited to the verified target host, no matter which
         # entry point (worker, CLI, shell, tests) calls run().
         run = getattr(cls, "run", None)
         if (cls.is_active and run is not None
@@ -145,15 +146,32 @@ class BaseScanner(abc.ABC):
         return f"<{self.__class__.__name__} slug={self.slug!r}>"
 
 
+def scan_target_host(target) -> str:
+    """Normalised hostname an active scan of ``target`` is limited to.
+
+    Same rule as the policy gate (``apps.scans.policy.target_hostname``):
+    domain and URL targets give their exact hostname, anything else gives
+    ``""``, which makes the active scope refuse all network access. A plain
+    string (tests, shell) is read as a hostname or URL.
+    """
+    if isinstance(target, str):
+        from apps.scans.models import normalize_hostname
+
+        return normalize_hostname(target)
+    from apps.scans.policy import target_hostname
+
+    return target_hostname(target)
+
+
 def _with_active_scope(run):
     """Wrap an active scanner's ``run`` in ``netguard.active_scan_scope()``."""
 
     @functools.wraps(run)
-    def scoped_run(self, *args: Any, **kwargs: Any):
+    def scoped_run(self, target, *args: Any, **kwargs: Any):
         from . import netguard
 
-        with netguard.active_scan_scope():
-            return run(self, *args, **kwargs)
+        with netguard.active_scan_scope(scan_target_host(target)):
+            return run(self, target, *args, **kwargs)
 
     scoped_run._mw_active_scope = True  # type: ignore[attr-defined]
     return scoped_run

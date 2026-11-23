@@ -9,8 +9,10 @@ Every outbound HTTP request a scanner makes must go through :func:`safe_get`.
   lookup, so a DNS-rebinding answer (public first, internal second) cannot
   redirect the request to internal infrastructure.
 * Redirects are followed manually and every hop goes through the same check.
-  Active scanners (and callers passing ``same_host_only=True``) never follow a
-  redirect to a different host: ownership is verified per exact hostname.
+  Callers passing ``same_host_only=True`` never follow a redirect to a
+  different host. Active scanners run inside :func:`active_scan_scope`, which
+  limits every request, redirect and raw-socket lookup to the verified target
+  host: ownership is verified per exact hostname.
 * Only ports 80 and 443 are allowed, so the scanner cannot be used to probe
   other services (SSH, databases, ...) on third-party hosts.
 * The response body is streamed and capped (``max_bytes``) and the whole
@@ -79,8 +81,20 @@ def public_addresses(host: Optional[str]) -> List[str]:
     Raises ScannerValidationError for internal names, unresolvable names and
     names with ANY non-public address. With SCAN_ALLOW_PRIVATE_TARGETS (local
     lab only) the addresses are returned unchecked.
+
+    Inside :func:`active_scan_scope` any host other than the verified one
+    raises ScannerRunError before DNS is queried.
     """
     host = _normalise_host(host)
+    _check_scope_host(host)  # active scans: only the verified host, before any DNS
+    addresses = _resolve_public(host)
+    scope = _ACTIVE_SCOPE.get()
+    if scope is not None:
+        scope.addresses.update(addresses)
+    return addresses
+
+
+def _resolve_public(host: str) -> List[str]:
     if not _private_allowed():
         if host == "localhost" or host.endswith(".localhost") or host.endswith(".internal"):
             raise ScannerValidationError("Internal hostnames cannot be scanned.")
@@ -105,7 +119,19 @@ def connect_order(addresses: List[str]) -> List[str]:
 
     Many hosts (Docker, some networks) have no IPv6 route; trying IPv4 first
     avoids "network unreachable" when a name has both.
+
+    Inside :func:`active_scan_scope` only addresses that
+    :func:`public_addresses` returned for the verified host are accepted.
     """
+    scope = _ACTIVE_SCOPE.get()
+    if scope is not None:
+        stray = [addr for addr in addresses if addr not in scope.addresses]
+        if stray:
+            raise ScannerRunError(
+                f"Active scan is limited to the verified host {scope.host or '(none)'}; "
+                f"address {stray[0]} was not resolved for it."
+            )
+
     def family(addr: str) -> int:
         try:
             return 0 if ipaddress.ip_address(addr).version == 4 else 1
@@ -208,17 +234,39 @@ def _read_capped(response, max_bytes: int, deadline: float) -> Tuple[bytes, bool
             return bytes(body[:max_bytes]), True
 
 
-#: True while an active scanner's ``run()`` is executing (set by
+@dataclass
+class _ActiveScope:
+    #: Normalised hostname of the verified scan target ("" = no host: every
+    #: network access is refused).
+    host: str
+    #: Addresses ``public_addresses`` returned for ``host`` inside this scope;
+    #: the only ones ``connect_order`` accepts (raw-socket scanners).
+    addresses: set = field(default_factory=set)
+
+
+#: Set while an active scanner's ``run()`` is executing (by
 #: :func:`active_scan_scope`, which ``BaseScanner`` wraps around every active
-#: scanner's ``run``). Inside it, :func:`safe_get` never follows a redirect to
-#: another host, whatever the caller passes.
-_ACTIVE_SCOPE: ContextVar[bool] = ContextVar("mercuryward_active_scan_scope", default=False)
+#: scanner's ``run``). Inside it every request, redirect and raw-socket
+#: address lookup is limited to the scan target's exact hostname.
+_ACTIVE_SCOPE: ContextVar[Optional[_ActiveScope]] = ContextVar(
+    "mercuryward_active_scan_scope", default=None
+)
 
 
 @contextmanager
-def active_scan_scope() -> Iterator[None]:
-    """Mark the enclosed code as an active scan (same-host redirects only)."""
-    token = _ACTIVE_SCOPE.set(True)
+def active_scan_scope(host: Optional[str]) -> Iterator[None]:
+    """Limit the enclosed code to the verified target ``host``.
+
+    Inside the scope :func:`safe_get` (first request and every redirect),
+    :func:`public_addresses` and :func:`connect_order` refuse any other host,
+    subdomains included, with ``ScannerRunError`` before anything is resolved
+    or contacted. An empty ``host`` refuses all network access (fail closed).
+    """
+    try:
+        allowed = _normalise_host(host) if host else ""
+    except ScannerValidationError:
+        allowed = ""
+    token = _ACTIVE_SCOPE.set(_ActiveScope(host=allowed))
     try:
         yield
     finally:
@@ -226,7 +274,22 @@ def active_scan_scope() -> Iterator[None]:
 
 
 def in_active_scan_scope() -> bool:
-    return _ACTIVE_SCOPE.get()
+    return _ACTIVE_SCOPE.get() is not None
+
+
+def active_scan_host() -> Optional[str]:
+    """The host the current active scan is limited to, or None outside a scope."""
+    scope = _ACTIVE_SCOPE.get()
+    return None if scope is None else scope.host
+
+
+def _check_scope_host(host: str) -> None:
+    scope = _ACTIVE_SCOPE.get()
+    if scope is not None and host != scope.host:
+        raise ScannerRunError(
+            f"Active scan is limited to the verified host {scope.host or '(none)'}; "
+            f"request to {host} refused."
+        )
 
 
 def safe_get(url: str, *, timeout: float = REQUEST_TIMEOUT_SECONDS,
@@ -243,7 +306,8 @@ def safe_get(url: str, *, timeout: float = REQUEST_TIMEOUT_SECONDS,
     contacted; scheme (http <-> https) and path changes on the same host are
     still followed. Subdomains count as other hosts. ``None`` (default) means
     False for passive scanners and True inside :func:`active_scan_scope`;
-    passing False inside that scope raises ``ScannerRunError``.
+    passing False inside that scope raises ``ScannerRunError``. Inside that
+    scope the first URL must also be on the verified host.
     """
     if in_active_scan_scope():
         if same_host_only is False:
@@ -260,6 +324,7 @@ def safe_get(url: str, *, timeout: float = REQUEST_TIMEOUT_SECONDS,
     origin_host: Optional[str] = None
     for _ in range(MAX_REDIRECTS + 1):
         scheme, host, port, path = check_url(current)
+        _check_scope_host(host)  # active scans: first request and every hop
         if origin_host is None:
             origin_host = host
         elif same_host_only and host != origin_host:

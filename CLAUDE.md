@@ -42,10 +42,11 @@ docker compose exec -T web python manage.py test     # must pass, needs no inter
   `netguard.py` or `policy.py` without being asked.
 - Active scanners (`is_active = True`: testssl.sh, nuclei, any probing of extra paths) run only on a
   verified target. Ownership verification is per USER + EXACT hostname (subdomains not covered).
-- Active scanners fetch with `self.fetch(...)` and never follow a redirect to another host
-  (subdomains included): `BaseScanner` runs their `run()` inside `netguard.active_scan_scope()`,
-  where `safe_get` forces `same_host_only=True` and rejects `same_host_only=False`. Passive
-  scanners keep cross-host redirects. Do not bypass the scope.
+- Active scanners only reach the verified target host: `BaseScanner` runs their `run()` inside
+  `netguard.active_scan_scope(<target hostname>)`. In the scope `safe_get` (first request and
+  every redirect), `public_addresses` and `connect_order` refuse any other host, subdomains
+  included, with `ScannerRunError` before DNS; `same_host_only=False` is rejected. Active
+  scanners fetch with `self.fetch(...)`. Passive scanners are unaffected. Do not bypass the scope.
 - Never report something as clean that was not checked: skipped checks go in `checks_skipped`
   with a reason.
 - Tests never touch the internet: mock DNS, HTTP and sockets. Call `netguard.resolve_host` via the
