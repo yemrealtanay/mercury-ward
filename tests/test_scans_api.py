@@ -2,9 +2,10 @@ import json
 import uuid
 from unittest.mock import patch
 
+from django.contrib.auth import get_user_model
 from django.test import TestCase, TransactionTestCase, override_settings
 
-from apps.scans.models import Finding, Scan, Target
+from apps.scans.models import AuditLog, Finding, Scan, Target
 from scanners.base import BaseScanner, FindingData, ScanResult
 from scanners.registry import scanners
 
@@ -151,6 +152,61 @@ class CreateScanApiTests(TestCase):
     def test_get_requires_get_method(self):
         response = self.client.delete(POST_URL)
         self.assertEqual(response.status_code, 405)
+
+    # The view is CSRF-exempt, so a body that parses as JSON must not be
+    # accepted under a content type an HTML form can send (text/plain,
+    # urlencoded, multipart).
+    FORM_BODY = json.dumps(
+        {"target": {"kind": "url", "value": "https://example.com"}, "scanner": "stub-api"}
+    )
+
+    @patch("apps.scans.tasks.run_scan.delay")
+    def test_non_json_content_types_return_415_and_are_audited(self, delay):
+        for content_type in ("text/plain", "application/x-www-form-urlencoded",
+                             "multipart/form-data; boundary=x", "application/jsonx"):
+            with self.subTest(content_type=content_type):
+                with self.captureOnCommitCallbacks(execute=True):
+                    response = self.client.post(
+                        POST_URL, data=self.FORM_BODY, content_type=content_type
+                    )
+                self.assertEqual(response.status_code, 415, response.content)
+        self.assertFalse(Scan.objects.exists())
+        delay.assert_not_called()
+        rejected = AuditLog.objects.filter(event=AuditLog.Event.SCAN_REJECTED)
+        self.assertEqual(rejected.count(), 4)
+        self.assertTrue(all("HTTP 415" in entry.detail for entry in rejected))
+
+    @patch("apps.scans.tasks.run_scan.delay")
+    def test_json_with_charset_is_accepted(self, delay):
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(
+                POST_URL, data=self.FORM_BODY,
+                content_type="application/json; charset=utf-8",
+            )
+        self.assertEqual(response.status_code, 202, response.content)
+        delay.assert_called_once()
+
+
+@override_settings(CELERY_TASK_ALWAYS_EAGER=False, SCAN_API_REQUIRE_AUTH=True)
+class CreateScanContentTypeAuthTests(TestCase):
+    """The CSRF case itself: a logged-in user's browser posting a form."""
+
+    @patch("apps.scans.tasks.run_scan.delay")
+    def test_logged_in_text_plain_post_is_rejected(self, delay):
+        user = get_user_model().objects.create_user("victim", password="pw")
+        self.client.force_login(user)
+        body = '{"scanner": "http-headers", "target": {"value": "example.com"}, "x": "="}'
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(POST_URL, data=body, content_type="text/plain")
+        self.assertEqual(response.status_code, 415, response.content)
+        self.assertFalse(Scan.objects.exists())
+        delay.assert_not_called()
+        entry = AuditLog.objects.get(event=AuditLog.Event.SCAN_REJECTED)
+        self.assertEqual(entry.operator, "victim")
+
+    def test_anonymous_still_gets_401_first(self):
+        response = self.client.post(POST_URL, data="{}", content_type="text/plain")
+        self.assertEqual(response.status_code, 401)
 
 
 @override_settings(CELERY_TASK_ALWAYS_EAGER=False, SCAN_API_REQUIRE_AUTH=False)

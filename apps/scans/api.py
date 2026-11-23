@@ -8,7 +8,8 @@ GET  /api/scans/<uuid>/ read one scan with its findings (owner or staff only;
 
 Both endpoints require a logged-in user unless ``SCAN_API_REQUIRE_AUTH`` is
 False (local development only). The POST view is CSRF-exempt because it only
-accepts JSON; the scan belongs to the logged-in user (``Scan.user``) and the
+accepts ``Content-Type: application/json`` (anything else is a 415), which a
+plain HTML form cannot send cross-origin without a preflight; the scan belongs to the logged-in user (``Scan.user``) and the
 operator name comes from the session, not from the body. Every POST, accepted
 or rejected (including 401 and malformed bodies), is audit-logged.
 """
@@ -142,6 +143,11 @@ def create_scan(request: HttpRequest) -> JsonResponse:
 
     if getattr(settings, "SCAN_API_REQUIRE_AUTH", True) and not request.user.is_authenticated:
         return reject("Authentication required.", status=401)
+    # The view is CSRF-exempt, so insist on a JSON content type: an HTML form
+    # (urlencoded, multipart or text/plain) cannot send it without a CORS
+    # preflight, which closes form-based CSRF even from a same-site page.
+    if request.content_type != "application/json":
+        return reject("Content-Type must be application/json.", status=415)
     if len(request.body) > MAX_BODY_BYTES:
         return reject("Request body too large.", status=413)
     try:

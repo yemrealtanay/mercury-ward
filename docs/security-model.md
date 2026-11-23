@@ -30,6 +30,7 @@ crawling. A scanner declares this with `BaseScanner.is_active`.
 | Body capped (`max_bytes`, header checks read none), wall-clock deadline | `netguard.safe_get` |
 | Celery soft/hard time limit per scan | `CELERY_TASK_SOFT_TIME_LIMIT`, `CELERY_TASK_TIME_LIMIT` |
 | Scan API requires login, operator from session | `apps/scans/api.py`, `SCAN_API_REQUIRE_AUTH` |
+| CSRF-exempt `POST /api/scans/` accepts only `Content-Type: application/json` (else 415, audited), so HTML forms cannot submit it | `apps/scans/api.py` |
 | Every request, start, result and rejection logged | `AuditLog` (read-only in admin) |
 | Results state what was and was not checked | `ScanResult.checks_run` / `checks_skipped` → `Scan.coverage` |
 

@@ -1,10 +1,9 @@
 """S1-06: abuse tests for B4 ownership verification.
 
-B4 (S1-02/03/04) is not merged yet, so every test here is marked
-``@unittest.expectedFailure``. The project runs ``manage.py test`` (unittest),
-where an expected failure that starts passing is an *unexpected success* and
-fails the run - the same contract as pytest's ``xfail(strict=True)``. When B4
-lands, remove the decorators one by one as the tests go green.
+These tests were written against the S1-02 interface before B4 existed and
+ran as expected failures until B4 (S1-02/03/04) was merged; they are now
+plain tests that must pass. Do not change them to make an implementation
+pass - fix the implementation.
 
 Design under test (from CLAUDE.md / sprint plan)
 ------------------------------------------------
@@ -31,7 +30,6 @@ from __future__ import annotations
 
 import json
 import logging
-import unittest
 from unittest.mock import MagicMock, patch
 
 import dns.exception
@@ -53,8 +51,6 @@ METHOD = "dns_txt"
 ALICE_TOKEN = "alice-token-3f9c1d7e5b2a4c6d"
 BOB_TOKEN = "bob-token-8e1f2a3b4c5d6e7f"
 ALL_TOKENS = (ALICE_TOKEN, BOB_TOKEN)
-
-xfail_b4 = unittest.expectedFailure  # strict: unexpected success fails the run
 
 
 def setUpModule():
