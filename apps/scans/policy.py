@@ -11,9 +11,16 @@ and one user's verification never covers another user. With
 ``recheck_dns=True`` (API and worker) the TXT record is looked up again just
 before the scan: a missing or changed record revokes the verification, and a
 DNS error blocks the scan while leaving the verification in place.
+
+Local lab only: hostnames in ``settings.LAB_TARGETS`` (e.g. ``juice-shop``)
+count as verified for any logged-in user, but only while
+SCAN_ALLOW_PRIVATE_TARGETS is on, only for single-label names, and (with
+``recheck_dns``) only if they resolve to internal addresses.
 """
 
 from __future__ import annotations
+
+import re
 
 from django.conf import settings
 
@@ -32,6 +39,44 @@ def target_hostname(target) -> str:
     return normalize_hostname(getattr(target, "value", ""))
 
 
+#: A lab target is a single DNS label ("juice-shop"): never a public domain.
+_LAB_NAME_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
+
+
+def lab_target_hostnames() -> frozenset:
+    """Hostnames treated as verified for the local lab (see settings.LAB_TARGETS).
+
+    Empty unless SCAN_ALLOW_PRIVATE_TARGETS is on; entries that are not a
+    single DNS label are ignored (fail closed).
+    """
+    if not getattr(settings, "SCAN_ALLOW_PRIVATE_TARGETS", False):
+        return frozenset()
+    names = getattr(settings, "LAB_TARGETS", ()) or ()
+    if isinstance(names, str):
+        names = names.split(",")
+    return frozenset(
+        name for name in (str(n).strip().lower() for n in names) if _LAB_NAME_RE.match(name)
+    )
+
+
+def _assert_lab_target_internal(hostname: str, *, recheck_dns: bool) -> None:
+    """A lab target must resolve to internal addresses only (the compose network)."""
+    if not recheck_dns:
+        return
+    from scanners import netguard
+    from scanners.base import ScannerValidationError
+
+    try:
+        addresses = netguard.resolve_host(hostname)
+    except ScannerValidationError as exc:
+        raise ScanNotAllowed(f"Lab target {hostname} could not be resolved.") from exc
+    if not addresses or any(netguard.is_public_ip(addr) for addr in addresses):
+        raise ScanNotAllowed(
+            f"Lab target {hostname} resolves to a public address; lab targets must "
+            "be local containers."
+        )
+
+
 def assert_scan_allowed(scanner, target, user=None, *, recheck_dns: bool = False) -> None:
     if not getattr(scanner, "is_active", False):
         return  # passive checks are allowed on any public target
@@ -46,6 +91,9 @@ def assert_scan_allowed(scanner, target, user=None, *, recheck_dns: bool = False
         raise ScanNotAllowed(
             "Active scanning requires a domain or URL target with verified ownership."
         )
+    if hostname in lab_target_hostnames():
+        _assert_lab_target_internal(hostname, recheck_dns=recheck_dns)
+        return
     row = (
         DomainVerification.objects.select_related("user")
         .filter(user=user, hostname=hostname, verified_at__isnull=False)

@@ -68,6 +68,42 @@ existing, active account.
 
    Only the scan's owner or a staff account can read it; for anyone else it is "not found".
 
+## Scanning tools
+
+The image contains nuclei, httpx, dnsx, subfinder and testssl.sh at pinned,
+checksum-verified versions (see `Dockerfile` and `THIRD_PARTY_LICENSES.md`).
+Scanners start them only through `scanners/tools.py`. Check them with:
+
+```powershell
+docker compose exec -T web python manage.py test tests.test_tools.ToolImageTests -v 2
+```
+
+The check runs only each tool's version command (no target, update checks off).
+nuclei has no templates in the image and never downloads the public set; the
+selected templates are added to the repo in S2-05.
+
+## Local lab: OWASP Juice Shop
+
+Juice Shop is a deliberately vulnerable web app. Until the mentor-signed RoE
+exists it is the only target active tests may be run against, so it runs
+**only locally**:
+
+```powershell
+docker compose --profile lab up -d --build
+```
+
+- It is in the `lab` compose profile, so a plain `docker compose up` does not start it.
+- It is attached only to the internal `lab` network: it has no internet access and
+  no port is opened on the host. Exposing it would put a known-vulnerable app on your
+  network.
+- `web` and `worker` reach it as `http://juice-shop/`.
+
+Lab mode is off by default. The policy treats `juice-shop` as a verified target only
+when all of these are set on web and worker: `ACTIVE_SCANS_ENABLED=True`,
+`SCAN_ALLOW_PRIVATE_TARGETS=True` and `LAB_TARGETS=juice-shop`. Lab names must be a
+single label (no dot) and must resolve to an internal address. Never set these on
+Railway.
+
 ## Run tests
 
 ```powershell

@@ -38,6 +38,8 @@ services:
       ACTIVE_SCANS_ENABLED: "False"
       SCAN_ALLOW_PRIVATE_TARGETS: "False"
       SCAN_API_REQUIRE_AUTH: "False"
+      LAB_TARGETS: ""
+    networks: [default, lab]
     depends_on:
       db:
         condition: service_healthy
@@ -58,11 +60,31 @@ services:
       ACTIVE_SCANS_ENABLED: "False"
       SCAN_ALLOW_PRIVATE_TARGETS: "False"
       SCAN_API_REQUIRE_AUTH: "False"
+      LAB_TARGETS: ""
+    networks: [default, lab]
     depends_on:
       redis:
         condition: service_healthy
       db:
         condition: service_healthy
+
+  # OWASP Juice Shop: a deliberately vulnerable app, the only target active
+  # tools may be tried against until the RoE is signed. Started only with
+  # `docker compose --profile lab up`. It sits on the internal "lab" network
+  # (no internet, no port on the host); web and worker reach it as
+  # http://juice-shop/ (port 80, so netguard's port rule is unchanged).
+  juice-shop:
+    image: bkimminich/juice-shop:v20.4.0@sha256:9bbaecc41791f00b002bc65931cc5ff355fbdb941fa72b06558c18dace43197b
+    profiles: [lab]
+    environment:
+      PORT: "80"
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: "0"
+    networks: [lab]
+
+networks:
+  lab:
+    internal: true
 
 volumes:
   postgres_data:
