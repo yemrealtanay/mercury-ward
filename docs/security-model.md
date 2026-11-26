@@ -26,6 +26,7 @@ crawling. A scanner declares this with `BaseScanner.is_active`.
 | Every outbound HTTP request goes through one function | `scanners.netguard.safe_get` |
 | Host resolved once, every address must be public, connection made to that IP (no DNS rebinding) | `netguard.public_addresses`, `netguard._open` |
 | Redirects followed manually, each hop re-checked | `netguard.safe_get` |
+| Active scanners reach only the verified target host: every request, every redirect hop and every raw-socket address lookup (subdomains are other hosts); http↔https and path changes on that host are allowed | `netguard.active_scan_scope(host)`, `BaseScanner`, `safe_get`, `public_addresses`, `connect_order` |
 | Only ports 80/443 | `netguard.check_url` |
 | Body capped (`max_bytes`, header checks read none), wall-clock deadline | `netguard.safe_get` |
 | Celery soft/hard time limit per scan | `CELERY_TASK_SOFT_TIME_LIMIT`, `CELERY_TASK_TIME_LIMIT` |
@@ -33,6 +34,34 @@ crawling. A scanner declares this with `BaseScanner.is_active`.
 | CSRF-exempt `POST /api/scans/` accepts only `Content-Type: application/json` (else 415, audited), so HTML forms cannot submit it | `apps/scans/api.py` |
 | Every request, start, result and rejection logged | `AuditLog` (read-only in admin) |
 | Results state what was and was not checked | `ScanResult.checks_run` / `checks_skipped` → `Scan.coverage` |
+
+**Active scans stay on the verified host (S2-01).** The policy gate checks
+only the target's exact hostname, so an active scanner must not reach any
+other host, whether it asks for it directly or is redirected there.
+
+- `BaseScanner` wraps the `run()` of every `is_active` scanner in
+  `netguard.active_scan_scope(host)`, where `host` is the target's hostname
+  normalised by the same rule as the policy gate (`scan_target_host(target)`
+  → `policy.target_hostname`). A target without a hostname (IP, repository)
+  gives an empty scope that refuses all network access.
+- Inside the scope `safe_get` checks the **first request** and every redirect
+  hop: any host other than the verified one (subdomains and parent domains
+  included) raises `ScannerRunError` before DNS is queried or a connection is
+  made. http↔https and path changes on the verified host are allowed.
+- Raw sockets: `public_addresses(host)` raises the same way for another host,
+  and `connect_order(addresses)` accepts only addresses that
+  `public_addresses` returned for the verified host inside this scope.
+- `safe_get` also behaves as `same_host_only=True` inside the scope and raises
+  if a caller passes `same_host_only=False`. Outside a scope,
+  `safe_get(..., same_host_only=True)` can be used on its own to refuse
+  cross-host redirects.
+- The rule sits in `netguard` itself, so it covers an active scanner that
+  calls `safe_get` directly instead of the `BaseScanner.fetch(...)` helper,
+  and every entry point (worker, CLI, shell). The scope closes when `run()`
+  returns or raises.
+
+Passive scanners are unaffected (other public hosts and cross-host redirects
+allowed). Internal addresses stay blocked on every hop in both modes.
 
 Libraries that make their own network calls must have their target checked
 with `public_addresses` first, and must be skipped (with a reason in
