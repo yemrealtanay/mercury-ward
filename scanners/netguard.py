@@ -220,13 +220,19 @@ def _open(scheme: str, ip: str, host: str, port: int, path: str, *,
 
 
 def _read_capped(response, max_bytes: int, deadline: float) -> Tuple[bytes, bool]:
+    """Read at most ``max_bytes + 1`` bytes (the extra byte detects truncation).
+
+    Never asks the socket for more than that, so a small cap really reads only
+    a few KB, and a server error after the cap (e.g. a wrong Content-Length)
+    cannot fail a request whose first bytes are all we need.
+    """
     body = bytearray()
     if max_bytes <= 0:
         return b"", False
     while True:
         if time.monotonic() > deadline:
             raise ScannerRunError("Response took too long (deadline exceeded).")
-        chunk = response.read(_CHUNK)
+        chunk = response.read(min(_CHUNK, max_bytes + 1 - len(body)))
         if not chunk:
             return bytes(body), False
         body.extend(chunk)

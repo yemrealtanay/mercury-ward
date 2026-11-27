@@ -10,7 +10,7 @@ from apps.scans.models import Finding, Scan, Target
 from apps.scans.tasks import run_scan
 from explanations import loader
 from explanations.loader import REQUIRED_FIELDS, TEXT_FIELDS, get_explanation
-from scanners import asset_discovery, email_security, http_headers, tls_certificate
+from scanners import asset_discovery, email_security, exposed_files, http_headers, tls_certificate
 from scanners.base import (
     FINDING_CODE_RE,
     BaseScanner,
@@ -24,6 +24,7 @@ SCANNER_MODULES = {
     "email-security": email_security,
     "tls-certificate": tls_certificate,
     "asset-discovery": asset_discovery,
+    "exposed-files": exposed_files,
 }
 ALL_CODES = [code for module in SCANNER_MODULES.values() for code in module.FINDING_CODES]
 
@@ -96,6 +97,17 @@ def _emitted_asset_codes():
     return {f.code for f in result.findings}
 
 
+def _emitted_exposed_codes():
+    from tests.test_scanner_exposed_files import FormatCheckTests
+
+    bodies = FormatCheckTests.POSITIVE
+    codes = {exposed_files.classify(p, 200, {}, bodies[p.path]).code
+             for p in exposed_files.PROBES}
+    codes.add(exposed_files.classify(
+        exposed_files.ROOT_PROBE, 200, {}, b"<title>Index of /</title>").code)
+    return codes
+
+
 class FindingCodeTests(SimpleTestCase):
     def test_codes_are_unique_well_formed_and_prefixed_with_slug(self):
         self.assertEqual(len(ALL_CODES), len(set(ALL_CODES)))
@@ -111,6 +123,7 @@ class FindingCodeTests(SimpleTestCase):
             "email-security": _emitted_email_codes(),
             "tls-certificate": _emitted_tls_codes(),
             "asset-discovery": _emitted_asset_codes(),
+            "exposed-files": _emitted_exposed_codes(),
         }
         for slug, codes in emitted.items():
             self.assertNotIn("", codes, f"{slug} emitted a finding without a code")

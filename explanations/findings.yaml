@@ -546,3 +546,193 @@ asset-discovery.non-prod-host-exposed:
     allow-list or login) or remove it.
   references:
     - https://owasp.org/Top10/A05_2021-Security_Misconfiguration/
+
+# --------------------------------------------------------------------------
+# exposed-files (active: runs only on a verified host)
+# --------------------------------------------------------------------------
+
+exposed-files.env-file:
+  title: Environment file (.env) can be downloaded by anyone
+  technical: >-
+    GET /.env returned 200 with KEY=VALUE lines (environment file format), and
+    the response differs from the site's answer for a random missing path.
+    Mercuryward did not store the file's contents.
+  plain: >-
+    A settings file that usually holds passwords and access keys can be
+    downloaded from your website by anyone who knows its name. Treat every
+    password and key in it as known to others.
+  why_it_matters: >-
+    .env files typically contain database passwords, API keys and signing
+    secrets; with them an attacker can read customer data or take over
+    connected services.
+  fix: >-
+    Block access to dot-files in the web server, move the file outside the web
+    root, then change (rotate) every password and key it contained.
+  references:
+    - https://owasp.org/Top10/A05_2021-Security_Misconfiguration/
+    - https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html
+
+exposed-files.git-repository:
+  title: Git repository data can be downloaded by anyone
+  technical: >-
+    /.git/HEAD or /.git/config returned 200 in git's own file format. With
+    the .git directory readable, tools can rebuild the full source code and
+    its commit history. Contents were not stored.
+  plain: >-
+    The hidden folder that holds your website's source code history is open
+    to the public. Someone could download the code, including any passwords
+    that were ever written into it.
+  why_it_matters: >-
+    Source code reveals how the site works and often contains old credentials
+    or keys in its history.
+  fix: >-
+    Deny access to /.git in the web server (or deploy without the .git
+    folder), and rotate any secrets that were ever committed.
+  references:
+    - https://owasp.org/Top10/A05_2021-Security_Misconfiguration/
+    - https://git-scm.com/docs/gitrepository-layout
+
+exposed-files.svn-repository:
+  title: Subversion repository data can be downloaded by anyone
+  technical: >-
+    /.svn/entries returned 200 in Subversion's entries format, so the
+    working-copy metadata (and with it the source code) can be retrieved.
+    Contents were not stored.
+  plain: >-
+    A hidden folder used by an older code management tool is open to the
+    public. It can reveal your website's source code.
+  why_it_matters: >-
+    Source code reveals how the site works and may contain passwords or keys.
+  fix: >-
+    Deny access to /.svn in the web server or deploy without the .svn folder,
+    and rotate secrets found in the code.
+  references:
+    - https://owasp.org/Top10/A05_2021-Security_Misconfiguration/
+
+exposed-files.ds-store:
+  title: macOS folder index (.DS_Store) is public
+  technical: >-
+    /.DS_Store returned 200 with the .DS_Store file signature. The file lists
+    names of files and folders in that directory, including unlinked ones.
+    Contents were not stored.
+  plain: >-
+    A small file created by Mac computers was uploaded with your website. It
+    reveals the names of other files in the folder.
+  why_it_matters: >-
+    File names can point attackers to backups or admin pages that are not
+    linked from the site.
+  fix: >-
+    Delete .DS_Store files from the server, exclude them from uploads, and
+    block dot-files in the web server.
+  references:
+    - https://owasp.org/Top10/A05_2021-Security_Misconfiguration/
+
+exposed-files.backup-archive:
+  title: Backup archive can be downloaded by anyone
+  technical: >-
+    /backup.zip returned 200 with a ZIP archive signature. Only the first few
+    KB were read to recognise the format; nothing was stored.
+  plain: >-
+    A backup file of your website can be downloaded by anyone. Backups
+    usually contain the site's code and settings, including passwords.
+  why_it_matters: >-
+    A full backup gives an attacker the same view of the site as its
+    administrator, without needing to break in.
+  fix: >-
+    Remove backups from the public web folder, keep them in private storage,
+    and rotate any passwords they contain.
+  references:
+    - https://owasp.org/Top10/A05_2021-Security_Misconfiguration/
+
+exposed-files.database-dump:
+  title: Database export can be downloaded by anyone
+  technical: >-
+    /backup.sql or /db.sql returned 200 containing SQL dump statements
+    (CREATE TABLE / INSERT INTO / dump header). Only the first few KB were
+    read; nothing was stored.
+  plain: >-
+    A copy of your database can be downloaded from your website. It may
+    include customer details and account passwords, so treat it as a possible
+    data leak.
+  why_it_matters: >-
+    A database dump exposes all stored records at once and may trigger data
+    protection obligations (for example under UK GDPR).
+  fix: >-
+    Remove the file immediately, check the web server logs for downloads,
+    reset affected passwords, and get advice on whether the leak must be
+    reported.
+  references:
+    - https://owasp.org/Top10/A05_2021-Security_Misconfiguration/
+    - https://ico.org.uk/for-organisations/report-a-breach/
+
+exposed-files.config-backup:
+  title: Configuration backup is readable as plain text
+  technical: >-
+    A .bak copy of a PHP configuration file returned 200 starting with
+    "<?php", so the server sends the source instead of running it. Such files
+    hold database credentials and secret keys. Contents were not stored.
+  plain: >-
+    A backup copy of your website's settings file can be read by anyone. It
+    usually contains the database password.
+  why_it_matters: >-
+    With the database password an attacker may read or change all site data.
+  fix: >-
+    Delete the .bak file, stop editors from leaving backups on the server, and
+    change the database password and secret keys.
+  references:
+    - https://owasp.org/Top10/A05_2021-Security_Misconfiguration/
+    - https://developer.wordpress.org/advanced-administration/security/hardening/
+
+exposed-files.htpasswd:
+  title: Password file (.htpasswd) can be downloaded by anyone
+  technical: >-
+    /.htpasswd returned 200 with user:password-hash lines. The hashes can be
+    cracked offline, especially old crypt/MD5 formats. Contents were not
+    stored.
+  plain: >-
+    The file that stores logins for a password-protected part of your site
+    can be downloaded. Weak passwords in it could be guessed.
+  why_it_matters: >-
+    Cracked passwords give access to the protected area and are often reused
+    elsewhere.
+  fix: >-
+    Move the file outside the web root, block access to .ht* files, and change
+    the passwords it contains.
+  references:
+    - https://httpd.apache.org/docs/2.4/howto/auth.html
+    - https://owasp.org/Top10/A05_2021-Security_Misconfiguration/
+
+exposed-files.server-status:
+  title: Apache server status page is public
+  technical: >-
+    /server-status returned 200 with an Apache mod_status page, which shows
+    current requests (URLs, client IPs), uptime and worker details.
+  plain: >-
+    A technical status page of your web server is visible to everyone. It
+    shows which pages visitors are opening right now.
+  why_it_matters: >-
+    It leaks visitors' addresses and private URLs and helps attackers plan
+    attacks.
+  fix: >-
+    Restrict /server-status to localhost or your admin network ("Require
+    local" or "Require ip").
+  references:
+    - https://httpd.apache.org/docs/2.4/mod/mod_status.html
+
+exposed-files.directory-listing:
+  title: Folder contents are listed publicly
+  technical: >-
+    The site root or /ftp/ returned 200 with a directory index page ("Index
+    of /" or equivalent) instead of a web page or 403.
+  plain: >-
+    One of your website's folders shows a list of every file in it. Files
+    that were never meant to be found can be opened by anyone.
+  why_it_matters: >-
+    Directory listings expose backups, documents and other files that are not
+    linked from the site.
+  fix: >-
+    Turn off automatic directory listing (Apache "Options -Indexes", nginx
+    "autoindex off") and remove files that should not be public.
+  references:
+    - https://owasp.org/Top10/A05_2021-Security_Misconfiguration/
+    - https://cwe.mitre.org/data/definitions/548.html
