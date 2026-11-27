@@ -217,6 +217,15 @@ class AuditLog(models.Model):
     def __str__(self) -> str:  # pragma: no cover - trivial
         return f"{self.created_at:%Y-%m-%d %H:%M} {self.event} {self.target_value}"
 
+    def save(self, *args, **kwargs):
+        # S2-04: detail and checks are free text (exception messages, scanner
+        # output); redact them on every write, whoever creates the entry.
+        from scanners.redact import redact_text, redact_value
+
+        self.detail = redact_text(self.detail or "")[:4000]
+        self.checks = redact_value(list(self.checks or []))
+        super().save(*args, **kwargs)
+
     @classmethod
     def record(cls, event, *, scan=None, target_value="", scanner="", operator="",
                checks=None, detail=""):

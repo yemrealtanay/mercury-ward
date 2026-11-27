@@ -49,6 +49,12 @@ docker compose exec -T web python manage.py test     # must pass, needs no inter
   scanners fetch with `self.fetch(...)`. Passive scanners are unaffected. Do not bypass the scope.
 - Never report something as clean that was not checked: skipped checks go in `checks_skipped`
   with a reason.
+- Redaction (S2-04): `scanners/redact.py` is the only place secrets and personal data are
+  masked (`[REDACTED:<kind>]`, original never kept). The worker redacts every `ScanResult`
+  between `scanner.run` and the DB write; `Scan.error`, `AuditLog` (in `save()`) and all log
+  records are redacted too. Scanners do not redact themselves; never store or log scanner
+  output by a path that skips `run_scan`. A new pattern needs tests for what it catches and
+  for normal values it must leave alone (codes, digests, UUIDs, versions, fingerprints).
 - Tests never touch the internet: mock DNS, HTTP and sockets. Call `netguard.resolve_host` via the
   module so it can be mocked. Real TLS behaviour is tested against local servers
   (`tests/test_tls_lab.py`).
@@ -61,7 +67,11 @@ docker compose exec -T web python manage.py test     # must pass, needs no inter
 - Iceberg's internal findings are confidential: never in the repo, demos or any AI tool.
 - `.env` and real secrets are never committed.
 
-## Current sprint (Sprint 1)
+## Sprint 2
+- Done: S2-01 same-host redirects · S2-02 tool image · S2-03 exposed-files · S2-04 secret/PII
+  redaction (precondition for active tests on Iceberg under the RoE).
+
+## Sprint 1
 - Done: S1-05 CLI (`verify_domain`, `scan`, `report` in `apps/scans/management/commands/`;
   same policy gate and audit as the API, operator `cli:<username>`) · S1-07 explanation library (finding codes) · S1-06 abuse tests for ownership verification ·
   S1-02/03/04 ownership verification B4 (`DomainVerification(user, hostname, ...)`, TXT
