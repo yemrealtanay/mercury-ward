@@ -121,6 +121,15 @@ ACTIVE_SCANS_ENABLED = _env_bool('ACTIVE_SCANS_ENABLED', False)
 # OWASP Juice Shop running in docker-compose.
 SCAN_ALLOW_PRIVATE_TARGETS = _env_bool('SCAN_ALLOW_PRIVATE_TARGETS', False)
 
+# Local lab only: comma-separated single-label hostnames (e.g. "juice-shop",
+# the docker-compose "lab" profile) that the policy treats as verified
+# without a DNS TXT record. Empty by default, and ignored unless
+# SCAN_ALLOW_PRIVATE_TARGETS is True. Names with a dot are never accepted, so
+# a public domain cannot be listed here.
+LAB_TARGETS = tuple(
+    name.strip().lower() for name in os.environ.get('LAB_TARGETS', '').split(',') if name.strip()
+)
+
 # The scan API requires a logged-in user unless explicitly disabled
 # (local development only).
 SCAN_API_REQUIRE_AUTH = _env_bool('SCAN_API_REQUIRE_AUTH', not DEBUG)
