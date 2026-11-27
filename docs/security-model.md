@@ -28,7 +28,7 @@ crawling. A scanner declares this with `BaseScanner.is_active`.
 | Redirects followed manually, each hop re-checked | `netguard.safe_get` |
 | Active scanners reach only the verified target host: every request, every redirect hop and every raw-socket address lookup (subdomains are other hosts); http↔https and path changes on that host are allowed | `netguard.active_scan_scope(host)`, `BaseScanner`, `safe_get`, `public_addresses`, `connect_order` |
 | Only ports 80/443 | `netguard.check_url` |
-| Body capped (`max_bytes`, header checks read none), wall-clock deadline | `netguard.safe_get` |
+| Body capped (`max_bytes`, header checks read none; the socket is never asked for more than `max_bytes + 1`), wall-clock deadline | `netguard.safe_get` |
 | Celery soft/hard time limit per scan | `CELERY_TASK_SOFT_TIME_LIMIT`, `CELERY_TASK_TIME_LIMIT` |
 | Scan API requires login, operator from session | `apps/scans/api.py`, `SCAN_API_REQUIRE_AUTH` |
 | CSRF-exempt `POST /api/scans/` accepts only `Content-Type: application/json` (else 415, audited), so HTML forms cannot submit it | `apps/scans/api.py` |
