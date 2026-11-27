@@ -34,6 +34,7 @@ crawling. A scanner declares this with `BaseScanner.is_active`.
 | CSRF-exempt `POST /api/scans/` accepts only `Content-Type: application/json` (else 415, audited), so HTML forms cannot submit it | `apps/scans/api.py` |
 | Every request, start, result and rejection logged | `AuditLog` (read-only in admin) |
 | Results state what was and was not checked | `ScanResult.checks_run` / `checks_skipped` → `Scan.coverage` |
+| Secrets and personal data redacted before storage, in audit entries and in logs | `scanners/redact.py`, `run_scan`, `AuditLog.save`, `install_log_redaction` |
 
 **Active scans stay on the verified host (S2-01).** The policy gate checks
 only the target's exact hostname, so an active scanner must not reach any
@@ -145,7 +146,55 @@ stored as the domain target `example.com` when the scanner supports domains.
 `VerificationResult` or API responses, and is hidden in the admin. The only
 place it is shown is the out-of-band instruction to the user (CLI / UI).
 
+## Secret and personal-data redaction (S2-04) — Done
+
+Scanners may see secrets and personal data (a leaked `.env`, a banner with an
+e-mail address, an exception that quotes a connection URL). None of it may be
+stored, shown or logged. `scanners/redact.py` is the one module that does
+this: every match is replaced with `[REDACTED:<kind>]`, and the original value
+is not kept anywhere (no hash, no prefix, no length).
+
+| Kind | What is matched |
+| --- | --- |
+| `private-key` | `-----BEGIN ... PRIVATE KEY-----` blocks (RSA, EC, OpenSSH, PGP, encrypted), also when cut off before the END line |
+| `password` | the password in a connection URL: `postgres://user:<pw>@host` (user and host are kept) |
+| `aws-key`, `github-token`, `slack-token`, `stripe-key`, `google-key` | provider key formats (`AKIA…`, `ghp_…`/`github_pat_…`, `xox?-…` and Slack webhook URLs, `sk_/rk_ live/test`, `whsec_…`, `AIza…`, `ya29.…`, `GOCSPX-…`) |
+| `jwt` | JSON Web Tokens |
+| `secret` | `Authorization` / `Bearer` values; `password=`, `DB_PASSWORD:`, `api_key=`, `client_secret`, `access_token`… pairs in text, JSON and query strings; any string under such a dict key |
+| `card-number` | 13–19 digit card-like numbers (plain or grouped) that pass the Luhn check |
+| `uk-ni-number` | UK National Insurance numbers (official prefix rules) |
+| `email` | e-mail addresses (including a DMARC `rua=mailto:` address) |
+| `phone` | UK national (`07…`, `020 …`, `(0161) …`) and international (`+44 …`, `+1 (415) …`) numbers |
+
+**One mandatory point.** The worker (`apps/scans/tasks.py:run_scan`) passes
+the scanner's result through `redact_scan_result()` between `scanner.run()`
+and the database write. That covers each finding's title, description,
+location and evidence (nested dicts and lists, keys included), the metadata,
+the coverage section (`checks_run`, `checks_skipped`) and discovered assets.
+Severity and finding code are fixed values and stay as they are. Scanners do
+not redact anything themselves and cannot skip this step: they only return a
+`ScanResult`, and the CLI runs scans through the same `run_scan`. Because the
+API and CLI read what was stored, their output is redacted too. In addition:
+
+- `Scan.error` is redacted before it is truncated (a cut-off secret is still
+  recognised), and so is the task result returned to Celery;
+- `AuditLog.save()` redacts `detail` and `checks` on every write, whoever
+  creates the entry;
+- logs: `ScansConfig.ready()` calls `install_log_redaction()`, which redacts
+  every log record of the process when it is created (message, arguments,
+  exception traceback, stack) and adds `RedactingFilter` to the configured
+  handlers. This covers Celery's own handlers in the worker (the broker URL's
+  password is already redacted in the worker's startup log).
+
+**False positives.** Nothing is redacted only for looking random. Finding
+codes, SHA-1/SHA-256 digests, UUIDs, version strings, certificate fingerprints
+and serials, IPv4/IPv6 addresses, ISO dates, Unix timestamps, ports, CSP
+nonces and hashes, SPF/DMARC/MTA-STS records and the exposed-files reason
+texts pass unchanged (`tests/test_redact.py`), and the outputs of the existing
+scanners are unchanged, except for e-mail addresses, which are redacted by
+design. A new pattern needs a test for what it must catch and for the normal
+values it must not touch.
+
 ## Planned (tracked in the project plan)
 
 - Per-user and per-target rate limits.
-- Secret/PII redaction of evidence, metadata and error text before storage.

@@ -14,6 +14,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from scanners import ScannerValidationError
+from scanners.redact import redact_scan_result, redact_text
 from scanners.registry import scanners
 
 from .models import AuditLog, DiscoveredAsset, Finding, Scan
@@ -33,9 +34,13 @@ def _truncate(text: str, limit: int = MAX_ERROR_LENGTH) -> str:
 
 
 def _fail(scan: Scan, message: str) -> None:
-    """Mark ``scan`` failed with ``message`` and a finished timestamp."""
+    """Mark ``scan`` failed with ``message`` and a finished timestamp.
+
+    The message is redacted before it is truncated, so a cut-off secret is
+    still recognised.
+    """
     scan.status = Scan.Status.FAILED
-    scan.error = _truncate(message)
+    scan.error = _truncate(redact_text(message))
     scan.finished_at = timezone.now()
     scan.save(update_fields=["status", "error", "finished_at"])
     AuditLog.record(AuditLog.Event.SCAN_FAILED, scan=scan, detail=scan.error)
@@ -95,7 +100,10 @@ def run_scan(scan_id: str) -> dict:
         except ScannerValidationError as exc:
             raise ValueError(f"Target rejected by scanner: {exc}") from exc
 
-        result = scanner.run(scan.target, scan=scan)
+        # S2-04: the one mandatory redaction point. Everything the scanner
+        # returned is redacted here, before anything is written, so no
+        # scanner can skip it and no scanner has to remember it.
+        result = redact_scan_result(scanner.run(scan.target, scan=scan))
 
         with transaction.atomic():
             Finding.objects.bulk_create(
@@ -103,10 +111,10 @@ def run_scan(scan_id: str) -> dict:
                     Finding(
                         scan=scan,
                         severity=finding.severity,
-                        title=finding.title,
+                        title=finding.title[:255],
                         code=finding.code,
                         description=finding.description,
-                        location=finding.location,
+                        location=finding.location[:1024],
                         evidence=finding.evidence,
                     )
                     for finding in result.findings

@@ -102,6 +102,32 @@ USE_TZ = True
 STATIC_URL = 'static/'
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
+# Logs go to the console (Docker / Railway collect stdout). Secrets and
+# personal data are redacted in every record (S2-04): ``apps.scans`` installs
+# ``scanners.redact.install_log_redaction()`` in ``ready()``, which redacts
+# each record when it is created (so handlers added later by Celery or tests
+# are covered too) and adds ``RedactingFilter`` to the handlers configured
+# here. The filter cannot be named in this dict: importing ``scanners`` needs
+# the app registry, which is not ready while logging is configured.
+LOG_LEVEL = os.environ.get('LOG_LEVEL', 'INFO').upper()
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'formatters': {
+        'plain': {'format': '%(asctime)s %(levelname)s %(name)s: %(message)s'},
+    },
+    'handlers': {
+        'console': {
+            'class': 'logging.StreamHandler',
+            'formatter': 'plain',
+        },
+    },
+    'root': {'handlers': ['console'], 'level': LOG_LEVEL},
+    'loggers': {
+        'django': {'handlers': ['console'], 'level': LOG_LEVEL, 'propagate': False},
+    },
+}
+
 
 def _env_bool(name: str, default: bool) -> bool:
     value = os.environ.get(name)
