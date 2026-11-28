@@ -69,7 +69,9 @@ docker compose exec -T web python manage.py test     # must pass, needs no inter
 
 ## Sprint 2
 - Done: S2-01 same-host redirects · S2-02 tool image · S2-03 exposed-files · S2-04 secret/PII
-  redaction (precondition for active tests on Iceberg under the RoE).
+  redaction (precondition for active tests on Iceberg under the RoE) · S2-05 nuclei-checks
+  (13 pinned GET-only templates in `scanners/nuclei_templates/`, nuclei pinned to the
+  netguard-checked IP; template list in `docs/scanners.md` goes to the mentor before Iceberg).
 
 ## Sprint 1
 - Done: S1-05 CLI (`verify_domain`, `scan`, `report` in `apps/scans/management/commands/`;

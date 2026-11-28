@@ -24,8 +24,11 @@ they contact hosts other than the verified one.
 
 Limit: the tools resolve DNS themselves, so the DNS pinning of ``safe_get``
 does not apply to them. The target is checked right before the tool starts;
-scanners that use active tools should also pass the tool's own options that
-keep it on that host (S2-05).
+scanners that use active tools must also keep the tool on that host. The
+nuclei scanner (``scanners/nuclei_checks.py``, S2-05) does this by resolving
+the host through netguard and handing nuclei the checked IP address (Host
+header and TLS SNI carry the hostname), so nuclei makes no DNS lookup of its
+own.
 
 ``tool_version`` runs only a tool's fixed version arguments (no target, no
 network), so the image can be checked without a scan scope.
@@ -73,7 +76,16 @@ class ToolSpec:
 
 
 # -duc: no update check (the ProjectDiscovery tools otherwise contact GitHub).
-_PD_ENV = {"DISABLE_NUCLEI_TEMPLATES_PUBLIC_DOWNLOAD": "true"}
+# nuclei: no template download from any source and no result upload to
+# ProjectDiscovery Cloud (no PDCP_API_KEY reaches it either: minimal env).
+_PD_ENV = {
+    "DISABLE_NUCLEI_TEMPLATES_PUBLIC_DOWNLOAD": "true",
+    "DISABLE_NUCLEI_TEMPLATES_GITLAB_DOWNLOAD": "true",
+    "DISABLE_NUCLEI_TEMPLATES_AWS_DOWNLOAD": "true",
+    "DISABLE_NUCLEI_TEMPLATES_AZURE_DOWNLOAD": "true",
+    "DISABLE_CLOUD_UPLOAD": "true",
+    "DISABLE_CLOUD_UPLOAD_WRN": "true",
+}
 
 TOOLS: Dict[str, ToolSpec] = {
     # Templates come from the repo (S2-05); no public template download, no

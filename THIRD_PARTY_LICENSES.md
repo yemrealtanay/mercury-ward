@@ -27,7 +27,8 @@ None of them is linked into or imported by Mercuryward code.
 
 | Tool | Version | Licence | Notes |
 | --- | --- | --- | --- |
-| nuclei (ProjectDiscovery) | 3.11.1 | MIT | Release binary. No templates in the image; public template download and update checks disabled |
+| nuclei (ProjectDiscovery) | 3.11.1 | MIT | Release binary. Runs only the templates below; template download, update checks and cloud upload disabled |
+| nuclei-templates (ProjectDiscovery) | v10.5.2 (`5442582a875f96887bfe403c6de562de460897e7`) | MIT | 13 selected templates copied unmodified to `scanners/nuclei_templates/` with the licence text (`LICENSE.nuclei-templates.md`); list in `docs/scanners.md` |
 | httpx (ProjectDiscovery) | 1.12.0 | MIT | Release binary |
 | dnsx (ProjectDiscovery) | 1.3.1 | MIT | Release binary |
 | subfinder (ProjectDiscovery) | 2.17.0 | MIT | Release binary |

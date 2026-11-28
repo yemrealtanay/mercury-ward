@@ -736,3 +736,238 @@ exposed-files.directory-listing:
   references:
     - https://owasp.org/Top10/A05_2021-Security_Misconfiguration/
     - https://cwe.mitre.org/data/definitions/548.html
+
+# --------------------------------------------------------------------------
+# nuclei-checks (active: runs only on a verified host; selected nuclei
+# templates, see scanners/nuclei_checks.py)
+# --------------------------------------------------------------------------
+
+nuclei-checks.owasp-juice-shop-detect:
+  title: OWASP Juice Shop is running on this site
+  technical: >-
+    The site root returned 200 with the page title "OWASP Juice Shop", the
+    deliberately insecure training application.
+  plain: >-
+    This site runs a training app that is insecure on purpose. It is meant for
+    practice in a closed lab, not for the public internet.
+  why_it_matters: >-
+    Juice Shop contains dozens of intentional vulnerabilities; on a public
+    server anyone can exploit them.
+  fix: >-
+    Run Juice Shop only on an isolated lab network and remove it from public
+    servers.
+  references:
+    - https://owasp.org/www-project-juice-shop/
+
+nuclei-checks.apache-detect:
+  title: The site runs on the Apache web server
+  technical: >-
+    The Server response header of the site root names Apache (status 200).
+    This is an inventory note, not a vulnerability on its own.
+  plain: >-
+    Your website runs on Apache, a common web server program. Keep it updated
+    like any other software.
+  why_it_matters: >-
+    Knowing the server software helps you track its security updates; when
+    the header also shows a version, attackers can match it to known bugs.
+  fix: >-
+    Keep Apache updated. Optionally hide version details with "ServerTokens
+    Prod" and "ServerSignature Off".
+  references:
+    - https://httpd.apache.org/docs/2.4/mod/core.html#servertokens
+    - https://httpd.apache.org/security/vulnerabilities_24.html
+
+nuclei-checks.nginx-version:
+  title: The nginx version is shown in responses
+  technical: >-
+    The Server response header of the site root contains "nginx/<version>"
+    (status 200).
+  plain: >-
+    Your web server tells every visitor which exact version it runs. Hiding
+    it is a small, easy improvement.
+  why_it_matters: >-
+    A visible version lets attackers check quickly whether known bugs apply;
+    it also shows when the server has not been updated for a while.
+  fix: >-
+    Set "server_tokens off;" in the nginx configuration and keep nginx
+    updated.
+  references:
+    - https://nginx.org/en/docs/http/ngx_http_core_module.html#server_tokens
+    - https://nginx.org/en/security_advisories.html
+
+nuclei-checks.wordpress-login:
+  title: The WordPress login page is publicly reachable
+  technical: >-
+    /wp-login.php returned the WordPress login form. This is normal for most
+    WordPress sites; it is reported so the login is protected.
+  plain: >-
+    Your WordPress login page can be opened by anyone. That is common, but it
+    means strong passwords and two-step login matter.
+  why_it_matters: >-
+    Public WordPress logins are a constant target of automated
+    password-guessing.
+  fix: >-
+    Use strong unique passwords and two-factor authentication for every
+    account, limit login attempts, or restrict /wp-login.php by IP address.
+  references:
+    - https://developer.wordpress.org/advanced-administration/security/hardening/
+    - https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html
+
+nuclei-checks.joomla-panel:
+  title: The Joomla administrator login is publicly reachable
+  technical: >-
+    /administrator/ returned the Joomla administrator login (generator meta
+    tag or admin template image).
+  plain: >-
+    The admin login of your Joomla site can be opened by anyone. Strong
+    passwords and two-step login are important here.
+  why_it_matters: >-
+    Admin logins are a target of password-guessing; a taken-over admin
+    account controls the whole site.
+  fix: >-
+    Enable two-factor authentication for administrators and restrict
+    /administrator/ by IP address or an extra password.
+  references:
+    - https://docs.joomla.org/Security_Checklist/Joomla!_Setup
+    - https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html
+
+nuclei-checks.cpanel-login-detect:
+  title: The cPanel hosting login is reachable on the site
+  technical: >-
+    The site root returned 200 with the page title "cPanel Login".
+  plain: >-
+    The login to your hosting control panel is shown on your website address.
+    Whoever gets in there controls the site, e-mail and files.
+  why_it_matters: >-
+    cPanel controls the whole hosting account, so its login is a valuable
+    target for password-guessing.
+  fix: >-
+    Use a strong password and two-factor authentication for cPanel, and ask
+    your host whether access can be limited to your IP addresses.
+  references:
+    - https://docs.cpanel.net/cpanel/security/two-factor-authentication/
+    - https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html
+
+nuclei-checks.grafana-detect:
+  title: A Grafana dashboard login is publicly reachable
+  technical: >-
+    /login or /graph/login returned a page titled "Grafana".
+  plain: >-
+    A monitoring dashboard (Grafana) can be reached from the internet. Such
+    dashboards are usually meant for internal use only.
+  why_it_matters: >-
+    Grafana shows internal system details, and weak or default passwords on
+    it are common.
+  fix: >-
+    Put Grafana behind a VPN or IP allow-list, change default credentials and
+    keep it updated.
+  references:
+    - https://grafana.com/docs/grafana/latest/setup-grafana/configure-security/
+    - https://grafana.com/security/security-advisories/
+
+nuclei-checks.jenkins-login:
+  title: A Jenkins login is publicly reachable
+  technical: >-
+    /login returned 200 with the Jenkins login form and Jenkins markers
+    (X-Jenkins header or Jenkins page attributes).
+  plain: >-
+    A build server (Jenkins) can be reached from the internet. It usually
+    holds your source code and the keys used to publish your site.
+  why_it_matters: >-
+    A taken-over Jenkins can change the code that is deployed and leak stored
+    secrets.
+  fix: >-
+    Restrict Jenkins to a VPN or IP allow-list, require strong logins and keep
+    it and its plugins updated.
+  references:
+    - https://www.jenkins.io/doc/book/security/
+    - https://www.jenkins.io/security/advisories/
+
+nuclei-checks.wp-install:
+  title: The WordPress installer is open to anyone
+  technical: >-
+    /wp-admin/install.php?step=1 returned 200 with the WordPress installation
+    form ("Site Title"), so the site has not been set up yet.
+  plain: >-
+    Your WordPress site has not finished its setup, and anyone can finish it
+    for you. Whoever does that becomes the site's administrator.
+  why_it_matters: >-
+    An attacker can complete the installation, take over the site and use it
+    to run their own code on the server.
+  fix: >-
+    Finish the installation now (or take the site offline), then check that
+    install.php no longer shows the setup form.
+  references:
+    - https://developer.wordpress.org/advanced-administration/before-install/howto-install/
+    - https://owasp.org/Top10/A05_2021-Security_Misconfiguration/
+
+nuclei-checks.django-debug-config-enabled:
+  title: Django debug mode is turned on
+  technical: >-
+    A request to a non-existent path returned Django's debug 404 page
+    ("URLconf defined", "Django tried these URL patterns").
+  plain: >-
+    Your site shows detailed technical error pages to every visitor. These
+    pages are meant only for developers.
+  why_it_matters: >-
+    Debug pages reveal the site's internal structure and settings, which
+    makes attacks much easier.
+  fix: >-
+    Set DEBUG = False in the production settings and configure ALLOWED_HOSTS.
+  references:
+    - https://docs.djangoproject.com/en/stable/ref/settings/#debug
+    - https://docs.djangoproject.com/en/stable/howto/deployment/checklist/
+
+nuclei-checks.laravel-debug-enabled:
+  title: Laravel debug mode is turned on
+  technical: >-
+    /_ignition/health-check returned 200 with "can_execute_commands": the
+    Ignition debug error handler is reachable, which happens with
+    APP_DEBUG=true.
+  plain: >-
+    Your site runs with its developer debug mode switched on. It shows
+    internal details and has had serious security bugs.
+  why_it_matters: >-
+    Debug mode leaks configuration and source paths; older Ignition versions
+    allowed attackers to run code on the server.
+  fix: >-
+    Set APP_DEBUG=false in the production .env, clear the config cache and
+    keep Laravel and Ignition updated.
+  references:
+    - https://laravel.com/docs/configuration#debug-mode
+    - https://nvd.nist.gov/vuln/detail/CVE-2021-3129
+
+nuclei-checks.laravel-debugbar-exposure:
+  title: The Laravel Debugbar is publicly reachable
+  technical: >-
+    /_debugbar/open returned 200 with a JSON response from Laravel Debugbar.
+  plain: >-
+    A developer tool on your site records what visitors do and can be read
+    by anyone. It should be switched off on the live site.
+  why_it_matters: >-
+    Debugbar keeps recent requests, database queries and session data, which
+    can include personal data and login sessions.
+  fix: >-
+    Disable Debugbar in production (DEBUGBAR_ENABLED=false or install it as a
+    dev-only dependency).
+  references:
+    - https://github.com/barryvdh/laravel-debugbar
+    - https://laravel.com/docs/configuration#debug-mode
+
+nuclei-checks.prometheus-metrics:
+  title: The application's metrics page is public
+  technical: >-
+    /metrics or /api/metrics returned 200 with Prometheus metrics
+    (process_* / http_request_duration_seconds series).
+  plain: >-
+    Your site publishes internal statistics about its own operation. They are
+    meant for your monitoring system, not for visitors.
+  why_it_matters: >-
+    Metrics reveal software versions, internal names, traffic figures and
+    sometimes customer-related labels.
+  fix: >-
+    Serve /metrics only on an internal port or network, or protect it with
+    authentication.
+  references:
+    - https://prometheus.io/docs/operating/security/
+    - https://cwe.mitre.org/data/definitions/200.html

@@ -71,8 +71,9 @@ FROM python:3.12-slim
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
-    # nuclei: never download the public template set. Selected templates are
-    # added to the repo in S2-05; scanners/tools.py also passes -duc.
+    # nuclei: never download the public template set. It runs only the
+    # selected templates in scanners/nuclei_templates/ (S2-05);
+    # scanners/tools.py also passes -duc.
     DISABLE_NUCLEI_TEMPLATES_PUBLIC_DOWNLOAD=true
 
 # testssl.sh runtime: bash, openssl, dig/host, hexdump, ps.
