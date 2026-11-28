@@ -479,6 +479,29 @@ class CveDataTests(SimpleTestCase):
         raw = json.loads(cve_data.DEFAULT_PATH.read_text(encoding="utf-8"))
         self.assertIn("SEED DATA", raw["sources"][0]["note"])
 
+    def shipped(self, headers):
+        return sv.analyse(sv.extract_from_headers(headers), load_cve_data())["findings"]
+
+    def test_shipped_iis_data_has_no_ftp_service_flaw(self):
+        # CVE-2010-3972 is in the IIS FTP service, not the web server the
+        # Server header names: matching it would be a false alarm.
+        ids = {v.cve for v in load_cve_data().product("microsoft-iis").vulnerabilities}
+        self.assertNotIn("CVE-2010-3972", ids)
+        findings = self.shipped({"Server": "Microsoft-IIS/7.5"})
+        self.assertEqual(_by_code(findings, "software-versions.known-vulnerable"), [])
+        self.assertEqual(len(_by_code(findings, "software-versions.outdated-major")), 1)
+
+    def test_shipped_openssl_3_0_is_unsupported(self):
+        [old] = _by_code(self.shipped({"Server": "nginx OpenSSL/3.0.13"}),
+                         "software-versions.outdated-major")
+        self.assertEqual(old.evidence["unsupported_branch"], "3.0")
+        self.assertEqual(old.evidence["unsupported_since"], "2026-09-07")
+        self.assertEqual(old.evidence["source"],
+                         "https://openssl-library.org/policies/releasestrat/")
+        for version in ("3.4.1", "3.10.0"):
+            findings = self.shipped({"Server": f"nginx OpenSSL/{version}"})
+            self.assertEqual(_by_code(findings, "software-versions.outdated-major"), [], version)
+
     def test_valid_document(self):
         data = _parsed()
         self.assertEqual(data.generated_at, "2026-11-01")
