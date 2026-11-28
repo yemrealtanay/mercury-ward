@@ -42,6 +42,7 @@ None of them is linked into or imported by Mercuryward code.
 | Component | Version | Licence | Notes |
 | --- | --- | --- | --- |
 | OWASP Juice Shop (`bkimminich/juice-shop`) | 20.4.0 | MIT | `lab` compose profile, local testing only; not in the application image |
+| nginx (`nginx`, tls-lab) | 1.28.0 (`sha256:552e7481ca93ffccd046aa658dbbed22caefbc09c66fa7cd247cbb90b8a5c609`) | BSD-2-Clause | `lab` compose profile, local testing only; not in the application image |
 
 ## Data sources
 
