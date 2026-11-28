@@ -17,6 +17,11 @@ the repo; the rules below are the ones that matter in code. Design docs: `docs/s
 - One branch per task (`s1-07-explanations` style) → PR → Göktuğ merges his own PRs; Nuri reviews
   after merge and sends fixes in follow-up PRs. Never commit directly to `main`.
 - Do not merge, delete branches or push to `main` without Göktuğ's explicit OK in the session.
+- Commit and push safety (S2-05 commit once went straight to `main`):
+  - Commit messages always come from a file: `git commit -F <file>` (never `-m` or stdin;
+    PowerShell here-strings can be mis-parsed as pathspecs).
+  - Before every push run `git branch --show-current`; while on `main`, never push.
+  - Always push with an explicit target: `git push origin HEAD:refs/heads/<branch>`.
 
 ## Stack
 Python 3.12, Django 5.2 monolith, Celery + Redis, PostgreSQL 16, Docker Compose (Windows host,
