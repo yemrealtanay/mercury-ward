@@ -1837,3 +1837,109 @@ tls-check.cert-weak-signature:
   priority: fix_soon
   who_fixes: >-
     Your web developer or hosting provider
+
+# --------------------------------------------------------------------------
+# software-versions (S3-03, passive: one GET of the page, local CVE data)
+# --------------------------------------------------------------------------
+
+software-versions.version-disclosed:
+  title: Software versions are visible to visitors
+  technical: >-
+    The page's response states exact software versions openly: in the Server
+    or X-Powered-By header, a meta generator tag, or the name of a script or
+    style file. The evidence lists each product, its version and where it was
+    seen.
+  plain: >-
+    Your website shows which software it runs and the exact version of each.
+    This does no harm by itself, but it makes it easier for someone to look up
+    known weaknesses in those versions.
+  why_it_matters: >-
+    Automated tools read version banners to pick targets with known flaws.
+    Keeping the software updated matters more than hiding the version, but
+    hiding it removes an easy shortcut.
+  fix: >-
+    Turn off version banners (for example "server_tokens off" in nginx,
+    "ServerTokens Prod" in Apache, "expose_php = Off" in PHP), remove the
+    generator meta tag if your platform allows it, and keep every listed
+    product up to date.
+  references:
+    - https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/01-Information_Gathering/02-Fingerprint_Web_Server
+    - https://nginx.org/en/docs/http/ngx_http_core_module.html#server_tokens
+    - https://www.php.net/manual/en/ini.core.php#ini.expose-php
+  business_title: >-
+    Your website shows which versions of its software it uses
+  business_impact: >-
+    This does no harm by itself, but it lets anyone check whether those
+    versions have known weaknesses. Keeping the software up to date matters
+    most.
+  priority: good_to_fix
+  who_fixes: >-
+    Your web developer or hosting provider
+
+software-versions.known-vulnerable:
+  title: Software version may be affected by known vulnerabilities
+  technical: >-
+    A product version stated by the site falls inside the affected version
+    range of one or more published CVEs in Mercuryward's local data (NVD
+    ranges, CISA KEV flags). The evidence gives the product, version, where it
+    was seen, up to five CVE ids, the highest CVSS base score and whether any
+    of them is in the CISA Known Exploited Vulnerabilities catalogue. This is
+    a version match only: Linux distributions and hosting providers often
+    backport fixes without changing the version, so the installed package may
+    already be patched. Severity follows the highest CVSS score but is capped
+    at high for that reason.
+  plain: >-
+    One of the programs your website runs is a version with known security
+    flaws. Your provider may already have patched it without changing the
+    version number, so this needs to be checked rather than assumed.
+  why_it_matters: >-
+    Attackers scan the internet for software with published flaws, and flaws
+    listed as exploited by CISA are being used in real attacks. If the
+    version is really unpatched, these flaws can lead to data theft or a
+    takeover of the website.
+  fix: >-
+    Check the installed package's version and security updates (for example
+    the distribution's security tracker for that package), then update the
+    product to a fixed release. Treat flaws marked as known exploited first.
+  references:
+    - https://nvd.nist.gov/vuln
+    - https://www.cisa.gov/known-exploited-vulnerabilities-catalog
+  business_title: >-
+    Some of your website's software may have known security flaws
+  business_impact: >-
+    The version your website uses is listed as having known security flaws,
+    some of which criminals may already use. Your provider may have fixed
+    them quietly, so ask them to check and update the software if needed.
+  priority: fix_soon
+  who_fixes: >-
+    Your web developer or hosting provider
+
+software-versions.outdated-major:
+  title: Software version line no longer receives security updates
+  technical: >-
+    A product version stated by the site belongs to a release line that its
+    vendor no longer supports (end of life), as marked in Mercuryward's local
+    data. The evidence gives the product, version, the unsupported line, the
+    end-of-support date and the vendor's announcement. Some distributions and
+    hosting providers keep patching such lines for longer, which the
+    version alone does not show.
+  plain: >-
+    One of the programs your website runs is an old version that its makers
+    no longer fix. New security problems found in it will not be repaired.
+  why_it_matters: >-
+    Flaws found after the end of support stay open for good, and older
+    software is a common way into websites.
+  fix: >-
+    Plan an upgrade to a supported release line of the product. If your
+    hosting provider supplies the software, ask whether they still provide
+    security updates for this version and until when.
+  references:
+    - https://endoflife.date/
+  business_title: >-
+    Some of your website's software is too old to receive security fixes
+  business_impact: >-
+    Its makers have stopped fixing it, so any new weakness will stay open.
+    Upgrading needs some planning, so it is best to start soon.
+  priority: fix_soon
+  who_fixes: >-
+    Your web developer or hosting provider
