@@ -77,9 +77,13 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     DISABLE_NUCLEI_TEMPLATES_PUBLIC_DOWNLOAD=true
 
 # testssl.sh runtime: bash, openssl, dig/host, hexdump, ps.
+# WeasyPrint (PDF reports, S2-06): Pango, HarfBuzz subsetting and local fonts
+# (reports never load fonts from the network).
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         bind9-dnsutils bsdextrautils openssl procps \
+        libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 \
+        fonts-dejavu-core \
     && rm -rf /var/lib/apt/lists/*
 
 # Own directory, not /usr/local/bin: pip installs Python console scripts
