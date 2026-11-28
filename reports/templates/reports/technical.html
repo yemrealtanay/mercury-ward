@@ -44,6 +44,7 @@
   .facts th { width: 32%; color: var(--muted); font-weight: normal; }
   .notice { margin-top: 28px; padding: 12px 14px; border: 1px solid var(--ink); border-left-width: 5px; background: var(--soft); }
   .notice strong { display: block; margin-bottom: 4px; }
+  .cover-summary { margin-top: 20px; padding: 10px 14px; border: 1px solid var(--line); }
 
   .summary td, .summary th { padding: 8px 10px; border: 1px solid var(--line); text-align: center; }
   .summary th { background: var(--soft); font-weight: bold; }
@@ -82,6 +83,10 @@
     <tr><th>Scan ID</th><td class="mono">{{ scan_id }}</td></tr>
     <tr><th>Report generated</th><td>{{ generated_at }}</td></tr>
   </table>
+  <div class="cover-summary">
+    <p><strong>{{ overview.headline }}</strong></p>
+    <p>{{ overview.text }} {{ overview.coverage_note }}</p>
+  </div>
   <div class="notice">
     <strong>Automated scan, not a penetration test</strong>
     {{ disclaimer }}
@@ -99,6 +104,19 @@
     The counts cover only the checks listed under Scope.
   </p>
 </section>
+
+{% if overview.changes %}
+<section>
+  <h2>Changes since the last scan</h2>
+  <p>Compared with the previous succeeded scan of this target with the same scanner by the same account ({{ overview.changes.previous_scan_date }}). Findings are matched by code and location; locations are not listed here.</p>
+  <table class="scope">
+    <tr><th>Change</th><th>Code</th><th>Title</th><th>Count</th></tr>
+    {% for item in overview.changes.new %}<tr><td>New</td><td><code>{{ item.code }}</code></td><td>{{ item.title }}</td><td>{{ item.count }}</td></tr>{% endfor %}
+    {% for item in overview.changes.resolved %}<tr><td>No longer found</td><td><code>{{ item.code }}</code></td><td>{{ item.title }}</td><td>{{ item.count }}</td></tr>{% endfor %}
+    <tr><td>Unchanged</td><td colspan="2">—</td><td>{{ overview.changes.unchanged_count }}</td></tr>
+  </table>
+</section>
+{% endif %}
 
 <section>
   <h2>Findings</h2>

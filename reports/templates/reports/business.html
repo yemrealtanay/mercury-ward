@@ -45,6 +45,8 @@
   .lamp-red { background: var(--red); } .lamp-amber { background: var(--amber); } .lamp-green { background: var(--green); }
   .status .headline { font-size: 15pt; font-weight: bold; margin-bottom: 4px; }
   .caveat { padding: 10px 12px; background: var(--soft); border: 1px solid var(--line); }
+  .summary-box { padding: 12px 14px; border: 1px solid var(--line); border-left: 5px solid var(--ink); background: var(--soft); }
+  .summary-headline { font-weight: bold; }
 
   .tag { display: inline-block; padding: 1px 9px; border-radius: 3px; color: #ffffff; font-size: 8.5pt; font-weight: bold; letter-spacing: .03em; }
   .tag-fix_now { background: var(--red); } .tag-fix_soon { background: var(--amber); } .tag-good_to_fix { background: var(--green); }
@@ -83,6 +85,30 @@
   </div>
   {% if light == "green" %}<p class="caveat">{{ green_caveat }}</p>{% endif %}
 </section>
+
+<section>
+  <h2>Summary</h2>
+  <div class="summary-box">
+    <p class="summary-headline">{{ summary.headline }}</p>
+    <p>{{ summary.text }}</p>
+  </div>
+</section>
+
+{% if summary.changes %}
+<section>
+  <h2>What changed since your last check</h2>
+  <p>Compared with your last check on {{ summary.changes.previous_scan_date }}.</p>
+  {% if summary.changes.new %}
+  <h3>New since then</h3>
+  <ul>{% for item in summary.changes.new %}<li>{{ item.title }}{% if item.count > 1 %} ({{ item.count }} places){% endif %}</li>{% endfor %}</ul>
+  {% endif %}
+  {% if summary.changes.resolved %}
+  <h3>No longer found</h3>
+  <ul>{% for item in summary.changes.resolved %}<li>{{ item.title }}{% if item.count > 1 %} ({{ item.count }} places){% endif %}</li>{% endfor %}</ul>
+  {% endif %}
+  <p>Still there from last time: <strong>{{ summary.changes.unchanged_count }}</strong> item{{ summary.changes.unchanged_count|pluralize }}.</p>
+</section>
+{% endif %}
 
 <section>
   <h2>What we found</h2>

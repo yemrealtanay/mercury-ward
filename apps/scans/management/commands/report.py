@@ -3,8 +3,9 @@
 
 ``json`` (default) prints the scan in the ``GET /api/scans/<id>/`` JSON shape,
 with the hand-written explanation from ``explanations/findings.yaml`` added to
-every finding (looked up by its ``code``; never generated). ``--kind`` is
-ignored for ``json``.
+every finding (looked up by its ``code``; never generated) and a ``summary``
+key with the rule-based summary of ``reports.report_summary`` (S3-04; ``null``
+for a scan that has not succeeded). ``--kind`` is ignored for ``json``.
 
 ``html`` and ``pdf`` produce a report through
 ``reports.render_report(scan, kind, fmt)``: the technical report (S2-06, the
@@ -29,7 +30,7 @@ from apps.scans.api import serialize_scan
 from apps.scans.management.cli import EXIT_REJECTED, emit_json, require_user
 from apps.scans.models import Scan
 from explanations.loader import get_explanation
-from reports import REPORT_KINDS, ReportNotReady, render_report
+from reports import REPORT_KINDS, ReportNotReady, render_report, report_summary
 
 FORMATS = ("json", "html", "pdf")
 DEFAULT_KIND = "technical"
@@ -39,6 +40,11 @@ def build_report(scan: Scan) -> dict:
     payload = serialize_scan(scan)
     for finding in payload["findings"]:
         finding["explanation"] = get_explanation(finding["code"])
+    # S3-04: rule-based summary (no AI); None until the scan has succeeded.
+    try:
+        payload["summary"] = report_summary(scan)
+    except ReportNotReady:
+        payload["summary"] = None
     return payload
 
 

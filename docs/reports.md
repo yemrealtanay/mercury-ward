@@ -1,0 +1,71 @@
+# Reports
+
+Code: `reports/`. Contract (used by the web UI and the CLI):
+
+```python
+REPORT_KINDS = ("technical", "business")
+REPORT_FORMATS = ("html", "pdf")
+render_report(scan, kind, fmt) -> bytes      # raises ReportNotReady
+available_reports(scan) -> list[tuple[str, str]]
+report_summary(scan) -> dict                 # S3-04, raises ReportNotReady
+```
+
+Ownership is checked by the callers, not here. Report generation makes no
+network request (self-contained HTML, the PDF renderer refuses every fetch).
+
+| Report | For | Language | Texts from |
+| --- | --- | --- | --- |
+| Technical (S2-06) | developers | English | `explanations/findings.yaml` (technical fields) + redacted evidence |
+| Business (S3-01) | business owners | UK English, plain | `explanations/findings.yaml` (`business_*`, `priority`, `who_fixes`) |
+| Summary (S3-04) | both reports, CLI JSON, later e-mail and web | UK English, plain | `explanations/summary.yaml` |
+
+## Summary (S3-04): rule-based, no AI
+
+`reports/summary.py`, `build_summary(scan, audience="general")`; the public
+entry point is `reports.report_summary(scan)` (`ReportNotReady` while the scan
+is queued, running or failed).
+
+| Field | Content |
+| --- | --- |
+| `light` | `red` / `amber` / `green`, from `business.traffic_light` |
+| `headline` | one sentence that starts with the traffic-light headline; its own sentence when there are no findings |
+| `counts` | findings per severity plus `total` |
+| `top_actions` | at most 3, in the business report's to-do order (`effective_priority`): `title` (business title), `priority`, `priority_label`, `who_fixes` |
+| `coverage_note` | how many checks ran / were skipped, in plain words; "Some checks used limited data" when a scanner says its data was incomplete (today: `known-vulnerabilities:complete-data`, i.e. only seed known-vulnerability data) |
+| `changes_since_last` | `None`, or `previous_scan_date`, `new`, `resolved` (`[{code, title, count}]`) and `unchanged_count` |
+| `text` | 2–4 plain sentences: target and date, how many items, the first thing to do, what changed |
+
+"What changed" compares this scan with the latest **earlier succeeded** scan
+of the **same user**, the **same target** (the `Target` row, whose value is
+normalised and unique) and the **same scanner**. Another user's scans, failed
+or unfinished scans and scans without a user are never compared. Findings are
+matched by `(code, location)`, but locations are never returned or shown: the
+business report lists only business titles, the technical report lists codes
+and library titles. Codes not in the explanation library are returned as
+`null`.
+
+Where it appears:
+
+- Business report: a "Summary" box right after the cover (headline + text) and
+  "What changed since your last check" only when there is a previous scan.
+- Technical report: a short summary paragraph on the cover and a "Changes since
+  the last scan" table (codes, no locations) only when there is a previous scan.
+- `manage.py report <id> --format json`: a `summary` key (`null` for a scan
+  that has not succeeded); all other fields are unchanged.
+
+Template rules (`explanations/summary.yaml`, checked by `tests/test_summary.py`):
+every template has a fixed set of fields (`reports.summary.TEMPLATE_FIELDS`);
+a missing or extra placeholder, or attribute/index access, fails loudly. Field
+values are counts, dates, the target masked with `redact_text`, and texts from
+`summary.yaml` / `findings.yaml`. Scanner text (titles, descriptions,
+locations, evidence) never goes into a template or into the summary dict.
+Templates are UK English, plain, not sector-specific and use no technical terms.
+HTML escaping is done by the report templates (autoescape).
+
+### Why there is no AI
+
+- The RoE does not allow findings of Iceberg or of customers to be sent to any
+  AI tool or outside service.
+- So the summary is deterministic: the same scan always gives the same text. No
+  network call, no model call, no new dependency, no AI setting.
+- V2: optional, opt-in, only masked codes and counts.
