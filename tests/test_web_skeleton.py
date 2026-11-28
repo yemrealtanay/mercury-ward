@@ -171,6 +171,18 @@ class AccessTests(WebTestCase):
         self.assertEqual(response.context["scan_count"], 0)
         self.assertEqual(response.context["domain_count"], 0)
 
+    def test_brand_name_is_one_word(self):
+        # The brand is "Mercuryward", the same spelling as the reports.
+        pages = [self.client.get(reverse("web:login"))]
+        self.client.force_login(self.user)
+        pages += [self.client.get(reverse(name)) for name in ["web:home", *MENU_PAGES]]
+        for response in pages:
+            name = response.request["PATH_INFO"]
+            self.assertEqual(response.status_code, 200, name)
+            html = response.content.decode()
+            self.assertIn("Mercuryward", html, name)
+            self.assertNotIn("Mercury Ward", html, name)
+
     def test_static_files_are_served_in_development(self):
         # runserver serves static files with DEBUG on; this only checks the finder.
         self.assertIsNotNone(finders.find("web/img/mark.svg"))
