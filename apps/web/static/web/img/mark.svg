@@ -8,7 +8,7 @@
   <path d="M60 3 L114 21 V64 C114 99 91 123 60 135 C29 123 6 99 6 64 V21 Z"
         fill="rgba(230,25,125,0.07)" stroke="url(#mw-grad)" stroke-width="5" stroke-linejoin="round"/>
   <path d="M60 15 L102 29.5 V64 C102 92 84 111 60 121.5 C36 111 18 92 18 64 V29.5 Z"
-        fill="none" stroke="rgba(255,79,166,0.28)" stroke-width="1.5" stroke-linejoin="round"/>
+        fill="none" stroke="rgba(214,22,114,0.22)" stroke-width="1.5" stroke-linejoin="round"/>
   <polygon points="60,36 95,98 79,98 60,64 41,98 25,98" fill="url(#mw-grad)"/>
-  <circle cx="60" cy="26" r="3.2" fill="#ffd2e7"/>
+  <circle cx="60" cy="26" r="3.2" fill="#e6197d"/>
 </svg>

@@ -1,5 +1,5 @@
 /* Mercury Ward web interface.
-   Look and colours follow the public site (mercuryward.co.uk).
+   Light theme. Brand colours, fonts and shapes follow mercuryward.co.uk; pink is an accent only.
    The Content-Security-Policy allows no inline styles: every style lives here. */
 
 @font-face { font-family: "Inter"; font-style: normal; font-weight: 400; font-display: swap;
@@ -16,19 +16,25 @@
   src: url("../fonts/poppins-latin-700-normal.woff2") format("woff2"); }
 
 :root {
-  --bg: #060509;
-  --bg-2: #0b0910;
-  --pink: #e6197d;
-  --pink-hot: #ff3d9a;
+  /* Light theme: calm, print-friendly; brand pink only as an accent. */
+  --bg: #f7f6f9;
+  --surface: #ffffff;
+  --pink: #d61672;          /* brand pink, darkened for AA contrast on white */
+  --pink-hot: #e6197d;
   --pink-deep: #7a0a43;
-  --text: #f6f3f8;
-  --muted: rgba(246, 243, 248, 0.66);
-  --faint: rgba(246, 243, 248, 0.4);
-  --line: rgba(255, 255, 255, 0.08);
-  --card: rgba(255, 255, 255, 0.025);
-  --high: #ff3d7a;
-  --med: #ffb547;
-  --pass: #3ddc97;
+  --pink-soft: #fdeef5;
+  --text: #1a1424;
+  --muted: #5b5366;
+  --faint: #6f6879;
+  --line: #e6e2ec;
+  --line-strong: #d3cddc;
+  --card: #ffffff;
+  --shadow: 0 1px 2px rgba(26, 20, 36, .04), 0 8px 24px -12px rgba(26, 20, 36, .12);
+  /* Severity: traffic-light colours, clearly apart from the brand pink. */
+  --high: #b91c1c;
+  --med: #b45309;
+  --low: #2563eb;
+  --pass: #15803d;
   --display: "Poppins", system-ui, sans-serif;
   --body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
@@ -39,18 +45,14 @@ html { scroll-behavior: smooth; }
 body {
   margin: 0; min-height: 100vh;
   display: flex; flex-direction: column;
-  background:
-    radial-gradient(50% 40% at 95% 0%, rgba(230, 25, 125, .22), transparent 70%),
-    radial-gradient(40% 30% at 0% 100%, rgba(122, 10, 67, .18), transparent 70%),
-    var(--bg);
-  background-attachment: fixed;
+  background: var(--bg);
   color: var(--text);
   font-family: var(--body); font-size: 16px; line-height: 1.6;
   -webkit-font-smoothing: antialiased;
 }
 a { color: inherit; }
 ::selection { background: var(--pink); color: #fff; }
-:focus-visible { outline: 2px solid var(--pink-hot); outline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--pink); outline-offset: 2px; }
 
 .wrap { width: min(1160px, 100% - 32px); margin-inline: auto; }
 .skip-link { position: absolute; left: -10000px; }
@@ -60,7 +62,7 @@ a { color: inherit; }
 .topbar {
   position: sticky; top: 0; z-index: 10;
   border-bottom: 1px solid var(--line);
-  background: rgba(6, 5, 9, .78);
+  background: rgba(255, 255, 255, .85);
   backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
 }
 .topbar .wrap { display: flex; align-items: center; gap: 24px; min-height: 68px; flex-wrap: wrap; }
@@ -79,7 +81,7 @@ a { color: inherit; }
 }
 .nav a:hover { color: var(--text); }
 .nav a[aria-current="page"] {
-  color: #ffd2e7; border-color: rgba(230, 25, 125, .45); background: rgba(230, 25, 125, .08);
+  color: var(--pink); border-color: rgba(214, 22, 114, .3); background: var(--pink-soft);
 }
 .account { display: flex; align-items: center; gap: 12px; font-size: 14px; color: var(--muted); }
 .account form { margin: 0; }
@@ -90,31 +92,31 @@ a { color: inherit; }
   height: 46px; padding: 0 22px; border: 0; border-radius: 12px; cursor: pointer;
   text-decoration: none; font: 600 15px/1 var(--body); letter-spacing: .02em;
   color: #fff; background: linear-gradient(135deg, var(--pink), #b3105f);
-  box-shadow: 0 8px 24px -8px rgba(230, 25, 125, .8);
+  box-shadow: 0 6px 16px -8px rgba(214, 22, 114, .6);
   transition: transform .2s ease, box-shadow .2s ease;
 }
-.btn:hover { transform: translateY(-1px); box-shadow: 0 14px 34px -10px rgba(230, 25, 125, .95); }
+.btn:hover { transform: translateY(-1px); box-shadow: 0 10px 24px -10px rgba(214, 22, 114, .75); }
 .btn-ghost, button.btn-ghost {
   height: 36px; padding: 0 14px; border-radius: 999px; cursor: pointer;
   font: 500 13px/1 var(--body); color: var(--muted);
-  border: 1px solid var(--line); background: rgba(255, 255, 255, .03);
+  border: 1px solid var(--line-strong); background: var(--surface);
   transition: color .2s ease, border-color .2s ease;
 }
-.btn-ghost:hover { color: var(--text); border-color: rgba(230, 25, 125, .45); }
+.btn-ghost:hover { color: var(--text); border-color: var(--pink); }
 .btn-block { width: 100%; }
 
 /* ───────── Page ───────── */
 main { flex: 1; padding: 56px 0 96px; }
 .eyebrow {
   display: inline-flex; align-items: center; gap: 10px;
-  font-size: 12px; font-weight: 600; letter-spacing: .28em; text-transform: uppercase; color: var(--pink-hot);
+  font-size: 12px; font-weight: 600; letter-spacing: .28em; text-transform: uppercase; color: var(--pink);
 }
 .eyebrow::before { content: ""; width: 24px; height: 1px; background: currentColor; }
 h1, h2, h3 { font-family: var(--display); font-weight: 600; }
 h1 { margin: 14px 0 0; font-size: clamp(28px, 4vw, 40px); line-height: 1.15; letter-spacing: -.01em; }
 h1 em, h2 em {
   font-style: normal; color: transparent;
-  background: linear-gradient(90deg, #ff6bb5, var(--pink));
+  background: linear-gradient(90deg, var(--pink-hot), #a50f57);
   -webkit-background-clip: text; background-clip: text;
 }
 .lead { margin: 14px 0 0; max-width: 640px; color: var(--muted); font-size: 17px; }
@@ -124,34 +126,35 @@ h1 em, h2 em {
 .card {
   position: relative; overflow: hidden; display: block;
   padding: 24px; border-radius: 18px; text-decoration: none;
-  border: 1px solid var(--line); background: var(--card);
+  border: 1px solid var(--line); background: var(--card); box-shadow: var(--shadow);
   transition: transform .35s ease, border-color .35s ease;
 }
-a.card:hover { transform: translateY(-4px); border-color: rgba(230, 25, 125, .35); }
+a.card:hover { transform: translateY(-4px); border-color: rgba(214, 22, 114, .4); }
 .card h2, .card h3 { margin: 0 0 6px; font-size: 17px; line-height: 1.35; }
 .card p { margin: 0; color: var(--muted); font-size: 15px; }
-.card .stat { display: block; margin-bottom: 12px; font: 600 32px/1 var(--display); color: var(--pink-hot); }
+.card .stat { display: block; margin-bottom: 12px; font: 600 32px/1 var(--display); color: var(--pink); }
 .panel {
   margin-top: 40px; padding: 32px; border-radius: 20px; border: 1px solid var(--line);
-  background:
-    radial-gradient(80% 120% at 100% 0%, rgba(230, 25, 125, .12), transparent 60%),
-    linear-gradient(180deg, rgba(255, 255, 255, .035), rgba(255, 255, 255, .01));
+  background: var(--surface); box-shadow: var(--shadow);
 }
 .panel p { margin: 0; color: var(--muted); }
 
-/* Severity chips, used by scan and report pages. */
+/* Severity chips for scan and report pages. Always show the label text too:
+   colour alone must never carry the meaning (colour-blind users). */
 .chip { display: inline-block; padding: 4px 10px; border-radius: 8px; font-size: 12px; font-weight: 600; border: 1px solid; }
-.chip-high { color: var(--high); border-color: rgba(255, 61, 122, .35); background: rgba(255, 61, 122, .08); }
-.chip-medium { color: var(--med); border-color: rgba(255, 181, 71, .35); background: rgba(255, 181, 71, .07); }
-.chip-pass { color: var(--pass); border-color: rgba(61, 220, 151, .3); background: rgba(61, 220, 151, .07); }
+.chip-critical, .chip-high { color: var(--high); border-color: #fecaca; background: #fef2f2; }
+.chip-medium { color: var(--med); border-color: #fde68a; background: #fffbeb; }
+.chip-low { color: var(--low); border-color: #bfdbfe; background: #eff6ff; }
+.chip-info { color: var(--muted); border-color: var(--line-strong); background: var(--bg); }
+.chip-pass { color: var(--pass); border-color: #bbf7d0; background: #f0fdf4; }
 
 /* ───────── Messages ───────── */
 .messages { list-style: none; margin: 0 0 24px; padding: 0; display: grid; gap: 10px; }
 .notice {
-  padding: 12px 14px; border-radius: 12px; font-size: 14px; color: var(--muted);
-  border: 1px solid rgba(230, 25, 125, .35); background: rgba(230, 25, 125, .08);
+  padding: 12px 14px; border-radius: 12px; font-size: 14px; color: var(--text);
+  border: 1px solid var(--line-strong); background: var(--surface);
 }
-.notice-error { color: #ffd2e7; border-color: rgba(255, 61, 122, .5); background: rgba(255, 61, 122, .1); }
+.notice-error { color: #991b1b; border-color: #fecaca; background: #fef2f2; }
 
 /* ───────── Forms (login) ───────── */
 .auth { display: grid; place-items: center; padding-top: 24px; }
@@ -159,9 +162,8 @@ a.card:hover { transform: translateY(-4px); border-color: rgba(230, 25, 125, .35
   width: min(440px, 100%); padding: 32px; text-align: left;
   display: grid; gap: 16px;
   border-radius: 18px; border: 1px solid var(--line);
-  background: linear-gradient(180deg, rgba(255, 255, 255, .06), rgba(255, 255, 255, .02));
-  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
-  box-shadow: 0 20px 60px -20px rgba(230, 25, 125, .35), inset 0 1px 0 rgba(255, 255, 255, .06);
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgba(26, 20, 36, .04), 0 24px 48px -24px rgba(214, 22, 114, .25);
 }
 .auth-card .mark { width: 56px; height: 64px; margin: 0 auto 4px; display: block; }
 .auth-card h1 { margin: 0; text-align: center; font-size: 22px; letter-spacing: .2em; text-transform: uppercase; }
@@ -170,15 +172,15 @@ a.card:hover { transform: translateY(-4px); border-color: rgba(230, 25, 125, .35
 .field label { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 .field input {
   width: 100%; height: 46px; padding: 0 14px;
-  border: 1px solid rgba(255, 255, 255, .12); border-radius: 10px; outline: 0;
-  background: rgba(0, 0, 0, .28); color: var(--text); font: inherit; font-size: 15px;
+  border: 1px solid var(--line-strong); border-radius: 10px; outline: 0;
+  background: var(--surface); color: var(--text); font: inherit; font-size: 15px;
   transition: border-color .2s ease, box-shadow .2s ease;
 }
-.field input:focus { border-color: rgba(255, 61, 154, .7); box-shadow: 0 0 0 3px rgba(230, 25, 125, .2); }
+.field input:focus { border-color: var(--pink); box-shadow: 0 0 0 3px rgba(214, 22, 114, .15); }
 .errorlist { list-style: none; margin: 0; padding: 0; font-size: 13px; color: var(--high); }
 
 /* ───────── Footer ───────── */
-footer { border-top: 1px solid var(--line); padding: 24px 0; font-size: 13px; color: var(--faint); }
+footer { border-top: 1px solid var(--line); background: var(--surface); padding: 24px 0; font-size: 13px; color: var(--faint); }
 footer .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 
 @media (prefers-reduced-motion: reduce) {
