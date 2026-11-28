@@ -72,11 +72,41 @@ docker compose exec -T web python manage.py test     # must pass, needs no inter
 - Iceberg's internal findings are confidential: never in the repo, demos or any AI tool.
 - `.env` and real secrets are never committed.
 
+## Product decisions
+- Reports and texts are sector-neutral. The first target market is UK estate agents, but the
+  product is for all small and medium businesses; no sector-specific wording in reports.
+- The report summary is rule-based, no AI (RoE: customer findings never go to an AI tool or
+  any outside service). An optional AI summary is a V2 topic.
+- Brand spelling: "Mercuryward" (one word).
+- CVE data is local; a scan makes no request to an outside service to match versions. The data
+  in the repo is seed data; run `manage.py update_cve_data` before release
+  (`scanners/data/cve/README.md`).
+
+## Status
+- Sprint 4 (privacy / GDPR): Next.
+- Sprint 5 (web UI, Nuri): In progress – W-01 web interface skeleton (#17, open).
+- Next tasks: to be decided by Göktuğ.
+
+## Follow-up (open)
+- API must reject URL targets with a username/password (api/policy, separate PR).
+- "Discovered assets" section in the report for asset-discovery.
+- The server version shows up in both an http-headers and a software-versions finding; merge
+  them in the report.
+- Before release: real data with `update_cve_data`, and check the seed end-of-life dates.
+- No CI yet (Sprint 6).
+
+## Sprint 3
+- Done: S3-01 business report, HTML and PDF (#19) · S3-02 tls-check active scanner, testssl.sh
+  (#20) · S3-03 software-versions passive scanner + `update_cve_data` command (#21) · S3-04
+  rule-based report summary, no AI (#22).
+
 ## Sprint 2
-- Done: S2-01 same-host redirects · S2-02 tool image · S2-03 exposed-files · S2-04 secret/PII
-  redaction (precondition for active tests on Iceberg under the RoE) · S2-05 nuclei-checks
-  (13 pinned GET-only templates in `scanners/nuclei_templates/`, nuclei pinned to the
-  netguard-checked IP; template list in `docs/scanners.md` goes to the mentor before Iceberg).
+- Done: S2-01 same-host redirects (#12) · S2-02 tool image (#13) · S2-03 exposed-files (#14) ·
+  S2-04 secret/PII redaction (#15; precondition for active tests on Iceberg under the RoE) ·
+  S2-05 nuclei-checks (no PR: commit `f090ca5` went straight to `main`, see push rules; 13
+  pinned GET-only templates in `scanners/nuclei_templates/`, nuclei pinned to the
+  netguard-checked IP; template list in `docs/scanners.md` goes to the mentor before Iceberg) ·
+  S2-06 technical report, HTML and PDF (#18). Commit and push rules for CLAUDE.md (#16).
 
 ## Sprint 1
 - Done: S1-05 CLI (`verify_domain`, `scan`, `report` in `apps/scans/management/commands/`;
@@ -85,4 +115,3 @@ docker compose exec -T web python manage.py test     # must pass, needs no inter
   `_mercuryward.<hostname> "mw-verify=<token>"`) · S1-10 scan ownership (`Scan.user`, detail
   visible to owner/staff only, target normalisation, full rejection audit, on-commit enqueue +
   idempotent `run_scan`, verification refuses internal addresses). B4 and S1-10 were done by Göktuğ.
-- Next: to be decided by Göktuğ.

@@ -43,6 +43,18 @@ None of them is linked into or imported by Mercuryward code.
 | --- | --- | --- | --- |
 | OWASP Juice Shop (`bkimminich/juice-shop`) | 20.4.0 | MIT | `lab` compose profile, local testing only; not in the application image |
 
+## Data sources
+
+Known-vulnerability data for the `software-versions` scanner
+(`scanners/data/cve/cve-data.json`, see `scanners/data/cve/README.md`). The data
+is local: the scanner never fetches it, only the maintainer command
+`manage.py update_cve_data` does.
+
+| Source | Terms | Use |
+| --- | --- | --- |
+| NVD (NIST) | US government work, not subject to copyright in the US. "This product uses data from the NVD API but is not endorsed or certified by the NVD." | CVE entries, affected version ranges, CVSS base scores |
+| CISA Known Exploited Vulnerabilities Catalog | CC0 1.0 | Marks CVEs known to be exploited |
+
 Not used: sslyze (AGPL-3.0).
 
 This table is an engineering summary, not legal advice.
