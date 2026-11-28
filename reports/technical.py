@@ -81,7 +81,26 @@ def build_context(scan) -> Dict[str, Any]:
         "checks_skipped": [_skipped(item) for item in coverage.get("checks_skipped") or []],
         "coverage_reported": bool(coverage.get("checks_run") or coverage.get("checks_skipped")),
         "disclaimer": DISCLAIMER,
+        # S3-04 rule-based summary ("summary" above is the severity table).
+        "overview": _summary(scan),
     }
+
+
+def _summary(scan) -> Dict[str, Any]:
+    """The S3-04 summary; changes show library codes and titles, never locations."""
+    from .summary import build_summary, explanation_title
+
+    summary = build_summary(scan)
+    changes = summary["changes_since_last"]
+    if changes is not None:
+        def rows(items):
+            return [{"code": i["code"] or "(unknown code)",
+                     "title": explanation_title(i["code"]), "count": i["count"]}
+                    for i in items]
+
+        changes = {**changes, "new": rows(changes["new"]), "resolved": rows(changes["resolved"])}
+    return {"headline": summary["headline"], "text": summary["text"],
+            "coverage_note": summary["coverage_note"], "changes": changes}
 
 
 def _target(target: Dict[str, Any]) -> Dict[str, Any]:

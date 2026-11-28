@@ -160,7 +160,24 @@ def build_context(scan, audience: str = DEFAULT_AUDIENCE) -> Dict[str, Any]:
         "skip_reasons": skip_reasons(checks_skipped),
         "coverage_reported": bool(checks_run or checks_skipped),
         "disclaimer": DISCLAIMER,
+        "summary": _summary(scan, audience),
     }
+
+
+def _summary(scan, audience: str) -> Dict[str, Any]:
+    """The S3-04 summary without finding codes (no technical detail here)."""
+    from .summary import build_summary
+
+    summary = build_summary(scan, audience=audience)
+    changes = summary["changes_since_last"]
+    if changes is not None:
+        changes = {
+            **changes,
+            "new": [{"title": i["title"], "count": i["count"]} for i in changes["new"]],
+            "resolved": [{"title": i["title"], "count": i["count"]} for i in changes["resolved"]],
+        }
+    # No headline: the "Overall status" box already shows the traffic light.
+    return {"text": summary["text"], "changes": changes}
 
 
 def traffic_light(severities: Iterable[str]) -> str:
