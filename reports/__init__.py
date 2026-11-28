@@ -1,0 +1,74 @@
+"""Scan reports (contract fixed in the parallel work plan, section 3).
+
+Public interface used by the web UI (download page) and the CLI::
+
+    REPORT_KINDS = ("technical", "business")
+    REPORT_FORMATS = ("html", "pdf")
+    render_report(scan, kind, fmt) -> bytes      # raises ReportNotReady
+    available_reports(scan) -> list[tuple[str, str]]
+
+Ownership is NOT checked here: callers (UI, CLI) only call these functions for
+the scan's owner or a staff user.
+
+Report generation never makes a network request: the HTML is one
+self-contained file (embedded CSS, no external resources) and the PDF renderer
+refuses every URL fetch.
+"""
+
+from __future__ import annotations
+
+from typing import List, Tuple
+
+REPORT_KINDS = ("technical", "business")
+REPORT_FORMATS = ("html", "pdf")
+
+#: Kinds that can be rendered today. "business" comes in Sprint 3 (S3-01).
+_READY_KINDS = ("technical",)
+
+
+class ReportNotReady(Exception):
+    """The requested report cannot be produced (yet) for this scan."""
+
+
+def available_reports(scan) -> List[Tuple[str, str]]:
+    """``(kind, fmt)`` pairs that :func:`render_report` can produce for ``scan``.
+
+    Empty while the scan has not finished successfully.
+    """
+    if not _scan_is_reportable(scan):
+        return []
+    return [(kind, fmt) for kind in _READY_KINDS for fmt in REPORT_FORMATS]
+
+
+def render_report(scan, kind: str, fmt: str) -> bytes:
+    """Render the ``kind`` report of ``scan`` as ``fmt`` (``html`` or ``pdf``).
+
+    Raises ``ValueError`` for an unknown kind or format and
+    :class:`ReportNotReady` when the report cannot be produced yet (a kind
+    that is not implemented, or a scan that has not succeeded).
+    """
+    if kind not in REPORT_KINDS:
+        raise ValueError(f"Unknown report kind {kind!r}; expected one of {REPORT_KINDS}.")
+    if fmt not in REPORT_FORMATS:
+        raise ValueError(f"Unknown report format {fmt!r}; expected one of {REPORT_FORMATS}.")
+    if kind not in _READY_KINDS:
+        raise ReportNotReady(f"The {kind} report is not available yet.")
+    if not _scan_is_reportable(scan):
+        raise ReportNotReady(
+            f"Scan {scan.pk} has status {scan.status!r}; only a succeeded scan has a report."
+        )
+
+    from .technical import render_technical_html
+
+    html = render_technical_html(scan)
+    if fmt == "html":
+        return html.encode("utf-8")
+    from .pdf import html_to_pdf
+
+    return html_to_pdf(html)
+
+
+def _scan_is_reportable(scan) -> bool:
+    from apps.scans.models import Scan
+
+    return scan.status == Scan.Status.SUCCEEDED

@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mercuryward technical report – {{ target.value }}</title>
+<style>
+  /* Self-contained: no fonts, images or stylesheets are loaded from anywhere. */
+  @page {
+    size: A4;
+    margin: 18mm 16mm 20mm 16mm;
+    font-family: "DejaVu Sans", Arial, Helvetica, sans-serif;
+    @bottom-left { content: "Mercuryward technical report · " string(target); font-size: 8pt; color: #6b7280; }
+    @bottom-right { content: "Page " counter(page) " of " counter(pages); font-size: 8pt; color: #6b7280; }
+  }
+  @page :first { @bottom-left { content: none; } }
+  :root {
+    --ink: #111827; --muted: #4b5563; --line: #d1d5db; --soft: #f3f4f6;
+    --critical: #7f1d1d; --high: #b91c1c; --medium: #b45309; --low: #1d4ed8; --info: #4b5563;
+  }
+  * { box-sizing: border-box; }
+  html { background: #ffffff; }
+  body {
+    margin: 0 auto; max-width: 860px; padding: 24px 16px;
+    font-family: "DejaVu Sans", "Segoe UI", Arial, Helvetica, sans-serif;
+    font-size: 10pt; line-height: 1.45; color: var(--ink); background: #ffffff;
+  }
+  @media print { body { max-width: none; padding: 0; } }
+  h1 { font-size: 24pt; line-height: 1.15; margin: 0 0 6px; }
+  h2 { font-size: 14pt; margin: 28px 0 10px; padding-bottom: 4px; border-bottom: 2px solid var(--ink); }
+  h3 { font-size: 11.5pt; margin: 0 0 4px; }
+  h4 { font-size: 9pt; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 12px 0 3px; }
+  p { margin: 0 0 8px; }
+  code, pre, .mono { font-family: "DejaVu Sans Mono", Consolas, "Courier New", monospace; font-size: 8.5pt; }
+  pre { white-space: pre-wrap; word-break: break-all; margin: 0; }
+  a { color: #1d4ed8; word-break: break-all; }
+
+  .cover { page-break-after: always; break-after: page; padding-top: 40px; }
+  .brand { font-size: 10pt; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin-bottom: 40px; }
+  /* The target goes into the page footer via string-set, never into CSS text. */
+  .subtitle { font-size: 12pt; color: var(--muted); margin-bottom: 32px; string-set: target content(text); }
+  table { border-collapse: collapse; width: 100%; }
+  .facts th, .facts td { text-align: left; vertical-align: top; padding: 7px 10px; border-bottom: 1px solid var(--line); }
+  .facts th { width: 32%; color: var(--muted); font-weight: normal; }
+  .notice { margin-top: 28px; padding: 12px 14px; border: 1px solid var(--ink); border-left-width: 5px; background: var(--soft); }
+  .notice strong { display: block; margin-bottom: 4px; }
+
+  .summary td, .summary th { padding: 8px 10px; border: 1px solid var(--line); text-align: center; }
+  .summary th { background: var(--soft); font-weight: bold; }
+  .summary .count { font-size: 16pt; font-weight: bold; }
+
+  .badge { display: inline-block; padding: 1px 8px; border-radius: 3px; color: #ffffff; font-size: 8pt; font-weight: bold; text-transform: uppercase; letter-spacing: .05em; }
+  .sev-critical { background: var(--critical); } .sev-high { background: var(--high); }
+  .sev-medium { background: var(--medium); } .sev-low { background: var(--low); } .sev-info { background: var(--info); }
+
+  .finding { border: 1px solid var(--line); border-left: 5px solid var(--info); padding: 12px 14px; margin: 0 0 14px; page-break-inside: avoid; break-inside: avoid; }
+  .finding.sev-border-critical { border-left-color: var(--critical); } .finding.sev-border-high { border-left-color: var(--high); }
+  .finding.sev-border-medium { border-left-color: var(--medium); } .finding.sev-border-low { border-left-color: var(--low); }
+  .meta { color: var(--muted); margin-bottom: 6px; }
+  .evidence { width: 100%; margin-top: 2px; }
+  .evidence th, .evidence td { text-align: left; vertical-align: top; padding: 4px 8px; border: 1px solid var(--line); }
+  .evidence th { width: 26%; background: var(--soft); font-weight: normal; }
+  ul { margin: 0 0 8px; padding-left: 18px; }
+  .scope td, .scope th { text-align: left; vertical-align: top; padding: 5px 8px; border-bottom: 1px solid var(--line); }
+  .scope th { background: var(--soft); }
+  .empty { padding: 10px 14px; background: var(--soft); border: 1px solid var(--line); }
+  footer { margin-top: 32px; color: var(--muted); font-size: 8.5pt; }
+</style>
+</head>
+<body>
+
+<section class="cover">
+  <div class="brand">Mercuryward · Security scan</div>
+  <h1>Technical report</h1>
+  <div class="subtitle">{{ target.value }}</div>
+  <table class="facts">
+    <tr><th>Target</th><td><span class="mono">{{ target.value }}</span> ({{ target.kind }})</td></tr>
+    <tr><th>Scan date</th><td>{{ started_at }}</td></tr>
+    <tr><th>Scanner</th><td>{{ scanner.name }} (<span class="mono">{{ scanner.slug }}</span>){% if scanner.is_active %} · active checks{% else %} · passive checks{% endif %}</td></tr>
+    <tr><th>Duration</th><td>{{ duration }}</td></tr>
+    <tr><th>Finished</th><td>{{ finished_at }}</td></tr>
+    <tr><th>Scan ID</th><td class="mono">{{ scan_id }}</td></tr>
+    <tr><th>Report generated</th><td>{{ generated_at }}</td></tr>
+  </table>
+  <div class="notice">
+    <strong>Automated scan, not a penetration test</strong>
+    {{ disclaimer }}
+  </div>
+</section>
+
+<section>
+  <h2>Summary</h2>
+  <table class="summary">
+    <tr>{% for row in summary %}<th><span class="badge sev-{{ row.severity }}">{{ row.label }}</span></th>{% endfor %}</tr>
+    <tr>{% for row in summary %}<td class="count">{{ row.count }}</td>{% endfor %}</tr>
+  </table>
+  <p style="margin-top:8px">
+    {{ total_findings }} finding{{ total_findings|pluralize }} from {{ checks_run|length }} check{{ checks_run|length|pluralize }} that ran{% if checks_skipped %}; {{ checks_skipped|length }} check{{ checks_skipped|length|pluralize }} {{ checks_skipped|length|pluralize:"was,were" }} skipped and not performed{% endif %}.
+    The counts cover only the checks listed under Scope.
+  </p>
+</section>
+
+<section>
+  <h2>Findings</h2>
+  {% for f in findings %}
+  <article class="finding sev-border-{{ f.severity }}">
+    <h3><span class="badge sev-{{ f.severity }}">{{ f.severity_label }}</span> {{ f.title }}</h3>
+    <div class="meta">Code <code>{{ f.code }}</code>{% if f.location %} · Location <code>{{ f.location }}</code>{% endif %}</div>
+    {% if f.description %}<p>{{ f.description }}</p>{% endif %}
+
+    <h4>Evidence</h4>
+    {% if f.evidence %}
+    <table class="evidence">
+      {% for row in f.evidence %}<tr><th class="mono">{{ row.key }}</th><td><pre>{{ row.value }}</pre></td></tr>{% endfor %}
+    </table>
+    {% else %}<p>No evidence recorded.</p>{% endif %}
+
+    <h4>Technical details</h4>
+    <p>{{ f.technical }}</p>
+    <h4>Why it matters</h4>
+    <p>{{ f.why_it_matters }}</p>
+    <h4>How to fix</h4>
+    <p>{{ f.fix }}</p>
+    {% if f.references %}
+    <h4>References</h4>
+    <ul>{% for ref in f.references %}<li><a href="{{ ref }}">{{ ref }}</a></li>{% endfor %}</ul>
+    {% endif %}
+  </article>
+  {% empty %}
+  <div class="empty">
+    The checks listed under Scope found no issues. This does not mean the target
+    is secure: checks that were skipped were not performed, and anything not
+    listed under Scope was not tested.
+  </div>
+  {% endfor %}
+</section>
+
+<section>
+  <h2>Scope</h2>
+  {% if not coverage_reported %}
+  <div class="empty">The scanner did not report which checks it ran, so this report makes no claim about any check.</div>
+  {% endif %}
+  <h4>Checks that ran ({{ checks_run|length }})</h4>
+  {% if checks_run %}
+  <ul>{% for check in checks_run %}<li><code>{{ check }}</code></li>{% endfor %}</ul>
+  {% else %}<p>None.</p>{% endif %}
+
+  <h4>Checks that were skipped ({{ checks_skipped|length }})</h4>
+  {% if checks_skipped %}
+  <p>These checks were <strong>not performed</strong>. Their results are unknown; they are not reported as clean.</p>
+  <table class="scope">
+    <tr><th>Check</th><th>Reason</th></tr>
+    {% for item in checks_skipped %}<tr><td><code>{{ item.check }}</code></td><td>{{ item.reason }}</td></tr>{% endfor %}
+  </table>
+  {% else %}<p>None.</p>{% endif %}
+</section>
+
+<section>
+  <h2>Notice</h2>
+  <div class="notice">
+    <strong>Automated scan, not a penetration test</strong>
+    {{ disclaimer }}
+  </div>
+  <footer>
+    Generated by Mercuryward (open source, MIT) – Iceberg X Cyber Security Team.
+    Explanations come from the Mercuryward explanation library, keyed by finding code.
+    Secrets and personal data in evidence are masked as <code>[REDACTED:&lt;kind&gt;]</code>; the original values are not kept.
+  </footer>
+</section>
+
+</body>
+</html>
