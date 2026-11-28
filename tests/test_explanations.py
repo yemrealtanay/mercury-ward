@@ -17,6 +17,7 @@ from scanners import (
     http_headers,
     nuclei_checks,
     tls_certificate,
+    tls_check,
 )
 from scanners.base import (
     FINDING_CODE_RE,
@@ -33,6 +34,7 @@ SCANNER_MODULES = {
     "asset-discovery": asset_discovery,
     "exposed-files": exposed_files,
     "nuclei-checks": nuclei_checks,
+    "tls-check": tls_check,
 }
 ALL_CODES = [code for module in SCANNER_MODULES.values() for code in module.FINDING_CODES]
 
@@ -128,6 +130,19 @@ def _emitted_nuclei_codes():
     return {f.code for f in outcome["findings"]}
 
 
+def _emitted_tls_check_codes():
+    from tests.test_scanner_tls_check import changed, fixture, run_analyse
+
+    cases = [
+        fixture("legacy"), fixture("expired"), fixture("mismatch"), fixture("selfsigned"),
+        changed(fixture("good"), SSLv2="offered", SSLv3="offered", TLS1_2="not offered",
+                TLS1_3="not offered", FS="not offered", cert_notAfter="2026-12-10 12:00",
+                cert_notBefore="2026-12-01 00:00"),
+        changed(fixture("good"), cert_chain_of_trust="failed (chain incomplete)."),
+    ]
+    return {f.code for items in cases for f in run_analyse(items)["findings"]}
+
+
 class FindingCodeTests(SimpleTestCase):
     def test_codes_are_unique_well_formed_and_prefixed_with_slug(self):
         self.assertEqual(len(ALL_CODES), len(set(ALL_CODES)))
@@ -145,6 +160,7 @@ class FindingCodeTests(SimpleTestCase):
             "asset-discovery": _emitted_asset_codes(),
             "exposed-files": _emitted_exposed_codes(),
             "nuclei-checks": _emitted_nuclei_codes(),
+            "tls-check": _emitted_tls_check_codes(),
         }
         for slug, codes in emitted.items():
             self.assertNotIn("", codes, f"{slug} emitted a finding without a code")

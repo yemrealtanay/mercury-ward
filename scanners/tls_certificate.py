@@ -57,7 +57,8 @@ class _Unreachable(Exception):
     """The TCP connection to one address failed; the next address is tried."""
 WEAK_SKIPPED = {
     "check": "weak-protocols-and-ciphers",
-    "reason": "full protocol/cipher enumeration not implemented yet (planned: testssl.sh)",
+    "reason": "needs many TLS connections: done by the active tls-check scanner "
+              "(testssl.sh) on verified hosts only",
 }
 
 
