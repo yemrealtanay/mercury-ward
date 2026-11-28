@@ -1,0 +1,144 @@
+"""Technical report (S2-06): English, for developers.
+
+Sections: cover (target, scan date, scanner, duration), summary (counts per
+severity), one block per finding (code, severity, title, location, evidence,
+technical explanation, why it matters, fix, references), scope (checks run and
+checks skipped with their reasons) and the "automated scan, not a penetration
+test" notice.
+
+All explanation texts come from ``explanations/findings.yaml`` keyed by the
+finding code, never from AI. Evidence is shown as stored, which is already
+redacted by the worker (S2-04); it is passed through ``scanners.redact`` once
+more so that rows written before S2-04 cannot leak a secret into a report.
+"""
+
+from __future__ import annotations
+
+import json
+from datetime import datetime, timezone as dt_timezone
+from pathlib import Path
+from typing import Any, Dict, List
+
+from django.template import Context, Engine
+
+from apps.scans.api import serialize_scan
+from apps.scans.models import Finding
+from explanations.loader import get_explanation
+from scanners.redact import redact_text, redact_value
+from scanners.registry import scanners
+
+TEMPLATE_DIR = Path(__file__).resolve().parent / "templates"
+TEMPLATE_NAME = "reports/technical.html"
+
+#: Most severe first, as in the findings list.
+SEVERITY_ORDER = ("critical", "high", "medium", "low", "info")
+
+DISCLAIMER = (
+    "This is an automated scan, not a penetration test. It reports only what "
+    "the checks listed under Scope observed at the time of the scan. Checks "
+    "that were skipped were not performed, and nothing in this report says "
+    "that anything outside the checks that ran is secure."
+)
+
+# Own engine: the report does not depend on TEMPLATES in settings.py or on
+# the app being in INSTALLED_APPS, and it always autoescapes.
+_ENGINE = Engine(dirs=[str(TEMPLATE_DIR)], autoescape=True, debug=False)
+
+
+def render_technical_html(scan) -> str:
+    """The technical report of ``scan`` as one self-contained HTML document."""
+    template = _ENGINE.get_template(TEMPLATE_NAME)
+    return template.render(Context(build_context(scan)))
+
+
+def build_context(scan) -> Dict[str, Any]:
+    data = serialize_scan(scan)
+    findings = [_finding(item) for item in data["findings"]]
+    counts = {severity: 0 for severity in SEVERITY_ORDER}
+    for finding in findings:
+        if finding["severity"] in counts:
+            counts[finding["severity"]] += 1
+    coverage = data.get("coverage") or {}
+    return {
+        "scan_id": data["id"],
+        "target": data["target"],
+        "scanner": _scanner_info(data["scanner"]),
+        "started_at": _when(scan.started_at or scan.created_at),
+        "finished_at": _when(scan.finished_at),
+        "duration": _duration(data["duration_seconds"]),
+        "generated_at": _when(datetime.now(dt_timezone.utc)),
+        "summary": [
+            {"severity": severity, "label": severity.capitalize(), "count": counts[severity]}
+            for severity in SEVERITY_ORDER
+        ],
+        "total_findings": len(findings),
+        "findings": findings,
+        "checks_run": [redact_text(str(check)) for check in coverage.get("checks_run") or []],
+        "checks_skipped": [_skipped(item) for item in coverage.get("checks_skipped") or []],
+        "coverage_reported": bool(coverage.get("checks_run") or coverage.get("checks_skipped")),
+        "disclaimer": DISCLAIMER,
+    }
+
+
+def _finding(item: Dict[str, Any]) -> Dict[str, Any]:
+    explanation = get_explanation(item["code"])
+    severity = item["severity"] if item["severity"] in SEVERITY_ORDER else "info"
+    return {
+        "code": item["code"] or "(no code)",
+        "severity": severity,
+        "severity_label": dict(Finding.Severity.choices).get(severity, severity),
+        "title": redact_text(item["title"] or explanation["title"]),
+        "location": redact_text(item["location"] or ""),
+        "description": redact_text(item["description"] or ""),
+        "evidence": _evidence(redact_value(item["evidence"])),
+        "technical": explanation["technical"],
+        "why_it_matters": explanation["why_it_matters"],
+        "fix": explanation["fix"],
+        "references": [str(ref) for ref in explanation.get("references") or []],
+    }
+
+
+def _evidence(evidence: Any) -> List[Dict[str, str]]:
+    """Evidence as ``[{"key", "value"}]`` rows; nested values as indented JSON."""
+    if evidence in (None, "", {}, []):
+        return []
+    if not isinstance(evidence, dict):
+        return [{"key": "value", "value": _text(evidence)}]
+    return [{"key": str(key), "value": _text(value)} for key, value in evidence.items()]
+
+
+def _text(value: Any) -> str:
+    if isinstance(value, str):
+        return value
+    return json.dumps(value, indent=2, ensure_ascii=False, sort_keys=True, default=str)
+
+
+def _skipped(item: Any) -> Dict[str, str]:
+    if isinstance(item, dict):
+        check = item.get("check") or "(unnamed check)"
+        reason = item.get("reason") or "No reason recorded."
+    else:
+        check, reason = item, "No reason recorded."
+    return {"check": redact_text(str(check)), "reason": redact_text(str(reason))}
+
+
+def _scanner_info(slug: str) -> Dict[str, Any]:
+    if scanners.has(slug):
+        cls = scanners.get(slug)
+        return {"slug": slug, "name": cls.name, "is_active": bool(cls.is_active)}
+    return {"slug": slug, "name": slug, "is_active": False}
+
+
+def _when(value) -> str:
+    if value is None:
+        return "—"
+    return value.astimezone(dt_timezone.utc).strftime("%d %B %Y, %H:%M UTC")
+
+
+def _duration(seconds: float | None) -> str:
+    if seconds is None:
+        return "—"
+    if seconds < 60:
+        return f"{seconds:.1f} s"
+    minutes, rest = divmod(int(round(seconds)), 60)
+    return f"{minutes} min {rest} s"

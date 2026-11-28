@@ -18,6 +18,9 @@ Mercuryward is MIT-licensed. Direct dependencies and how they are used:
 | cryptography | Apache-2.0 or BSD-3-Clause | Certificate parsing |
 | dnspython | ISC | DNS lookups (checkdmarc, ownership verification TXT check) |
 | PyYAML | MIT | Loads the explanation library (`explanations/findings.yaml`) |
+| WeasyPrint 70.0 | BSD-3-Clause | PDF technical report from the report HTML (`reports/pdf.py`); URL fetching disabled |
+| WeasyPrint dependencies: pydyf, tinycss2, cssselect2, tinyhtml5, fonttools, Pillow, cffi, Pyphen | BSD-3-Clause (pydyf, tinycss2, cssselect2), MIT (tinyhtml5, fonttools), MIT-CMU (Pillow), MIT (cffi), GPL-2.0+ / LGPL-2.1+ / MPL-1.1 tri-licence used under LGPL-2.1+ (Pyphen) | Installed by pip with WeasyPrint, used unmodified as libraries |
+| Pango, HarfBuzz, DejaVu fonts (Debian packages) | LGPL-2.1+ (Pango), MIT (HarfBuzz), Bitstream Vera / public domain (DejaVu) | System libraries and fonts for WeasyPrint in the Docker image |
 
 ## Scanning tools in the Docker image
 

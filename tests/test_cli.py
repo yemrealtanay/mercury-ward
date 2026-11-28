@@ -341,10 +341,25 @@ class ReportCommandTests(CliFixtures, TestCase):
         self.assertIn("not found", str(exc))
         self.run_cmd_error("report", "not-a-uuid", user="alice")
 
-    def test_only_json_format(self):
+    def test_format_choices(self):
+        # S2-06 added html and pdf (the technical report); any other format is
+        # still refused. Passed as argv so argparse's ``choices`` check runs.
         scan_id = self.make_scan(self.alice)
-        # Passed as argv so argparse's ``choices`` check runs.
         with self.assertRaises(CommandError):
-            call_command("report", scan_id, "--format", "html", "--user", "alice",
+            call_command("report", scan_id, "--format", "docx", "--user", "alice",
                          stdout=io.StringIO(),
                          stderr=io.StringIO())
+        out = io.StringIO()
+        call_command("report", scan_id, "--format", "json", "--user", "alice",
+                     stdout=out, stderr=io.StringIO())
+        self.assertEqual(json.loads(out.getvalue())["id"], scan_id)
+        out = io.StringIO()
+        call_command("report", scan_id, "--format", "html", "--user", "alice",
+                     stdout=out, stderr=io.StringIO())
+        self.assertIn("<!DOCTYPE html>", out.getvalue())
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "report.pdf")
+            call_command("report", scan_id, "--format", "pdf", "--user", "alice",
+                         "--output", path, stdout=io.StringIO(), stderr=io.StringIO())
+            with open(path, "rb") as fh:
+                self.assertTrue(fh.read().startswith(b"%PDF-"))
