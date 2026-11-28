@@ -19,6 +19,17 @@ Mercuryward is MIT-licensed. Direct dependencies and how they are used:
 | dnspython | ISC | DNS lookups (checkdmarc, ownership verification TXT check) |
 | PyYAML | MIT | Loads the explanation library (`explanations/findings.yaml`) |
 
+## Web interface assets
+
+Self-hosted in `apps/web/static/web/fonts/` (no third-party font requests, so the
+Content-Security-Policy can stay `font-src 'self'`). Latin subsets taken unmodified
+from the Fontsource npm packages; each licence text sits next to the files.
+
+| Component | Version | Licence | Notes |
+| --- | --- | --- | --- |
+| Inter | @fontsource/inter 5.3.0 | OFL-1.1 | Weights 400, 500, 600 (`LICENSE.Inter.txt`) |
+| Poppins | @fontsource/poppins 5.3.0 | OFL-1.1 | Weights 500, 600, 700 (`LICENSE.Poppins.txt`) |
+
 ## Scanning tools in the Docker image
 
 Downloaded at pinned versions from the official releases, checksum-verified in
