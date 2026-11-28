@@ -10,6 +10,7 @@ All explanation texts come from ``explanations/findings.yaml`` keyed by the
 finding code, never from AI. Evidence is shown as stored, which is already
 redacted by the worker (S2-04); it is passed through ``scanners.redact`` once
 more so that rows written before S2-04 cannot leak a secret into a report.
+The target value is masked the same way wherever the report shows it.
 """
 
 from __future__ import annotations
@@ -61,7 +62,10 @@ def build_context(scan) -> Dict[str, Any]:
     coverage = data.get("coverage") or {}
     return {
         "scan_id": data["id"],
-        "target": data["target"],
+        # Masked copy: the target is shown in <title>, on the cover and (via
+        # string-set) in the PDF footer, so a URL like
+        # https://user:pw@host/ must not reach the report unmasked.
+        "target": _target(data["target"]),
         "scanner": _scanner_info(data["scanner"]),
         "started_at": _when(scan.started_at or scan.created_at),
         "finished_at": _when(scan.finished_at),
@@ -78,6 +82,14 @@ def build_context(scan) -> Dict[str, Any]:
         "coverage_reported": bool(coverage.get("checks_run") or coverage.get("checks_skipped")),
         "disclaimer": DISCLAIMER,
     }
+
+
+def _target(target: Dict[str, Any]) -> Dict[str, Any]:
+    masked = dict(target)
+    for key in ("value", "name"):
+        if masked.get(key) is not None:
+            masked[key] = redact_text(str(masked[key]))
+    return masked
 
 
 def _finding(item: Dict[str, Any]) -> Dict[str, Any]:

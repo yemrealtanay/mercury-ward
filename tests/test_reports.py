@@ -59,10 +59,10 @@ class ReportFixtures:
         self.target = Target.objects.create(kind="domain", value="example.com", name="example.com")
 
     def make_scan(self, *, status=Scan.Status.SUCCEEDED, findings=(), coverage=None,
-                  user=None, scanner="http-headers"):
+                  user=None, scanner="http-headers", target=None):
         started = timezone.now() - timedelta(seconds=75)
         scan = Scan.objects.create(
-            target=self.target, scanner=scanner, user=user or self.alice, status=status,
+            target=target or self.target, scanner=scanner, user=user or self.alice, status=status,
             requested_by="alice", started_at=started,
             finished_at=started + timedelta(seconds=72.5) if status == Scan.Status.SUCCEEDED else None,
             coverage=coverage if coverage is not None else {
@@ -266,6 +266,72 @@ class PdfTests(ReportFixtures, TestCase):
         self.assertTrue(pdf.startswith(b"%PDF-"))
         self.assertTrue(calls, "WeasyPrint should have asked the fetcher (and been refused)")
         self.assertTrue(all("cdn.example.net" in url for url in calls))
+
+
+# --------------------------------------------------------------------------- #
+# Target with credentials in the URL
+# --------------------------------------------------------------------------- #
+
+def _pdf_layout_text(html: str):
+    """The text WeasyPrint lays out on the PDF pages (footers included) and
+    the PDF title, i.e. what ends up in the PDF. The PDF itself has
+    compressed streams and subsetted fonts, so its bytes are not searchable."""
+    from weasyprint import HTML
+
+    from reports.pdf import _no_fetch_fetcher
+
+    document = HTML(string=html, base_url=None, url_fetcher=_no_fetch_fetcher()).render()
+    parts = []
+
+    def walk(box):
+        text = getattr(box, "text", None)
+        if isinstance(text, str):
+            parts.append(text)
+        for child in getattr(box, "children", None) or ():
+            walk(child)
+
+    for page in document.pages:
+        walk(page._page_box)
+    return "\n".join(parts), document.metadata.title or ""
+
+
+class TargetMaskingTests(ReportFixtures, TestCase):
+    TARGET_URL = "https://alice:hunter2@example.com/"
+
+    def setUp(self):
+        super().setUp()
+        url_target = Target.objects.create(kind="url", value=self.TARGET_URL, name=self.TARGET_URL)
+        self.scan = self.make_scan(target=url_target)
+
+    def test_target_is_masked_in_context(self):
+        from reports.technical import build_context
+
+        target = build_context(self.scan)["target"]
+        self.assertEqual(target["value"], "https://alice:[REDACTED:password]@example.com/")
+        self.assertNotIn("hunter2", target["name"])
+
+    def test_target_password_not_in_html(self):
+        html = self.html(self.scan)
+        self.assertNotIn("hunter2", html)
+        self.assertIn("[REDACTED:password]", html)
+        # <title>, cover subtitle (feeds the PDF footer) and the Target row.
+        title = re.search(r"<title>(.*?)</title>", html, re.S).group(1)
+        self.assertIn("[REDACTED:password]", title)
+        self.assertIn('<div class="subtitle">https://alice:[REDACTED:password]@example.com/</div>', html)
+        self.assertIn('<span class="mono">https://alice:[REDACTED:password]@example.com/</span>', html)
+
+    def test_target_password_not_in_pdf(self):
+        with NO_SOCKETS:
+            pdf = render_report(self.scan, "technical", "pdf")
+            text, title = _pdf_layout_text(self.html(self.scan))
+        self.assertTrue(pdf.startswith(b"%PDF-"))
+        self.assertNotIn(b"hunter2", pdf)
+        self.assertNotIn("hunter2", text)
+        self.assertNotIn("hunter2", title)
+        self.assertIn("[REDACTED:password]", text)
+        self.assertIn("[REDACTED:password]", title)
+        # The footer (from string-set) is part of the walked text.
+        self.assertIn("Mercuryward technical report", text)
 
 
 # --------------------------------------------------------------------------- #

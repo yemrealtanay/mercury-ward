@@ -12,8 +12,10 @@ from __future__ import annotations
 
 import logging
 
-# WeasyPrint logs every rendering step at INFO; keep only its warnings.
+# WeasyPrint logs every rendering step at INFO and fontTools logs font
+# subsetting details; keep only their warnings.
 logging.getLogger("weasyprint.progress").setLevel(logging.WARNING)
+logging.getLogger("fontTools").setLevel(logging.WARNING)
 
 
 class ReportFetchBlocked(RuntimeError):
