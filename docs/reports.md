@@ -46,7 +46,8 @@ and library titles. Codes not in the explanation library are returned as
 
 Where it appears:
 
-- Business report: a "Summary" box right after the cover (headline + text) and
+- Business report: a "Summary" box right after the cover (only `text`; the
+  headline is not repeated because "Overall status" already shows it) and
   "What changed since your last check" only when there is a previous scan.
 - Technical report: a short summary paragraph on the cover and a "Changes since
   the last scan" table (codes, no locations) only when there is a previous scan.

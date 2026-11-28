@@ -24,7 +24,7 @@ from apps.scans.models import Scan, Target
 from explanations.loader import get_explanation
 from reports import ReportNotReady, render_report, report_summary
 from reports import summary as summary_mod
-from reports.business import LIGHTS
+from reports.business import LIGHTS, build_context
 from reports.summary import (
     MAX_TOP_ACTIONS,
     TEMPLATE_FIELDS,
@@ -198,7 +198,6 @@ class TopActionTests(SummaryFixtures, TestCase):
         for action in actions:
             self.assertEqual(set(action), {"title", "priority", "priority_label", "who_fixes"})
         # Same order as the business report's to-do list.
-        from reports.business import build_context
         self.assertEqual([a["title"] for a in actions],
                          [t["title"] for t in build_context(scan)["todo"][:3]])
         self.assertIn(f"Start with this one: {actions[0]['title']}.",
@@ -479,11 +478,18 @@ class BusinessReportSummaryTests(SummaryFixtures, TestCase):
         scan = self.make_scan(findings=[{"severity": "medium", "code": CSP, "title": "x"}])
         html = render_report(scan, "business", "html").decode("utf-8")
         summary = build_summary(scan)
-        markers = ["Overall status", "<h2>Summary</h2>", escape(summary["headline"]),
-                   escape(summary["text"]), "What we found"]
+        markers = ["Overall status", "<h2>Summary</h2>", escape(summary["text"]), "What we found"]
         positions = [html.index(m, html.index("<body>")) for m in markers]
         self.assertEqual(positions, sorted(positions))
         self.assertNotIn("What changed since your last check", html)
+        # The box shows only the text; the headline is not repeated in the report
+        # ("Overall status" already shows the traffic light).
+        self.assertNotIn(escape(summary["headline"]), html)
+        box = html[html.index('<div class="summary-box">'):html.index("What we found")]
+        self.assertEqual(box.count("<p>"), 1)
+        self.assertNotIn("headline", build_context(scan)["summary"])
+        # The JSON summary still has the headline.
+        self.assertIn("headline", report_summary(scan))
 
     def test_changes_section_only_with_previous_scan(self):
         self.scan_at(60, findings=[{"severity": "low", "code": REFERRER, "title": "x",

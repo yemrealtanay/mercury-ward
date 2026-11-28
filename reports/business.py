@@ -176,7 +176,8 @@ def _summary(scan, audience: str) -> Dict[str, Any]:
             "new": [{"title": i["title"], "count": i["count"]} for i in changes["new"]],
             "resolved": [{"title": i["title"], "count": i["count"]} for i in changes["resolved"]],
         }
-    return {"headline": summary["headline"], "text": summary["text"], "changes": changes}
+    # No headline: the "Overall status" box already shows the traffic light.
+    return {"text": summary["text"], "changes": changes}
 
 
 def traffic_light(severities: Iterable[str]) -> str:
