@@ -1445,3 +1445,395 @@ nuclei-checks.prometheus-metrics:
   priority: fix_soon
   who_fixes: >-
     Your web developer
+
+# --------------------------------------------------------------------------
+# tls-check (testssl.sh, active: verified hosts only)
+# --------------------------------------------------------------------------
+
+tls-check.protocol-sslv2:
+  title: SSLv2 is enabled
+  technical: >-
+    testssl.sh completed an SSLv2 handshake on port 443. SSLv2 is broken
+    (RFC 6176 prohibits it) and allows attacks such as DROWN.
+  plain: >-
+    Your website still accepts a very old form of encryption from the 1990s.
+    It is broken and should be switched off.
+  why_it_matters: >-
+    An attacker who can watch the connection may be able to read encrypted
+    traffic, including traffic sent with newer protocols on the same key.
+  fix: >-
+    Disable SSLv2 in the web server or load balancer configuration and allow
+    only TLS 1.2 and TLS 1.3.
+  references:
+    - https://www.rfc-editor.org/rfc/rfc6176
+    - https://wiki.mozilla.org/Security/Server_Side_TLS
+  business_title: >-
+    Your website still accepts a broken form of encryption
+  business_impact: >-
+    A very old encryption method is still switched on. Someone on the same
+    network as a visitor could use it to read what they send to your website.
+  priority: fix_now
+  who_fixes: >-
+    Your web developer or hosting provider
+
+tls-check.protocol-sslv3:
+  title: SSLv3 is enabled
+  technical: >-
+    testssl.sh completed an SSLv3 handshake on port 443. SSLv3 is deprecated
+    by RFC 7568 and is vulnerable to POODLE.
+  plain: >-
+    Your website still accepts an old form of encryption that has been
+    broken for years. Modern browsers no longer use it.
+  why_it_matters: >-
+    It only helps attackers: an attacker on the network path can force a
+    downgrade and recover parts of the encrypted traffic.
+  fix: >-
+    Disable SSLv3 and allow only TLS 1.2 and TLS 1.3.
+  references:
+    - https://www.rfc-editor.org/rfc/rfc7568
+    - https://wiki.mozilla.org/Security/Server_Side_TLS
+  business_title: >-
+    Your website still accepts a broken form of encryption
+  business_impact: >-
+    An old encryption method that no modern browser needs is still switched
+    on. It gives attackers a way to weaken the protection of your visitors'
+    connections.
+  priority: fix_now
+  who_fixes: >-
+    Your web developer or hosting provider
+
+tls-check.protocol-tls10:
+  title: TLS 1.0 is enabled
+  technical: >-
+    The server accepts TLS 1.0, which RFC 8996 deprecates. It relies on
+    outdated hash functions and CBC constructions.
+  plain: >-
+    Your website still accepts an outdated version of the encryption
+    standard. Browsers have stopped using it.
+  why_it_matters: >-
+    TLS 1.0 has known weaknesses and fails common security compliance
+    checks; no current browser needs it.
+  fix: >-
+    Disable TLS 1.0 (and 1.1) and keep TLS 1.2 and TLS 1.3 enabled.
+  references:
+    - https://www.rfc-editor.org/rfc/rfc8996
+    - https://wiki.mozilla.org/Security/Server_Side_TLS
+  business_title: >-
+    Your website still allows an outdated form of encryption
+  business_impact: >-
+    No modern browser needs it, and leaving it on weakens your protection and
+    may cause you to fail security checks asked for by customers or partners.
+  priority: fix_soon
+  who_fixes: >-
+    Your web developer or hosting provider
+
+tls-check.protocol-tls11:
+  title: TLS 1.1 is enabled
+  technical: >-
+    The server accepts TLS 1.1, which RFC 8996 deprecates together with
+    TLS 1.0.
+  plain: >-
+    Your website still accepts an outdated version of the encryption
+    standard. Browsers have stopped using it.
+  why_it_matters: >-
+    TLS 1.1 has the same design weaknesses as TLS 1.0 and fails common
+    compliance checks; no current browser needs it.
+  fix: >-
+    Disable TLS 1.1 (and 1.0) and keep TLS 1.2 and TLS 1.3 enabled.
+  references:
+    - https://www.rfc-editor.org/rfc/rfc8996
+    - https://wiki.mozilla.org/Security/Server_Side_TLS
+  business_title: >-
+    Your website still allows an outdated form of encryption
+  business_impact: >-
+    No modern browser needs it, and leaving it on weakens your protection and
+    may cause you to fail security checks asked for by customers or partners.
+  priority: fix_soon
+  who_fixes: >-
+    Your web developer or hosting provider
+
+tls-check.no-tls12-or-13:
+  title: Neither TLS 1.2 nor TLS 1.3 is offered
+  technical: >-
+    testssl.sh found TLS 1.2 and TLS 1.3 both "not offered" on port 443.
+    Only deprecated protocols (if any) are available.
+  plain: >-
+    Your website does not support any current version of the encryption
+    standard. Modern browsers may refuse to connect or show a warning.
+  why_it_matters: >-
+    Visitors on up-to-date browsers cannot connect securely, and the only
+    protocols left are ones with known weaknesses.
+  fix: >-
+    Enable TLS 1.2 and TLS 1.3 on the server; update the web server or its
+    TLS library if it cannot do so.
+  references:
+    - https://www.rfc-editor.org/rfc/rfc8446
+    - https://wiki.mozilla.org/Security/Server_Side_TLS
+  business_title: >-
+    Your website does not support current secure connections
+  business_impact: >-
+    Many visitors on up-to-date browsers may not be able to open your website
+    at all, or will see a warning instead.
+  priority: fix_now
+  who_fixes: >-
+    Your web developer or hosting provider
+
+tls-check.weak-ciphers:
+  title: Weak cipher suites are offered
+  technical: >-
+    testssl.sh found cipher suites from weak categories offered: NULL (no
+    encryption), anonymous (no server authentication), EXPORT, LOW (64-bit or
+    DES) or 3DES/IDEA. The evidence lists the categories found.
+  plain: >-
+    Your website still allows some weak encryption settings. A browser that
+    picks one of them gets little or no protection.
+  why_it_matters: >-
+    Anonymous and NULL suites give no protection against an attacker on the
+    network; 3DES and other 64-bit ciphers can be broken with enough traffic
+    (Sweet32).
+  fix: >-
+    Remove these suites from the server's cipher list; the "intermediate"
+    configuration from the Mozilla guidelines is a safe start.
+  references:
+    - https://wiki.mozilla.org/Security/Server_Side_TLS
+    - https://ssl-config.mozilla.org/
+    - https://sweet32.info/
+  business_title: >-
+    Your website allows some weak encryption settings
+  business_impact: >-
+    Some of the settings your website accepts give little or no protection.
+    In the wrong conditions, what visitors send could be read or changed by
+    someone else.
+  priority: fix_soon
+  who_fixes: >-
+    Your web developer or hosting provider
+
+tls-check.no-forward-secrecy:
+  title: No forward secrecy
+  technical: >-
+    testssl.sh found no cipher suite with forward secrecy (ECDHE/DHE key
+    exchange or TLS 1.3). Session keys depend on the server's long-term key.
+  plain: >-
+    If your website's private key were ever stolen, recorded past traffic
+    could be decrypted. Modern settings prevent this.
+  why_it_matters: >-
+    Without forward secrecy, one leaked server key exposes every recorded
+    session, not just future ones.
+  fix: >-
+    Enable ECDHE cipher suites (and TLS 1.3) and prefer them over static RSA
+    key exchange.
+  references:
+    - https://wiki.mozilla.org/Security/Server_Side_TLS
+    - https://ssl-config.mozilla.org/
+  business_title: >-
+    Past visits to your website could be read if a key is ever stolen
+  business_impact: >-
+    With your website's current encryption settings, one stolen key would
+    expose old recorded visits too. Modern settings protect earlier visits
+    even then.
+  priority: fix_soon
+  who_fixes: >-
+    Your web developer or hosting provider
+
+tls-check.cert-expired:
+  title: TLS certificate has expired
+  technical: >-
+    The server certificate's notAfter date reported by testssl.sh is in the
+    past.
+  plain: >-
+    Your website's security certificate has run out. Visitors now see a full
+    warning page from their browser, and most will leave.
+  why_it_matters: >-
+    The site is effectively unavailable to normal visitors and trust is
+    damaged.
+  fix: >-
+    Renew the certificate now and set up automatic renewal (for example with
+    an ACME client such as certbot).
+  references:
+    - https://letsencrypt.org/docs/
+    - https://www.rfc-editor.org/rfc/rfc5280#section-4.1.2.5
+  business_title: >-
+    Your website's security certificate has run out
+  business_impact: >-
+    Visitors now see a full-page warning from their browser before they can
+    reach your website, and most will leave. Customers may lose trust in your
+    business.
+  priority: fix_now
+  who_fixes: >-
+    Your web developer or hosting provider
+
+tls-check.cert-expires-soon:
+  title: TLS certificate expires within 30 days
+  technical: >-
+    The server certificate's notAfter date is less than 30 days away; the
+    evidence gives the date and the days remaining.
+  plain: >-
+    Your website's security certificate runs out within a month. This is a
+    reminder to make sure renewal is in place.
+  why_it_matters: >-
+    Automatic renewal usually happens around this time; if it has not, it may
+    be failing.
+  fix: Confirm automatic renewal works, or plan a manual renewal now.
+  references:
+    - https://letsencrypt.org/docs/integration-guide/
+  business_title: >-
+    Your website's security certificate runs out within a month
+  business_impact: >-
+    Renewal is often automatic, but if it is not working, visitors will soon
+    see a warning page instead of your website.
+  priority: fix_soon
+  who_fixes: >-
+    Your web developer or hosting provider
+
+tls-check.cert-not-yet-valid:
+  title: TLS certificate is not valid yet
+  technical: The server certificate's notBefore date is in the future.
+  plain: >-
+    Your website's security certificate has a start date in the future, so
+    browsers reject it for now.
+  why_it_matters: Visitors see a warning page until the start date is reached.
+  fix: >-
+    Check the server clock and the certificate dates; install a certificate
+    that is valid now.
+  references:
+    - https://www.rfc-editor.org/rfc/rfc5280#section-4.1.2.5
+  business_title: >-
+    Your website's security certificate is not valid yet
+  business_impact: >-
+    Browsers reject it for now, so visitors see a warning page instead of your
+    website.
+  priority: fix_soon
+  who_fixes: >-
+    Your web developer or hosting provider
+
+tls-check.cert-hostname-mismatch:
+  title: Certificate does not match the website name
+  technical: >-
+    testssl.sh reports that the certificate does not match the requested
+    hostname (checked with SNI); the evidence lists the certificate's
+    subjectAltName entries and common name.
+  plain: >-
+    Your website's security certificate was issued for a different name.
+    Browsers show a warning because they cannot confirm visitors reached the
+    right site.
+  why_it_matters: >-
+    Visitors see a warning page, and teaching them to click through warnings
+    makes real attacks easier.
+  fix: >-
+    Issue a certificate that includes this exact hostname (or a matching
+    wildcard) and install it.
+  references:
+    - https://www.rfc-editor.org/rfc/rfc6125
+  business_title: >-
+    Your website's security certificate was issued for a different address
+  business_impact: >-
+    Browsers show a warning because they cannot confirm that visitors reached
+    the real website. Many customers will leave rather than continue.
+  priority: fix_now
+  who_fixes: >-
+    Your web developer or hosting provider
+
+tls-check.cert-untrusted-chain:
+  title: Certificate chain is not trusted
+  technical: >-
+    testssl.sh could not verify the chain against its trust stores (Mozilla,
+    Apple, Linux, Microsoft); the evidence gives the reason, such as "chain
+    incomplete", and the stores that failed.
+  plain: >-
+    Browsers cannot confirm who issued your website's certificate. Some or
+    all visitors will see a warning.
+  why_it_matters: >-
+    Connections fail or show warnings for part of your audience, and other
+    systems that connect to the site may refuse to.
+  fix: >-
+    Install the full chain (leaf plus intermediates) provided by your
+    certificate authority, for example "fullchain.pem".
+  references:
+    - https://www.rfc-editor.org/rfc/rfc5280#section-6
+    - https://letsencrypt.org/certificates/
+  business_title: >-
+    Some browsers cannot confirm your website's security certificate
+  business_impact: >-
+    Part of your audience, especially on phones or older devices, sees a
+    warning page instead of your website.
+  priority: fix_now
+  who_fixes: >-
+    Your web developer or hosting provider
+
+tls-check.cert-self-signed:
+  title: Self-signed certificate
+  technical: >-
+    testssl.sh reports the chain check as "failed (self signed)": the
+    certificate is not issued by a publicly trusted certificate authority.
+  plain: >-
+    Your website's security certificate was made by the server itself, not by
+    a trusted authority. Browsers do not accept it and show a warning.
+  why_it_matters: >-
+    Visitors cannot tell your site apart from an impostor, and most will
+    leave.
+  fix: >-
+    Replace it with a certificate from a public certificate authority; free
+    certificates are available through Let's Encrypt.
+  references:
+    - https://letsencrypt.org/getting-started/
+  business_title: >-
+    Your website's security certificate is not from a trusted provider
+  business_impact: >-
+    Browsers do not accept it and show a warning, so customers cannot tell
+    your website apart from a fake one.
+  priority: fix_now
+  who_fixes: >-
+    Your web developer or hosting provider
+
+tls-check.cert-weak-key:
+  title: Certificate key is too short
+  technical: >-
+    The certificate's public key is shorter than current minimums (RSA/DSA
+    below 2048 bits, EC below 256 bits); the evidence gives the key type and
+    size.
+  plain: >-
+    Your website's security certificate uses a key that is shorter than
+    today's standard. Shorter keys are easier to break.
+  why_it_matters: >-
+    Short keys can be broken with enough computing power, and browsers and
+    certificate authorities no longer accept keys below these sizes.
+  fix: >-
+    Create a new key of at least RSA 2048 bits (or EC P-256) and get a new
+    certificate for it.
+  references:
+    - https://cabforum.org/working-groups/server/baseline-requirements/requirements/
+    - https://wiki.mozilla.org/Security/Server_Side_TLS
+  business_title: >-
+    Your website's security certificate uses a weak key
+  business_impact: >-
+    The key that protects your website's connections is shorter than today's
+    standard, which makes it easier to break. Some browsers may refuse it.
+  priority: fix_soon
+  who_fixes: >-
+    Your web developer or hosting provider
+
+tls-check.cert-weak-signature:
+  title: Certificate uses a weak signature algorithm
+  technical: >-
+    The certificate is signed with an outdated hash function (SHA-1 or MD5);
+    the evidence gives the signature algorithm.
+  plain: >-
+    Your website's security certificate is signed in an outdated way.
+    Browsers no longer trust this kind of signature.
+  why_it_matters: >-
+    SHA-1 and MD5 signatures can be forged, and current browsers reject
+    certificates that use them.
+  fix: >-
+    Get a new certificate signed with SHA-256 or stronger from your
+    certificate authority.
+  references:
+    - https://cabforum.org/working-groups/server/baseline-requirements/requirements/
+    - https://shattered.io/
+  business_title: >-
+    Your website's security certificate is signed in an outdated way
+  business_impact: >-
+    Browsers no longer trust this kind of certificate, so visitors may see a
+    warning, and it is easier for someone to fake.
+  priority: fix_soon
+  who_fixes: >-
+    Your web developer or hosting provider

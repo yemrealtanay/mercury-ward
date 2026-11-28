@@ -5,7 +5,8 @@
 | `http-headers` | Passive | strict-transport-security, content-security-policy, x-content-type-options, clickjacking-protection, referrer-policy, server-version-disclosure | — |
 | `email-security` | Passive | spf, dmarc, mta-sts | dkim (selector unknown); mta-sts when the domain has no MX, or when the policy host is not public / not resolvable |
 | `asset-discovery` | Passive | certificate-transparency (crt.sh + Cert Spotter), dns-resolution | subdomain-bruteforce; a CT source that failed (`certificate-transparency:<source>`) |
-| `tls-certificate` | Passive | certificate-expiry, hostname-match, certificate-chain, negotiated-protocol | weak-protocols-and-ciphers (needs testssl.sh, which is **active**) |
+| `tls-certificate` | Passive | certificate-expiry, hostname-match, certificate-chain, negotiated-protocol | weak-protocols-and-ciphers (done by the **active** `tls-check`) |
+| `tls-check` | **Active** (verified host only) | protocols, cipher-categories, forward-secrecy, certificate-dates, certificate-hostname, certificate-chain, certificate-key, certificate-signature | always: tls-vulnerabilities (RoE), certificate-revocation (third parties); any check without a complete testssl.sh result (e.g. 180 s time limit reached) |
 | `exposed-files` | **Active** (verified host only) | `/` (directory listing), `/.env`, `/.git/HEAD`, `/.git/config`, `/.svn/entries`, `/.DS_Store`, `/backup.zip`, `/backup.sql`, `/db.sql`, `/wp-config.php.bak`, `/config.php.bak`, `/.htpasswd`, `/server-status`, `/ftp/` | a path whose request failed or was refused (e.g. redirect to another host), answered 429/5xx, or did not fit the request/time budget; `soft-404-reference` if the random-path request failed |
 | `nuclei-checks` | **Active** (verified host only) | the 13 nuclei templates listed below (one check per template id) | a template whose request failed, that got no result (host skipped after errors, time limit) or whose result was not on the pinned address |
 
@@ -156,6 +157,109 @@ docker compose stop juice-shop
 Expected on Juice Shop v20.4.0: `nuclei-checks.owasp-juice-shop-detect`
 (info) and `nuclei-checks.prometheus-metrics` (medium, `/metrics`); the
 other 11 templates run without a match.
+
+## `tls-check` (S3-02): TLS configuration with testssl.sh
+
+**This list is sent to the mentor before any test on Iceberg (RoE).** It
+names every testssl.sh option the scanner uses and every test it does not run.
+
+Engine: testssl.sh 3.2.5 (git tag checked against its commit in the
+Dockerfile, S2-02), started only through `scanners/tools.py`.
+
+Why active: testssl.sh opens many TLS connections (one or more per protocol
+and cipher group) instead of the single handshake of the passive
+`tls-certificate` scanner. Policy gate as for every active scanner (verified
+owner of the exact host, or the local lab) and `run()` inside
+`netguard.active_scan_scope`.
+
+Options used (the full command line; `command_problems()` checks it against
+this allow-list before every run, anything else stops the scan before
+testssl.sh starts):
+
+| Option | Why |
+| --- | --- |
+| `-p` | protocols: SSLv2, SSLv3, TLS 1.0, 1.1, 1.2, 1.3 offered or not (also lists ALPN/NPN) |
+| `-s` | standard cipher categories (NULL, anonymous, EXPORT, LOW, 3DES/IDEA, obsolete CBC, strong) |
+| `-f` | forward secrecy offered or not |
+| `-S` | server defaults: certificate dates, name match, chain of trust, key size, signature algorithm (plus session ticket/resumption facts, not reported) |
+| `--ip <pinned ip>` | the address `netguard.public_addresses` resolved and checked for the verified host; testssl.sh connects only there |
+| `--nodns none` | testssl.sh makes no DNS lookup at all (no A/AAAA, MX, CAA or PTR) |
+| `<host>:443` (URI, last) | SNI and certificate name check use the verified hostname; port 443 only |
+| `--connect-timeout 10`, `--openssl-timeout 10` | per-connection limits |
+| `--quiet`, `--color 0`, `--warnings off`, `--disable-rating` | no banner, colour codes, interactive prompts or overall grade |
+| `--user-agent <Mercuryward UA>` | identifiable in the target's logs (testssl.sh sends one `GET /` to detect the HTTP service) |
+| `--jsonfile <tmp>/testssl.json` | flat JSON into a temporary directory of ours, deleted after parsing |
+| `-6` | only when the verified host has IPv6 addresses only |
+
+Not run, and why:
+
+- **No vulnerability tests (RoE: no exploit- or DoS-like probes).** Never
+  `-U`/`--vulnerable` or any single one: Heartbleed (`-H`), CCS injection
+  (`-I`), Ticketbleed (`-T`), ROBOT (`--BB`), STARTTLS injection (`--SI`),
+  renegotiation (`-R`), CRIME (`-C`), BREACH (`-B`), POODLE (`-O`),
+  TLS_FALLBACK_SCSV (`-Z`), SWEET32 (`-W`), BEAST (`-A`), LUCKY13 (`-L`),
+  Winshock (`-WS`), FREAK (`-F`), LOGJAM (`-J`), DROWN (`-D`), RC4 (`-4`).
+  Weak ciphers that these tests are about are still visible through `-s`
+  (e.g. 3DES for SWEET32).
+- **No extra load:** no `-e`/`-E` (every cipher one by one), `-9`/`--full`,
+  `-g`/`--grease`, `-c` (client simulation), `-x`, `-P`.
+- **No third parties:** no `--phone-out` (no CRL, OCSP or pwnedkeys requests;
+  `PHONE_OUT=false` in the tool's environment as well), no `--proxy`,
+  `--add-ca`, `--mx`, `--starttls`, `--file`. testssl.sh 3.2.5 has no update
+  check. Revocation is therefore reported as skipped.
+- **No HTTP header checks** (`-h`): HSTS and security headers belong to the
+  passive `http-headers` scanner.
+
+Time and output limits: the whole run is killed (with its process group)
+after 180 s. Results written before that are used; every check without a
+complete result goes to `checks_skipped` ("not finished: ... time limit").
+The JSON file is untrusted: at most 1 MB and 2000 entries are read (else the
+scan fails without parsing), only results for the pinned address and port
+443 count, and only a few fields of known ids are read. testssl.sh's screen
+output is not used.
+
+Findings (`tls-check.<code>`; severity):
+
+| Code | Severity | Evidence |
+| --- | --- | --- |
+| `protocol-sslv2`, `protocol-sslv3` | high | protocol |
+| `protocol-tls10`, `protocol-tls11` | medium | protocol |
+| `no-tls12-or-13` | high | protocols still offered |
+| `weak-ciphers` | high (NULL, anonymous, EXPORT) / medium (LOW, 3DES/IDEA) | cipher categories |
+| `no-forward-secrecy` | medium | — |
+| `cert-expired` | high | not-after date, issuer |
+| `cert-expires-soon` (< 30 days) | medium | not-after date, days left, issuer |
+| `cert-not-yet-valid` | medium | not-before date, issuer |
+| `cert-hostname-mismatch` | high | certificate names (SAN), common name |
+| `cert-self-signed` | high | issuer |
+| `cert-untrusted-chain` | high | issuer, reason (e.g. chain incomplete), failed trust stores |
+| `cert-weak-key` (RSA/DSA < 2048, EC < 256) | medium (high < 1024) | key type and size |
+| `cert-weak-signature` (SHA-1, MD5) | medium (high for MD5) | signature algorithm |
+
+An expired certificate is not also reported as an untrusted chain; a chain
+that fails only in testssl.sh's Java store is not reported (testssl.sh's own
+exemption). Obsolete CBC suites alone are not "weak-ciphers" (nearly every
+site has them). With several server certificates each one is checked
+(`certificate: <n>` in the evidence). The certificate checks overlap with
+the passive `tls-certificate` scanner on purpose: that one runs on any
+public host, this one only on verified hosts.
+
+Tests: `tests/test_scanner_tls_check.py` parses real testssl.sh 3.2.5 output
+(`tests/fixtures/testssl/`, made against local `openssl s_server` instances,
+see the README there) and checks the command line, the time limit (with a
+real process that is killed), the policy gate and the JSON limits.
+
+Lab run (`tls-lab`: nginx 1.28.0 with a self-signed certificate made at
+start-up; `--profile lab`, internal network, no host port):
+
+```powershell
+docker compose --profile lab up -d tls-lab
+docker compose run --rm -T -e ACTIVE_SCANS_ENABLED=True -e SCAN_ALLOW_PRIVATE_TARGETS=True -e LAB_TARGETS=tls-lab web python manage.py scan tls-lab --scanner tls-check --user <lab-user>
+docker compose stop tls-lab
+```
+
+Expected: one finding, `tls-check.cert-self-signed` (high); all 8 checks run,
+the two fixed ones skipped; about 30 s.
 
 Add a scanner: subclass `scanners.base.BaseScanner`, keep the analysis in a
 pure function, fetch only through `netguard.safe_get`, register it in

@@ -14,6 +14,7 @@ from . import exposed_files  # noqa: E402,F401
 from . import http_headers  # noqa: E402,F401
 from . import nuclei_checks  # noqa: E402,F401
 from . import tls_certificate  # noqa: E402,F401
+from . import tls_check  # noqa: E402,F401
 
 __all__ = [
     "BaseScanner",

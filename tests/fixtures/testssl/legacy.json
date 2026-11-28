@@ -1,0 +1,421 @@
+[
+ {
+  "id": "service",
+  "ip": "legacy.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "HTTP"
+ },
+ {
+  "id": "pre_128cipher",
+  "ip": "legacy.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "No 128 cipher limit bug"
+ },
+ {
+  "id": "SSLv2",
+  "ip": "legacy.test/203.0.113.10",
+  "port": "443",
+  "severity": "OK",
+  "finding": "not offered"
+ },
+ {
+  "id": "SSLv3",
+  "ip": "legacy.test/203.0.113.10",
+  "port": "443",
+  "severity": "OK",
+  "finding": "not offered"
+ },
+ {
+  "id": "TLS1",
+  "ip": "legacy.test/203.0.113.10",
+  "port": "443",
+  "severity": "LOW",
+  "finding": "offered (deprecated)"
+ },
+ {
+  "id": "TLS1_1",
+  "ip": "legacy.test/203.0.113.10",
+  "port": "443",
+  "severity": "LOW",
+  "finding": "offered (deprecated)"
+ },
+ {
+  "id": "TLS1_2",
+  "ip": "legacy.test/203.0.113.10",
+  "port": "443",
+  "severity": "OK",
+  "finding": "offered"
+ },
+ {
+  "id": "TLS1_3",
+  "ip": "legacy.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "not offered + downgraded to weaker protocol"
+ },
+ {
+  "id": "NPN",
+  "ip": "legacy.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "not offered"
+ },
+ {
+  "id": "ALPN",
+  "ip": "legacy.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "not offered"
+ },
+ {
+  "id": "cipherlist_NULL",
+  "ip": "legacy.test/203.0.113.10",
+  "port": "443",
+  "severity": "OK",
+  "cwe": "CWE-327",
+  "finding": "not offered"
+ },
+ {
+  "id": "cipherlist_aNULL",
+  "ip": "legacy.test/203.0.113.10",
+  "port": "443",
+  "severity": "CRITICAL",
+  "cwe": "CWE-327",
+  "finding": "offered"
+ },
+ {
+  "id": "cipherlist_EXPORT",
+  "ip": "legacy.test/203.0.113.10",
+  "port": "443",
+  "severity": "OK",
+  "cwe": "CWE-327",
+  "finding": "not offered"
+ },
+ {
+  "id": "cipherlist_LOW",
+  "ip": "legacy.test/203.0.113.10",
+  "port": "443",
+  "severity": "OK",
+  "cwe": "CWE-327",
+  "finding": "not offered"
+ },
+ {
+  "id": "cipherlist_3DES_IDEA",
+  "ip": "legacy.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "cwe": "CWE-310",
+  "finding": "not offered"
+ },
+ {
+  "id": "cipherlist_OBSOLETED",
+  "ip": "legacy.test/203.0.113.10",
+  "port": "443",
+  "severity": "LOW",
+  "cwe": "CWE-310",
+  "finding": "offered"
+ },
+ {
+  "id": "cipherlist_STRONG_NOFS",
+  "ip": "legacy.test/203.0.113.10",
+  "port": "443",
+  "severity": "OK",
+  "finding": "offered"
+ },
+ {
+  "id": "cipherlist_STRONG_FS",
+  "ip": "legacy.test/203.0.113.10",
+  "port": "443",
+  "severity": "OK",
+  "finding": "offered"
+ },
+ {
+  "id": "FS",
+  "ip": "legacy.test/203.0.113.10",
+  "port": "443",
+  "severity": "OK",
+  "finding": "offered"
+ },
+ {
+  "id": "FS_KEMs",
+  "ip": "legacy.test/203.0.113.10",
+  "port": "443",
+  "severity": "LOW",
+  "finding": "No KEMs offered"
+ },
+ {
+  "id": "FS_ECDHE_curves",
+  "ip": "legacy.test/203.0.113.10",
+  "port": "443",
+  "severity": "OK",
+  "finding": "prime256v1 secp384r1 secp521r1 X25519 X448"
+ },
+ {
+  "id": "DH_groups",
+  "ip": "legacy.test/203.0.113.10",
+  "port": "443",
+  "severity": "MEDIUM",
+  "finding": "RFC2409/Oakley Group 2"
+ },
+ {
+  "id": "FS_TLS12_sig_algs",
+  "ip": "legacy.test/203.0.113.10",
+  "port": "443",
+  "severity": "LOW",
+  "finding": "RSA-PSS-RSAE+SHA384 RSA-PSS-RSAE+SHA256 RSA+SHA512 RSA+SHA384 RSA+SHA256 RSA+SHA224 RSA+SHA1"
+ },
+ {
+  "id": "TLS_session_ticket",
+  "ip": "legacy.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "valid for 7200 seconds only (<daily)"
+ },
+ {
+  "id": "SSL_sessionID_support",
+  "ip": "legacy.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "yes"
+ },
+ {
+  "id": "sessionresumption_ticket",
+  "ip": "legacy.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "supported"
+ },
+ {
+  "id": "sessionresumption_ID",
+  "ip": "legacy.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "supported"
+ },
+ {
+  "id": "TLS_timestamp",
+  "ip": "legacy.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "random"
+ },
+ {
+  "id": "cert_compression",
+  "ip": "legacy.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "N/A"
+ },
+ {
+  "id": "clientAuth",
+  "ip": "legacy.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "none"
+ },
+ {
+  "id": "cert_numbers",
+  "ip": "legacy.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "1"
+ },
+ {
+  "id": "cert_signatureAlgorithm",
+  "ip": "legacy.test/203.0.113.10",
+  "port": "443",
+  "severity": "MEDIUM",
+  "finding": "SHA1 with RSA"
+ },
+ {
+  "id": "cert_keySize",
+  "ip": "legacy.test/203.0.113.10",
+  "port": "443",
+  "severity": "MEDIUM",
+  "finding": "RSA 1024 bits (exponent is 65537)"
+ },
+ {
+  "id": "cert_keyUsage",
+  "ip": "legacy.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "No server key usage information"
+ },
+ {
+  "id": "cert_extKeyUsage",
+  "ip": "legacy.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "No server extended key usage information"
+ },
+ {
+  "id": "cert_serialNumberLen",
+  "ip": "legacy.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "20"
+ },
+ {
+  "id": "cert_commonName",
+  "ip": "legacy.test/203.0.113.10",
+  "port": "443",
+  "severity": "OK",
+  "finding": "legacy.test"
+ },
+ {
+  "id": "cert_commonName_wo_SNI",
+  "ip": "legacy.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "legacy.test"
+ },
+ {
+  "id": "cert_subjectAltName",
+  "ip": "legacy.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "legacy.test"
+ },
+ {
+  "id": "cert_trust",
+  "ip": "legacy.test/203.0.113.10",
+  "port": "443",
+  "severity": "OK",
+  "finding": "Ok via SAN and CN (same w/o SNI)"
+ },
+ {
+  "id": "cert_chain_of_trust",
+  "ip": "legacy.test/203.0.113.10",
+  "port": "443",
+  "severity": "OK",
+  "finding": "passed."
+ },
+ {
+  "id": "cert_certificatePolicies_EV",
+  "ip": "legacy.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "no"
+ },
+ {
+  "id": "cert_expirationStatus",
+  "ip": "legacy.test/203.0.113.10",
+  "port": "443",
+  "severity": "OK",
+  "finding": "364 >= 60 days"
+ },
+ {
+  "id": "cert_notBefore",
+  "ip": "legacy.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "2026-11-28 15:40"
+ },
+ {
+  "id": "cert_notAfter",
+  "ip": "legacy.test/203.0.113.10",
+  "port": "443",
+  "severity": "OK",
+  "finding": "2027-11-28 15:40"
+ },
+ {
+  "id": "cert_extlifeSpan",
+  "ip": "legacy.test/203.0.113.10",
+  "port": "443",
+  "severity": "OK",
+  "finding": "certificate has no extended life time according to browser forum"
+ },
+ {
+  "id": "cert_eTLS",
+  "ip": "legacy.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "not present"
+ },
+ {
+  "id": "cert_crlDistributionPoints",
+  "ip": "legacy.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "--"
+ },
+ {
+  "id": "cert_ocspURL",
+  "ip": "legacy.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "--"
+ },
+ {
+  "id": "cert_revocation",
+  "ip": "legacy.test/203.0.113.10",
+  "port": "443",
+  "severity": "HIGH",
+  "finding": "Neither CRL nor OCSP URI provided"
+ },
+ {
+  "id": "OCSP_stapling",
+  "ip": "legacy.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "not offered"
+ },
+ {
+  "id": "cert_mustStapleExtension",
+  "ip": "legacy.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "--"
+ },
+ {
+  "id": "DNS_CAArecord",
+  "ip": "legacy.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "check skipped as instructed"
+ },
+ {
+  "id": "certificate_transparency",
+  "ip": "legacy.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "--"
+ },
+ {
+  "id": "certs_countServer",
+  "ip": "legacy.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "1"
+ },
+ {
+  "id": "certs_list_ordering_problem",
+  "ip": "legacy.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "no"
+ },
+ {
+  "id": "cert_caIssuers",
+  "ip": "legacy.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "Mercuryward Test CA"
+ },
+ {
+  "id": "intermediate_cert_badOCSP",
+  "ip": "legacy.test/203.0.113.10",
+  "port": "443",
+  "severity": "OK",
+  "finding": "intermediate certificate(s) is/are ok"
+ },
+ {
+  "id": "scanTime",
+  "ip": "legacy.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "22"
+ }
+]
