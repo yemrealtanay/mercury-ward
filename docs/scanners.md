@@ -9,6 +9,7 @@
 | `tls-check` | **Active** (verified host only) | protocols, cipher-categories, forward-secrecy, certificate-dates, certificate-hostname, certificate-chain, certificate-key, certificate-signature | always: tls-vulnerabilities (RoE), certificate-revocation (third parties); any check without a complete testssl.sh result (e.g. 180 s time limit reached) |
 | `exposed-files` | **Active** (verified host only) | `/` (directory listing), `/.env`, `/.git/HEAD`, `/.git/config`, `/.svn/entries`, `/.DS_Store`, `/backup.zip`, `/backup.sql`, `/db.sql`, `/wp-config.php.bak`, `/config.php.bak`, `/.htpasswd`, `/server-status`, `/ftp/` | a path whose request failed or was refused (e.g. redirect to another host), answered 429/5xx, or did not fit the request/time budget; `soft-404-reference` if the random-path request failed |
 | `nuclei-checks` | **Active** (verified host only) | the 13 nuclei templates listed below (one check per template id) | a template whose request failed, that got no result (host skipped after errors, time limit) or whose result was not on the pinned address |
+| `software-versions` | Passive | server-header, x-powered-by-header, html-meta-generator, html-script-and-link-names, known-vulnerabilities (local data), unsupported-versions | html checks when the page is not a 2xx HTML page; `known-vulnerabilities:<product>` when no version (or only a major version) is shown or there is no local data; `known-vulnerabilities:complete-data` while only seed data is installed |
 
 Notes:
 
@@ -260,6 +261,115 @@ docker compose stop tls-lab
 
 Expected: one finding, `tls-check.cert-self-signed` (high); all 8 checks run,
 the two fixed ones skipped; about 30 s.
+
+## `software-versions` (S3-03): software versions and known vulnerabilities
+
+Passive (`is_active = False`): exactly what a visitor's browser receives.
+
+- **One** `GET` of the page the user gave through `netguard.safe_get`
+  (DNS pinned, public addresses only, up to 5 redirects, at most 512 KB of
+  the body). No other path, file or fingerprint request.
+- Versions are taken only from what that response states openly; nothing is
+  guessed:
+  - `Server` and `X-Powered-By` tokens (`nginx/1.25.3`,
+    `Apache/2.4.58 (Ubuntu) OpenSSL/3.0.2`, `PHP/8.1.2-1ubuntu2.14` →
+    `8.1.2` with distribution hint "Ubuntu"; only fixed labels such as
+    "Ubuntu" or "Debian" reach the evidence);
+  - `<meta name="generator">` starting with the product name
+    (`WordPress 6.4.2`, `Drupal 10 (...)`);
+  - script / stylesheet file names with an explicit version:
+    `jquery-3.4.1.min.js`, `/ajax/libs/jquery/3.4.1/jquery.min.js`,
+    `bootstrap@5.3.2/.../bootstrap.min.css`, `jquery.min.js?ver=3.7.1`. A
+    `?ver=` value equal to the WordPress generator version is ignored
+    (WordPress appends its own version to files enqueued without one).
+    Plugins with similar names (`jquery-ui-…`, `jquery-migrate-…`,
+    `bootstrap-datepicker…`) are not matched.
+  - A product named without a version is recorded as "version unknown" in
+    `metadata.detected_software` and is **not** matched against known
+    vulnerabilities (`checks_skipped`). A major-only version (`Drupal 10`)
+    is not matched either, but can still be in an unsupported line.
+- Product list (fixed, `PRODUCTS` in `scanners/software_versions.py`):
+  nginx, Apache httpd, Microsoft IIS, PHP, OpenSSL (when in the `Server`
+  header), WordPress, Drupal, Joomla, jQuery, Bootstrap.
+- Version comparison: `scanners/versions.py` (no new dependency). Parts are
+  numbers (`1.10 > 1.9`, `1.0 == 1.0.0`), OpenSSL letters sort after the
+  release (`1.1.1 < 1.1.1a < 1.1.1za`), `alpha`/`beta`/`rc` before it. Any
+  other shape is refused.
+
+**Known-vulnerability data is local.** `scanners/data/cve/cve-data.json`,
+validated by `scanners/cve_data.py` (schema in its docstring; size, ids,
+CVSS, version ranges and product ids checked; a broken file fails the scan
+before any request is made). Nothing is fetched during a scan; the target and
+the detected software are never sent to any outside service.
+
+The file in the repository is **seed data** (`"seed_data": true`): a few
+real CVEs per product, copied by hand from NVD (ranges, CVSS base score) and
+the CISA KEV catalogue, plus hand-written end-of-life lines from the vendors'
+announcements. It is a sample: while it is installed every scan lists
+`known-vulnerabilities:complete-data` in `checks_skipped`, so a version
+without a match is never presented as clean. The end-of-life dates should be
+reviewed by the maintainer before release.
+
+Findings (`software-versions.<code>`):
+
+| Code | Severity | Evidence |
+| --- | --- | --- |
+| `version-disclosed` | low (one finding per scan) | list of "product version - where seen" |
+| `known-vulnerable` | from the highest CVSS: ≥ 7 high, ≥ 4 medium, else low, no score medium; **never critical** | product, version, seen_in, up to 5 CVE ids (KEV first, then CVSS), cve_count, highest_cvss, in_cisa_kev, kev_cve_ids, distribution_hint, backport note, data date |
+| `outdated-major` | medium, only for lines marked in `unsupported_branches` | product, version, unsupported line, since, vendor source |
+
+A match means "this version may be affected and needs checking", not
+"vulnerable": distributions and hosting providers backport fixes without
+changing the version, which is why the severity is capped at high. No raw HTML
+is stored. The `Server` banner overlaps on purpose with
+`http-headers.server-version-disclosure`; this scanner covers more sources and
+adds the version match.
+
+### `update_cve_data` (maintainer only)
+
+```powershell
+docker compose exec -T -e NVD_API_KEY=<optional key> web python manage.py update_cve_data
+docker compose exec -T web python manage.py update_cve_data --product jquery --product bootstrap
+```
+
+- Needs internet; the scanner and the worker never call it.
+- Fetches the CISA KEV feed and, for each CPE in `PRODUCTS` only, NVD API 2.0
+  (`virtualMatchString=<cpe>`, `resultsPerPage=2000`, paged). Only fixed CPE
+  strings are sent.
+- Only `https://services.nvd.nist.gov` and `https://www.cisa.gov`, no
+  redirects, 60 s timeout, 64 MB per answer. Uses `requests` (not
+  `safe_get`, which is the gate for scan traffic and sends no `apiKey`
+  header).
+- Rate limit: 6.5 s between NVD requests without a key (5 per 30 s), 0.7 s
+  with `NVD_API_KEY` (50 per 30 s); 403/429 wait 30 s, up to 4 retries.
+- Keeps only `vulnerable` CPE matches of that product with a version range or
+  exact version our comparator understands; rejected CVEs and "every
+  version" entries are skipped (counted in the output). CVSS: v3.1, v3.0,
+  v4.0, v2 primary score, in that order.
+- The new document is validated with the scanner's loader, written to a
+  temporary file and renamed; on any error the old file stays.
+  `unsupported_branches` are copied from the current file. With `--product`
+  the other products keep their data (and the seed flag stays if it was set).
+- Terms: NVD data is a US government work (not subject to copyright in the
+  US; "This product uses data from the NVD API but is not endorsed or
+  certified by the NVD"); CISA KEV is CC0 1.0. See
+  `scanners/data/cve/README.md`.
+
+Tests: `tests/test_scanner_software_versions.py` (extraction, comparator,
+ranges, severity cap, KEV evidence, broken data, one GET only with DNS/HTTP
+mocked and sockets blocked) and `tests/test_update_cve_data.py` (NVD/KEV
+parsing, paging, API key, retries, failures keep the file; HTTP mocked).
+
+Lab: Juice Shop v20.4.0 states no version (no `Server` version, no generator,
+no versioned file names): no finding, only the seed-data note. `tls-lab`
+has no HTTP on port 80 and a self-signed certificate on 443 (refused by
+`safe_get`), so it is not used for this scanner.
+
+```powershell
+docker compose --profile lab up -d juice-shop
+docker compose run --rm -T -e SCAN_ALLOW_PRIVATE_TARGETS=True -e LAB_TARGETS=juice-shop web python manage.py scan http://juice-shop/ --scanner software-versions --user <lab-user>
+docker compose stop juice-shop
+```
 
 Add a scanner: subclass `scanners.base.BaseScanner`, keep the analysis in a
 pure function, fetch only through `netguard.safe_get`, register it in
