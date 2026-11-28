@@ -1,12 +1,16 @@
-"""``manage.py report <scan_id> --user <username> [--format json|html|pdf] [--output FILE]``
+"""``manage.py report <scan_id> --user <username> [--format json|html|pdf]
+[--kind technical|business] [--output FILE]``
 
 ``json`` (default) prints the scan in the ``GET /api/scans/<id>/`` JSON shape,
 with the hand-written explanation from ``explanations/findings.yaml`` added to
-every finding (looked up by its ``code``; never generated).
+every finding (looked up by its ``code``; never generated). ``--kind`` is
+ignored for ``json``.
 
-``html`` and ``pdf`` produce the technical report (S2-06) through
-``reports.render_report(scan, "technical", fmt)``. HTML goes to stdout unless
-``--output`` is given; PDF is binary and needs ``--output``.
+``html`` and ``pdf`` produce a report through
+``reports.render_report(scan, kind, fmt)``: the technical report (S2-06, the
+default) or, with ``--kind business``, the plain-language business report
+(S3-01). HTML goes to stdout unless ``--output`` is given; PDF is binary and
+needs ``--output``.
 
 ``--user`` is required (an unknown or inactive user stops the command) and the
 same read rule as the API applies: only the scan's owner or a staff user may
@@ -25,9 +29,10 @@ from apps.scans.api import serialize_scan
 from apps.scans.management.cli import EXIT_REJECTED, emit_json, require_user
 from apps.scans.models import Scan
 from explanations.loader import get_explanation
-from reports import ReportNotReady, render_report
+from reports import REPORT_KINDS, ReportNotReady, render_report
 
 FORMATS = ("json", "html", "pdf")
+DEFAULT_KIND = "technical"
 
 
 def build_report(scan: Scan) -> dict:
@@ -39,12 +44,15 @@ def build_report(scan: Scan) -> dict:
 
 class Command(BaseCommand):
     help = ("Print a scan as JSON with the explanation for every finding, or write the "
-            "technical report as HTML or PDF.")
+            "technical or business report as HTML or PDF.")
 
     def add_arguments(self, parser):
         parser.add_argument("scan_id", help="Scan UUID")
         parser.add_argument("--format", choices=FORMATS, default="json",
-                            help="json (scan data), html or pdf (technical report)")
+                            help="json (scan data), html or pdf (report)")
+        parser.add_argument("--kind", choices=REPORT_KINDS, default=DEFAULT_KIND,
+                            help="Report for html/pdf: technical (default, for developers) or "
+                                 "business (plain language). Ignored for json.")
         parser.add_argument("--user", required=True,
                             help="Read the scan as this user (owner or staff only)")
         parser.add_argument("--output", help="Write the report to this file")
@@ -73,7 +81,7 @@ class Command(BaseCommand):
             raise CommandError("--format pdf needs --output FILE (PDF is binary).",
                                returncode=EXIT_REJECTED)
         try:
-            content = render_report(scan, "technical", fmt)
+            content = render_report(scan, options.get("kind") or DEFAULT_KIND, fmt)
         except ReportNotReady as exc:
             raise CommandError(str(exc), returncode=EXIT_REJECTED) from exc
         if output:

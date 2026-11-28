@@ -1,0 +1,491 @@
+"""S3-01: the business report (HTML and PDF), plain language for business owners.
+
+No test touches the network: the report reads only the database and
+``explanations/findings.yaml``; the PDF tests also block every socket.
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import logging
+import os
+import re
+import tempfile
+from pathlib import Path
+
+from django.core.management import call_command
+from django.test import SimpleTestCase, TestCase
+from django.utils.html import escape
+
+from apps.scans.models import Target
+from explanations import loader
+from explanations.loader import BUSINESS_FIELDS, BUSINESS_PLACEHOLDER, PRIORITIES, get_explanation
+from reports import business, render_report
+from reports.business import (
+    GREEN_CAVEAT,
+    LIGHTS,
+    PRIORITY_LABELS,
+    build_context,
+    effective_priority,
+    render_business_html,
+    traffic_light,
+)
+from tests import test_explanations
+from tests.test_reports import NO_SOCKETS, ReportFixtures, _pdf_layout_text
+
+SECRET = "SECRET-EVIDENCE-XYZ"
+
+
+def setUpModule():
+    logging.disable(logging.CRITICAL)  # WeasyPrint logs the refused fetches
+
+
+def tearDownModule():
+    logging.disable(logging.NOTSET)
+
+#: Sector-specific words that must not appear in general business texts.
+SECTOR_WORDS = re.compile(
+    r"(?i)\b(estate[ -]agen\w*|propert(?:y|ies)|landlords?|tenan(?:t|ts|cy|cies)|"
+    r"lettings?|letting[ -]agents?|conveyanc\w*|mortgages?|rentals?|realtors?|"
+    r"homeowners?|house[ -]?buyers?|vendors?)\b"
+)
+
+#: Technical terms a business owner should not need to know.
+JARGON = re.compile(
+    r"\b(HTTPS?|HSTS|CSP|TLS|SSL|DNS|SPF|DKIM|DMARC|MTA-STS|MX|XSS|MIME|API|URL|"
+    r"[Hh]eaders?|[Cc]ookies?|\.env|\.git|SQL|nginx|Apache)\b"
+)
+
+
+def _business_texts():
+    """Every business text the report can show: library, fallbacks, constants."""
+    texts = []
+    for code in loader.all_codes():
+        entry = get_explanation(code)
+        texts += [entry[name] for name in BUSINESS_FIELDS if name != "priority"]
+    texts += [v for k, v in BUSINESS_PLACEHOLDER.items() if k != "priority"]
+    for light in LIGHTS.values():
+        texts += list(light.values())
+    texts += [GREEN_CAVEAT, business.DISCLAIMER, business.SEND_TECHNICAL,
+              business.SKIP_REASON_FALLBACK]
+    texts += [plain for _, plain in business.SKIP_REASONS]
+    texts += list(PRIORITY_LABELS.values())
+    return texts
+
+
+class BusinessFixtures(ReportFixtures):
+    def bhtml(self, scan) -> str:
+        return render_report(scan, "business", "html").decode("utf-8")
+
+
+# --------------------------------------------------------------------------- #
+# Library: every scanner code has business texts
+# --------------------------------------------------------------------------- #
+
+class BusinessLibraryTests(SimpleTestCase):
+    def setUp(self):
+        loader.clear_cache()
+
+    def test_every_finding_code_has_business_fields(self):
+        self.assertTrue(test_explanations.ALL_CODES)
+        for code in test_explanations.ALL_CODES:
+            self.assertTrue(loader.has_explanation(code), code)
+            entry = get_explanation(code)
+            for name in BUSINESS_FIELDS:
+                self.assertIsInstance(entry.get(name), str, f"{code}.{name}")
+                self.assertTrue(entry[name].strip(), f"{code}.{name} is empty")
+            self.assertIn(entry["priority"], PRIORITIES, code)
+
+    def test_business_impact_is_one_or_two_sentences(self):
+        for code in test_explanations.ALL_CODES:
+            impact = get_explanation(code)["business_impact"]
+            sentences = [s for s in re.split(r"(?<=[.!?])\s+", impact.strip()) if s]
+            self.assertTrue(1 <= len(sentences) <= 2, f"{code}: {len(sentences)} sentences")
+
+    def test_business_texts_have_no_technical_terms(self):
+        for code in test_explanations.ALL_CODES:
+            entry = get_explanation(code)
+            for name in ("business_title", "business_impact"):
+                self.assertIsNone(JARGON.search(entry[name]), f"{code}.{name}: {entry[name]}")
+
+    def test_unknown_code_gets_safe_general_text(self):
+        for code in ("does-not-exist.unknown", "", None):
+            entry = get_explanation(code)
+            for name in BUSINESS_FIELDS:
+                self.assertEqual(entry[name], BUSINESS_PLACEHOLDER[name])
+        self.assertIn(BUSINESS_PLACEHOLDER["priority"], PRIORITIES)
+
+
+class SectorNeutralityTests(SimpleTestCase):
+    def test_business_texts_are_not_sector_specific(self):
+        for text in _business_texts():
+            self.assertIsNone(SECTOR_WORDS.search(text), text)
+
+    def test_template_is_not_sector_specific(self):
+        path = Path(business.TEMPLATE_DIR) / business.TEMPLATE_NAME
+        self.assertIsNone(SECTOR_WORDS.search(path.read_text(encoding="utf-8")))
+
+    def test_the_check_itself_works(self):
+        for word in ("estate agent", "Estate Agency", "property", "properties", "landlord",
+                     "tenants", "lettings"):
+            self.assertIsNotNone(SECTOR_WORDS.search(f"for your {word} business"), word)
+        for word in ("your business", "your customers", "your website"):
+            self.assertIsNone(SECTOR_WORDS.search(word), word)
+
+
+# --------------------------------------------------------------------------- #
+# Traffic light
+# --------------------------------------------------------------------------- #
+
+class TrafficLightRuleTests(SimpleTestCase):
+    def test_rule(self):
+        self.assertEqual(traffic_light(["critical"]), "red")
+        self.assertEqual(traffic_light(["low", "high"]), "red")
+        self.assertEqual(traffic_light(["medium", "critical", "info"]), "red")
+        self.assertEqual(traffic_light(["medium"]), "amber")
+        self.assertEqual(traffic_light(["info", "medium", "low"]), "amber")
+        self.assertEqual(traffic_light(["low", "info"]), "green")
+        self.assertEqual(traffic_light(["info"]), "green")
+        self.assertEqual(traffic_light([]), "green")
+
+    def test_priority_never_below_severity(self):
+        self.assertEqual(effective_priority("good_to_fix", "critical"), "fix_now")
+        self.assertEqual(effective_priority("good_to_fix", "high"), "fix_now")
+        self.assertEqual(effective_priority("good_to_fix", "medium"), "fix_soon")
+        self.assertEqual(effective_priority("good_to_fix", "low"), "good_to_fix")
+        # A more urgent library priority wins.
+        self.assertEqual(effective_priority("fix_now", "info"), "fix_now")
+        self.assertEqual(effective_priority("fix_soon", "low"), "fix_soon")
+        # Garbage in the library falls back to the severity.
+        self.assertEqual(effective_priority("whenever", "medium"), "fix_soon")
+
+
+class TrafficLightReportTests(BusinessFixtures, TestCase):
+    def finding(self, severity, code="http-headers.referrer-policy-missing"):
+        return {"severity": severity, "code": code, "title": "t"}
+
+    def assertLight(self, scan, light):
+        html = self.bhtml(scan)
+        self.assertEqual(build_context(scan)["light"], light)
+        self.assertIn(f'class="lamp lamp-{light}"', html)
+        self.assertIn(escape(LIGHTS[light]["sentence"]), html)
+        return html
+
+    def test_red_for_critical_or_high(self):
+        for severity in ("critical", "high"):
+            scan = self.make_scan(findings=[self.finding("low"), self.finding(severity)])
+            html = self.assertLight(scan, "red")
+            self.assertNotIn(escape(GREEN_CAVEAT), html)
+
+    def test_amber_for_medium(self):
+        scan = self.make_scan(findings=[self.finding("info"), self.finding("medium")])
+        html = self.assertLight(scan, "amber")
+        self.assertNotIn(escape(GREEN_CAVEAT), html)
+
+    def test_green_for_low_and_info_only(self):
+        scan = self.make_scan(findings=[self.finding("low"), self.finding("info")])
+        html = self.assertLight(scan, "green")
+        self.assertIn(escape(GREEN_CAVEAT), html)
+        self.assertIn("does not mean your website is completely secure", html)
+
+    def test_green_without_findings_is_not_called_secure(self):
+        html = self.assertLight(self.make_scan(), "green")
+        self.assertIn(escape(GREEN_CAVEAT), html)
+        self.assertIn("did not find anything to report", html)
+        self.assertNotRegex(html.lower(), r"\b(all clear|no vulnerabilities|fully secure|passed all)\b")
+
+
+# --------------------------------------------------------------------------- #
+# Content, order and priority labels
+# --------------------------------------------------------------------------- #
+
+class BusinessContentTests(BusinessFixtures, TestCase):
+    def test_sections_in_order(self):
+        scan = self.make_scan(findings=[
+            {"severity": "medium", "code": "http-headers.csp-missing", "title": "x"},
+        ])
+        html = self.bhtml(scan)
+        markers = ["Website security check", "example.com", "Checked on", "Overall status",
+                   "What we found", "What this means for your business", "Who can fix this",
+                   "What to do next", "What we checked", "not a penetration test"]
+        positions = [html.index(m, html.index("<body>")) for m in markers]
+        self.assertEqual(positions, sorted(positions), markers)
+        self.assertIn(scan.started_at.strftime("%d %B %Y"), html)
+        self.assertIn('lang="en-GB"', html)
+
+    def test_findings_sorted_by_priority_with_labels(self):
+        codes = {
+            "low": "http-headers.referrer-policy-missing",   # good_to_fix
+            "medium": "http-headers.csp-missing",            # fix_soon
+            "critical": "exposed-files.env-file",            # fix_now
+        }
+        scan = self.make_scan(findings=[
+            {"severity": severity, "code": code, "title": "t"} for severity, code in codes.items()
+        ])
+        html = self.bhtml(scan)
+        titles = [escape(get_explanation(codes[s])["business_title"])
+                  for s in ("critical", "medium", "low")]
+        found = html.index("What we found")
+        positions = [html.index(t, found) for t in titles]
+        self.assertEqual(positions, sorted(positions))
+        context = build_context(scan)
+        self.assertEqual([f["priority_label"] for f in context["findings"]],
+                         ["Fix now", "Fix soon", "Good to fix"])
+        self.assertEqual([t["title"] for t in context["todo"]],
+                         [get_explanation(codes[s])["business_title"]
+                          for s in ("critical", "medium", "low")])
+        for label in ("Fix now", "Fix soon", "Good to fix"):
+            self.assertIn(label, html)
+        # The to-do list follows the same order.
+        todo = html[html.index("What to do next"):]
+        positions = [todo.index(t) for t in titles]
+        self.assertEqual(positions, sorted(positions))
+        self.assertIn("Send the technical report to your web developer", html)
+
+    def test_finding_texts_come_from_the_library(self):
+        code = "exposed-files.env-file"
+        scan = self.make_scan(findings=[{"severity": "critical", "code": code, "title": "x"}])
+        html = self.bhtml(scan)
+        entry = get_explanation(code)
+        for name in ("business_title", "business_impact", "who_fixes"):
+            self.assertIn(escape(entry[name]), html)
+
+    def test_severity_raises_a_low_library_priority(self):
+        scan = self.make_scan(findings=[
+            {"severity": "high", "code": "http-headers.referrer-policy-missing", "title": "t"},
+        ])
+        self.assertEqual(build_context(scan)["findings"][0]["priority"], "fix_now")
+
+    def test_unknown_code_uses_the_general_text(self):
+        scan = self.make_scan(findings=[
+            {"severity": "high", "code": "stub.unexplained", "title": "Weird scanner title"},
+            {"severity": "low", "code": "", "title": "No code at all"},
+        ])
+        html = self.bhtml(scan)
+        self.assertIn(escape(BUSINESS_PLACEHOLDER["business_title"]), html)
+        self.assertIn(escape(BUSINESS_PLACEHOLDER["business_impact"]), html)
+        self.assertNotIn("Weird scanner title", html)
+        self.assertNotIn("No code at all", html)
+        self.assertNotIn("No explanation available yet.", html)
+        priorities = [f["priority"] for f in build_context(scan)["findings"]]
+        self.assertEqual(priorities, ["fix_now", "good_to_fix"])
+
+    def test_scope_shows_counts_and_plain_reasons(self):
+        scan = self.make_scan(coverage={
+            "checks_run": ["hsts", "csp", "x-frame-options"],
+            "checks_skipped": [
+                {"check": "/.env", "reason": "not requested: time budget exhausted"},
+                {"check": "/.git/HEAD", "reason": "request failed or refused: boom"},
+                {"check": "weak-ciphers", "reason": "full protocol/cipher enumeration not implemented yet"},
+                {"check": "/backup.zip", "reason": "not requested: time budget exhausted"},
+            ],
+        })
+        html = self.bhtml(scan)
+        self.assertIn("We ran <strong>3</strong> checks", html)
+        self.assertIn("skipped <strong>4</strong>", html)
+        self.assertIn("We ran out of time for some checks. (2 checks)", html)
+        self.assertIn("could not be completed. (1 check)", html)
+        self.assertIn("not part of this type of check yet. (1 check)", html)
+        for raw in ("/.env", "/.git/HEAD", "weak-ciphers", "time budget", "boom",
+                    "enumeration", "hsts", "x-frame-options"):
+            self.assertNotIn(raw, html)
+
+    def test_missing_coverage_makes_no_claim(self):
+        html = self.bhtml(self.make_scan(coverage={}))
+        self.assertIn("do not have a record of which checks ran", html)
+
+    def test_disclaimer_matches_the_technical_one(self):
+        html = self.bhtml(self.make_scan())
+        self.assertIn("automated check, not a penetration test", html.lower())
+        self.assertIn("Checks that were skipped were not carried out", html)
+
+    def test_audience_hook(self):
+        scan = self.make_scan()
+        self.assertEqual(business.DEFAULT_AUDIENCE, "general")
+        self.assertEqual(build_context(scan)["audience"], "general")
+        self.assertIn("Website security check", render_business_html(scan, audience="general"))
+        with self.assertRaises(ValueError):
+            build_context(scan, audience="estate-agents")
+
+
+# --------------------------------------------------------------------------- #
+# No technical detail, masking, escaping
+# --------------------------------------------------------------------------- #
+
+class NoTechnicalDetailTests(BusinessFixtures, TestCase):
+    def test_evidence_and_technical_fields_never_appear(self):
+        code = "exposed-files.env-file"
+        scan = self.make_scan(
+            scanner="exposed-files",
+            findings=[{
+                "severity": "critical", "code": code,
+                "title": f"Title {SECRET}",
+                "location": f"https://example.com/.env?{SECRET}",
+                "description": f"Description {SECRET}",
+                "evidence": {"status_code": 200, "body": f"DB_PASSWORD={SECRET}",
+                             "raw_response": f"HTTP/1.1 200 OK {SECRET}"},
+            }],
+            coverage={"checks_run": [f"/.env {SECRET}"],
+                      "checks_skipped": [{"check": f"/x {SECRET}", "reason": f"error {SECRET}"}]},
+        )
+        html = self.bhtml(scan)
+        self.assertNotIn(SECRET, html)
+        entry = get_explanation(code)
+        for text in ("status_code", "raw_response", "DB_PASSWORD", "/.env", code,
+                     "exposed-files", entry["technical"], entry["fix"], entry["title"],
+                     "Evidence", "Location"):
+            self.assertNotIn(escape(text), html, text)
+        for ref in entry["references"]:
+            self.assertNotIn(ref, html)
+        with NO_SOCKETS:
+            text, title = _pdf_layout_text(html)
+        self.assertNotIn(SECRET, text)
+        self.assertNotIn(SECRET, title)
+
+    def test_context_holds_no_scanner_text(self):
+        scan = self.make_scan(findings=[{
+            "severity": "high", "code": "exposed-files.git-repository", "title": SECRET,
+            "location": SECRET, "description": SECRET, "evidence": {"k": SECRET},
+        }])
+        self.assertNotIn(SECRET, json.dumps(build_context(scan), default=str))
+
+    def test_html_loads_no_external_resources(self):
+        scan = self.make_scan(findings=[
+            {"severity": "low", "code": "http-headers.csp-missing", "title": "x",
+             "evidence": {"url": "https://cdn.example.net/a.js"}},
+        ])
+        html = self.bhtml(scan)
+        self.assertNotRegex(html, r"(?i)<(link|script|img|iframe|object|embed|video|audio|source)\b")
+        self.assertNotRegex(html, r"(?i)\b(src|href)\s*=")
+        self.assertNotRegex(html, r"(?i)@import|url\s*\(")
+        self.assertIn("<style>", html)
+
+
+class BusinessTargetMaskingTests(BusinessFixtures, TestCase):
+    TARGET_URL = "https://alice:hunter2@example.com/"
+
+    def setUp(self):
+        super().setUp()
+        url_target = Target.objects.create(kind="url", value=self.TARGET_URL, name=self.TARGET_URL)
+        self.scan = self.make_scan(target=url_target)
+
+    def test_target_password_not_in_html(self):
+        html = self.bhtml(self.scan)
+        self.assertNotIn("hunter2", html)
+        title = re.search(r"<title>(.*?)</title>", html, re.S).group(1)
+        self.assertIn("[REDACTED:password]", title)
+        self.assertIn('<div class="address">https://alice:[REDACTED:password]@example.com/</div>', html)
+
+    def test_target_password_not_in_pdf(self):
+        with NO_SOCKETS:
+            pdf = render_report(self.scan, "business", "pdf")
+            text, title = _pdf_layout_text(self.bhtml(self.scan))
+        self.assertTrue(pdf.startswith(b"%PDF-"))
+        self.assertNotIn(b"hunter2", pdf)
+        self.assertNotIn("hunter2", text)
+        self.assertNotIn("hunter2", title)
+        self.assertIn("[REDACTED:password]", text)
+        self.assertIn("Website security check", text)
+
+
+class BusinessEscapingTests(BusinessFixtures, TestCase):
+    def test_hostile_target_and_finding_text_are_escaped(self):
+        hostile = Target.objects.create(
+            kind="url", value='https://example.com/"><script>alert(1)</script>',
+            name="<img src=x onerror=alert(1)>",
+        )
+        scan = self.make_scan(target=hostile, findings=[
+            {"severity": "high", "code": "<script>alert(2)</script>",
+             "title": "<iframe src=//evil>", "description": "<b>bold</b>"},
+        ])
+        html = self.bhtml(scan)
+        self.assertNotIn("<script>alert", html)
+        self.assertNotIn("<iframe", html)
+        self.assertNotIn("<img src=x", html)
+        self.assertNotIn("<b>bold", html)
+        self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", html)
+
+
+# --------------------------------------------------------------------------- #
+# PDF
+# --------------------------------------------------------------------------- #
+
+class BusinessPdfTests(BusinessFixtures, TestCase):
+    def test_pdf_is_produced_without_network(self):
+        scan = self.make_scan(findings=[
+            {"severity": "critical", "code": "exposed-files.env-file", "title": "x"},
+            {"severity": "medium", "code": "http-headers.csp-missing", "title": "y"},
+        ])
+        with NO_SOCKETS:
+            pdf = render_report(scan, "business", "pdf")
+        self.assertTrue(pdf.startswith(b"%PDF-"))
+        self.assertGreater(len(pdf), 1000)
+
+
+# --------------------------------------------------------------------------- #
+# CLI: report --kind business --format html|pdf
+# --------------------------------------------------------------------------- #
+
+class ReportCommandKindTests(BusinessFixtures, TestCase):
+    def run_cmd(self, *args):
+        out, err = io.StringIO(), io.StringIO()
+        call_command("report", *args, stdout=out, stderr=err)
+        return out.getvalue(), err.getvalue()
+
+    def test_business_html_to_stdout(self):
+        scan = self.make_scan()
+        out, _ = self.run_cmd(str(scan.pk), "--format", "html", "--kind", "business",
+                              "--user", "alice")
+        self.assertIn("<!DOCTYPE html>", out)
+        self.assertIn("Website security check", out)
+        self.assertNotIn("Technical report", out)
+
+    def test_business_html_and_pdf_to_file(self):
+        scan = self.make_scan()
+        with tempfile.TemporaryDirectory() as tmp:
+            html_path = os.path.join(tmp, "b.html")
+            pdf_path = os.path.join(tmp, "b.pdf")
+            out, _ = self.run_cmd(str(scan.pk), "--format", "html", "--kind", "business",
+                                  "--user", "alice", "--output", html_path)
+            self.assertEqual(out, "")
+            with open(html_path, encoding="utf-8") as fh:
+                self.assertIn("Website security check", fh.read())
+            with NO_SOCKETS:
+                self.run_cmd(str(scan.pk), "--format", "pdf", "--kind", "business",
+                             "--user", "alice", "--output", pdf_path)
+            with open(pdf_path, "rb") as fh:
+                self.assertTrue(fh.read().startswith(b"%PDF-"))
+
+    def test_default_kind_is_technical(self):
+        scan = self.make_scan()
+        out, _ = self.run_cmd(str(scan.pk), "--format", "html", "--user", "alice")
+        self.assertIn("Technical report", out)
+        out, _ = self.run_cmd(str(scan.pk), "--format", "html", "--kind", "technical",
+                              "--user", "alice")
+        self.assertIn("Technical report", out)
+
+    def test_kind_is_ignored_for_json(self):
+        scan = self.make_scan(findings=[
+            {"severity": "low", "code": "http-headers.csp-missing", "title": "x"},
+        ])
+        plain, _ = self.run_cmd(str(scan.pk), "--format", "json", "--user", "alice")
+        with_kind, _ = self.run_cmd(str(scan.pk), "--format", "json", "--kind", "business",
+                                    "--user", "alice")
+        self.assertEqual(json.loads(plain), json.loads(with_kind))
+
+    def test_unknown_kind_is_rejected(self):
+        from django.core.management.base import CommandError
+
+        scan = self.make_scan()
+        with self.assertRaises(CommandError):
+            self.run_cmd(str(scan.pk), "--format", "html", "--kind", "executive",
+                         "--user", "alice")
+
+    def test_business_report_is_owner_or_staff_only(self):
+        from django.core.management.base import CommandError
+
+        scan = self.make_scan()
+        with self.assertRaises(CommandError) as ctx:
+            self.run_cmd(str(scan.pk), "--format", "html", "--kind", "business", "--user", "bob")
+        self.assertIn("not found", str(ctx.exception))

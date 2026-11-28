@@ -60,17 +60,22 @@ existing, active account.
    Exit codes: `0` success, `1` rejected (unknown user, policy, internal address;
    audit-logged as `scan_rejected`), `2` scan accepted but failed.
 
-3. Print the scan as JSON with the explanation for every finding, or write the
-   technical report (English, for developers) as a self-contained HTML file or a PDF:
+3. Print the scan as JSON with the explanation for every finding, or write a
+   report as a self-contained HTML file or a PDF. `--kind technical` (default)
+   is the technical report (English, for developers); `--kind business` is the
+   business report (UK English, plain language for a non-technical business
+   owner: traffic-light status, what each finding means for the business, who
+   can fix it, what to do next; no evidence or technical detail):
 
    ```powershell
    docker compose exec -T web python manage.py report 3f1c2b9e-0000-0000-0000-000000000000 --format json --user alice
    docker compose exec -T web python manage.py report 3f1c2b9e-0000-0000-0000-000000000000 --format html --user alice --output /app/report.html
    docker compose exec -T web python manage.py report 3f1c2b9e-0000-0000-0000-000000000000 --format pdf --user alice --output /app/report.pdf
+   docker compose exec -T web python manage.py report 3f1c2b9e-0000-0000-0000-000000000000 --format pdf --kind business --user alice --output /app/business.pdf
    ```
 
-   PDF needs `--output`. Only a succeeded scan has an HTML/PDF report. Report
-   generation makes no network request.
+   PDF needs `--output`. `--kind` is ignored for `json`. Only a succeeded scan
+   has an HTML/PDF report. Report generation makes no network request.
 
    Only the scan's owner or a staff account can read it; for anyone else it is "not found".
 
