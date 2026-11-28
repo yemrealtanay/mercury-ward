@@ -97,20 +97,18 @@ class ContractTests(ReportFixtures, TestCase):
 
     def test_available_reports(self):
         done = self.make_scan()
-        self.assertEqual(available_reports(done), [("technical", "html"), ("technical", "pdf")])
+        self.assertEqual(available_reports(done), [
+            ("technical", "html"), ("technical", "pdf"),
+            ("business", "html"), ("business", "pdf"),
+        ])
         for status in (Scan.Status.QUEUED, Scan.Status.RUNNING, Scan.Status.FAILED):
             self.assertEqual(available_reports(self.make_scan(status=status)), [], status)
 
-    def test_business_report_is_not_ready(self):
-        scan = self.make_scan()
-        for fmt in REPORT_FORMATS:
-            with self.assertRaises(ReportNotReady):
-                render_report(scan, "business", fmt)
-
     def test_unfinished_scan_is_not_ready(self):
         for status in (Scan.Status.QUEUED, Scan.Status.RUNNING, Scan.Status.FAILED):
-            with self.assertRaises(ReportNotReady):
-                render_report(self.make_scan(status=status), "technical", "html")
+            for kind in REPORT_KINDS:
+                with self.assertRaises(ReportNotReady):
+                    render_report(self.make_scan(status=status), kind, "html")
 
     def test_unknown_kind_or_format(self):
         scan = self.make_scan()

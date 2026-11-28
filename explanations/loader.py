@@ -18,15 +18,36 @@ import yaml
 
 YAML_PATH = Path(__file__).resolve().parent / "findings.yaml"
 
+#: Business report fields (S3-01), plain language for business owners.
+BUSINESS_FIELDS = ("business_title", "business_impact", "priority", "who_fixes")
+#: Allowed ``priority`` values, most urgent first.
+PRIORITIES = ("fix_now", "fix_soon", "good_to_fix")
+
 #: Every entry must define all of these.
-REQUIRED_FIELDS = ("title", "technical", "plain", "why_it_matters", "fix", "references")
+REQUIRED_FIELDS = (
+    "title", "technical", "plain", "why_it_matters", "fix", "references",
+) + BUSINESS_FIELDS
 #: Text fields (everything except ``references``).
 TEXT_FIELDS = tuple(f for f in REQUIRED_FIELDS if f != "references")
 
 PLACEHOLDER_TEXT = "No explanation available yet."
 
+#: Safe, general business texts for a code that is not in the YAML. The
+#: priority here is only a floor; the business report raises it from the
+#: finding's severity.
+BUSINESS_PLACEHOLDER: Dict[str, str] = {
+    "business_title": "Something on your website needs a closer look",
+    "business_impact": (
+        "Our automated check noticed something that may need attention. "
+        "Your web developer can find the details in the technical report."
+    ),
+    "priority": "good_to_fix",
+    "who_fixes": "Your web developer",
+}
+
 _PLACEHOLDER: Dict[str, Any] = {
     **{name: PLACEHOLDER_TEXT for name in TEXT_FIELDS},
+    **BUSINESS_PLACEHOLDER,
     "references": [],
 }
 

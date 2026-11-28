@@ -22,8 +22,8 @@ from typing import List, Tuple
 REPORT_KINDS = ("technical", "business")
 REPORT_FORMATS = ("html", "pdf")
 
-#: Kinds that can be rendered today. "business" comes in Sprint 3 (S3-01).
-_READY_KINDS = ("technical",)
+#: Kinds that can be rendered today ("business" since S3-01).
+_READY_KINDS = ("technical", "business")
 
 
 class ReportNotReady(Exception):
@@ -58,9 +58,14 @@ def render_report(scan, kind: str, fmt: str) -> bytes:
             f"Scan {scan.pk} has status {scan.status!r}; only a succeeded scan has a report."
         )
 
-    from .technical import render_technical_html
+    if kind == "business":
+        from .business import render_business_html
 
-    html = render_technical_html(scan)
+        html = render_business_html(scan)
+    else:
+        from .technical import render_technical_html
+
+        html = render_technical_html(scan)
     if fmt == "html":
         return html.encode("utf-8")
     from .pdf import html_to_pdf
