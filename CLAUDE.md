@@ -81,10 +81,14 @@ docker compose exec -T web python manage.py test     # must pass, needs no inter
 - CVE data is local; a scan makes no request to an outside service to match versions. The data
   in the repo is seed data; run `manage.py update_cve_data` before release
   (`scanners/data/cve/README.md`).
+- The only browser scanner that clicks is privacy-consent: cookie-banner buttons only, at most
+  2 clicks, never a form or a link. The canary method uses fake values only (`example.invalid`
+  addresses, `07700 900` phone numbers).
 
 ## Status
-- Sprint 4 (privacy / GDPR): Next.
-- Sprint 5 (web UI, Nuri): In progress – W-01 web interface skeleton (#17, open).
+- Sprint 4 (privacy / GDPR): Done.
+- Sprint 5 (web UI, Nuri): In progress – W-01 to W-04 done; W-05, W-06, W-07 next.
+- Sprint 6 (CI + Railway): Next.
 - Next tasks: to be decided by Göktuğ.
 
 ## Follow-up (open)
@@ -94,6 +98,27 @@ docker compose exec -T web python manage.py test     # must pass, needs no inter
   them in the report.
 - Before release: real data with `update_cve_data`, and check the seed end-of-life dates.
 - No CI yet (Sprint 6).
+- Railway may not support the custom seccomp profile; the browser scanners then fail safely
+  there. Option: move the browser into a separate service (Sprint 6).
+- The image is 1.83 GB (Chromium); watch the Railway build time.
+- CMP selectors, the tracker catalogue and the session-cookie list are seed data; check them
+  against vendor documentation before release.
+- Parallel test runs clash when they share the same test database; in CI and parallel sessions
+  give each run its own database name via `DATABASE_URL`.
+- For W-05: per-site request/scan limit (stop DoS by repeated scans of the same target), move
+  the limits to Redis, make the 90-day retention cover `ReportFile` PDFs too, rate-limit admin
+  login, limit "web person" emails to the same recipient.
+
+## Sprint 5
+- Web UI (Nuri). Done: W-01 web interface skeleton (#17) · W-02 domains, quick passive check
+  and verification panel (#27) · W-03 start checks, scan list and scan page (#28) · W-04 reports
+  page, HTML reports and PDFs made in the worker (#29). Next: W-05, W-06, W-07.
+
+## Sprint 4
+- Done: S4-01 privacy-trackers + sandboxed browser layer (#24) · S4-02 privacy-consent +
+  cookie-flags (#25) · S4-03 privacy-data-leaks + privacy-notice + insecure-forms (#31) · S4
+  fixes: URL-encoded redaction + plain business-report skip reasons (#32). Also: S3-02 testssl.sh
+  argv fix (#26, Nuri) · report row helpers `finding_context` / `skipped_context` (#30).
 
 ## Sprint 3
 - Done: S3-01 business report, HTML and PDF (#19) · S3-02 tls-check active scanner, testssl.sh
