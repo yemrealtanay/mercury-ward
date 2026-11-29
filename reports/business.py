@@ -104,14 +104,36 @@ SEND_TECHNICAL = (
 
 #: Plain reasons for skipped checks. Each scanner reason is matched against
 #: these keywords (lower case); the first match wins. Scanner text itself is
-#: never shown.
+#: never shown. The browser-based checks (S4-01/02/03) come first: their
+#: reasons often quote a browser error, which would otherwise match the
+#: general "no usable answer" keywords below.
 SKIP_REASONS = (
+    # Every Chromium start failure ends "does not run without the sandbox",
+    # so only the sandbox's own failure is matched here.
+    (("with its sandbox", "no usable sandbox", "sandbox not available",
+      "sandbox is not available"),
+     "Our test browser could not start in its protected mode, and we never open "
+     "websites without it, so the checks that load your website like a visitor "
+     "were not carried out."),
+    (("browser not available", "chromium could not start", "playwright is not installed",
+      "browser could not"),
+     "Our test browser could not be started, so the checks that load your website "
+     "like a visitor were not carried out."),
+    (("built by javascript", "built by scripts", "added by scripts"),
+     "Parts of your website are created by scripts in the visitor's browser. Some "
+     "checks read the page without running scripts, so those parts were not checked."),
+    (("points to another site", "another host", "on another website"),
+     "Your privacy policy is on another website. We only check your own website, so "
+     "we did not open it."),
+    (("navigated away", "click navigated"),
+     "A button we clicked took us to another page, so what happens after that "
+     "choice could not be fully checked."),
     (("429", "rate limit", "too many requests"),
      "Your website asked us to slow down, so we did not finish some checks."),
     (("no result", "request failed", "refused", "server answered", "unreachable",
       "connection", "unavailable", "error"),
      "Some of our requests got no usable answer, so those checks could not be completed."),
-    (("time budget", "time limit", "timed out", "timeout", "deadline"),
+    (("time budget", "time limit", "timed out", "timeout", "deadline", "still loading"),
      "We ran out of time for some checks."),
     (("not implemented", "planned", "passive", "not performed", "capped"),
      "Some checks are not part of this type of check yet."),
