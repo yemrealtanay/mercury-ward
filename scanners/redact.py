@@ -28,6 +28,11 @@ Kinds:
                           (``+44 ...``, ``+1 ...``) phone numbers
 ========================  ====================================================
 
+Each kind is also found when it is URL-encoded (``jane%40example.com``,
+``%2B447700900123``, ``token%3D...``, double encoded ``%2540``): the text is
+decoded for matching, and only the encoded characters of the value are
+replaced, so the rest of the URL keeps its encoding.
+
 False positives are kept low on purpose: nothing is redacted just for looking
 random. Finding codes, SHA-256 digests, UUIDs, version numbers, certificate
 fingerprints and serials, IP addresses, dates and ports pass through unchanged
@@ -210,12 +215,105 @@ _RULES: List[Tuple[re.Pattern, Callable[[re.Match], str] | str]] = [
 def redact_text(text: str) -> str:
     """Return ``text`` with every secret and personal value replaced.
 
+    Values hidden by URL encoding (``jane%40example.com``, ``%2B44...``,
+    double encoded ``%2540``) are found too; see :func:`_redact_encoded`.
     Idempotent: redacting already redacted text changes nothing.
     """
     if not text or not isinstance(text, str):
         return text
     for pattern, repl in _RULES:
         text = pattern.sub(repl, text)
+    return _redact_encoded(text)
+
+
+# --- URL-encoded values -----------------------------------------------------
+# A tracker URL such as ``?em=jane%40example.com`` or ``?ph=%2B447700900123``
+# hides the value from the patterns above. The text is percent-decoded (up to
+# MAX_DECODE_LAYERS times, for ``%2540``), the patterns are run on the decoded
+# text, and every match is mapped back to the encoded characters it came from:
+# those are replaced in the original text, so the output keeps its encoding
+# and only the value itself becomes ``[REDACTED:<kind>]``.
+
+MAX_DECODE_LAYERS = 3
+_PERCENT_RE = re.compile(r"%([0-9A-Fa-f]{2})")
+
+
+def _decode_layer(text: str) -> Tuple[str, List[Tuple[int, int]]]:
+    """Decode ASCII ``%XX`` escapes once.
+
+    Returns the decoded text and, for each of its characters, the span in
+    ``text`` it came from. Non-ASCII bytes (``%C3``) and ``+`` are kept as
+    they are: ``+`` is part of e-mail addresses and phone numbers.
+    """
+    out: List[str] = []
+    spans: List[Tuple[int, int]] = []
+    pos = 0
+    for match in _PERCENT_RE.finditer(text):
+        value = int(match.group(1), 16)
+        if value >= 0x80:
+            continue
+        for index in range(pos, match.start()):
+            out.append(text[index])
+            spans.append((index, index + 1))
+        out.append(chr(value))
+        spans.append(match.span())
+        pos = match.end()
+    for index in range(pos, len(text)):
+        out.append(text[index])
+        spans.append((index, index + 1))
+    return "".join(out), spans
+
+
+def _common_affixes(old: str, new: str) -> Tuple[int, int]:
+    """Lengths of the common prefix and suffix of ``old`` and ``new``."""
+    limit = min(len(old), len(new))
+    prefix = 0
+    while prefix < limit and old[prefix] == new[prefix]:
+        prefix += 1
+    suffix = 0
+    while suffix < limit - prefix and old[-1 - suffix] == new[-1 - suffix]:
+        suffix += 1
+    return prefix, suffix
+
+
+def _redact_encoded(text: str) -> str:
+    """Mask values that only show up once ``text`` is percent-decoded."""
+    if not _PERCENT_RE.search(text):
+        return text
+    decoded = text
+    spans = [(index, index + 1) for index in range(len(text))]
+    for _ in range(MAX_DECODE_LAYERS):
+        if not _PERCENT_RE.search(decoded):
+            break
+        layer_text, layer_spans = _decode_layer(decoded)
+        if layer_text == decoded:
+            break
+        spans = [(spans[start][0], spans[end - 1][1]) for start, end in layer_spans]
+        decoded = layer_text
+    if decoded == text:
+        return text
+
+    claimed: List[Tuple[int, int]] = []
+    edits: List[Tuple[int, int, str]] = []
+    for pattern, repl in _RULES:
+        for match in pattern.finditer(decoded):
+            start, end = match.span()
+            if start == end or any(start < c_end and c_start < end for c_start, c_end in claimed):
+                continue
+            old = match.group(0)
+            new = repl if isinstance(repl, str) else repl(match)
+            if new == old:
+                continue
+            # Keep what the rule keeps ("password=" in front, a closing quote).
+            prefix, suffix = _common_affixes(old, new)
+            masked_start, masked_end = start + prefix, end - suffix
+            if masked_start >= masked_end:
+                continue
+            claimed.append((start, end))
+            edits.append((spans[masked_start][0], spans[masked_end - 1][1],
+                          new[prefix:len(new) - suffix]))
+    for start, end, replacement in sorted(edits, reverse=True):
+        text = text[:start] + replacement + text[end:]
     return text
 
 

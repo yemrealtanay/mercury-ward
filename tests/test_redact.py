@@ -306,6 +306,85 @@ class NormalValuesTests(SimpleTestCase):
 
 
 # --------------------------------------------------------------------------- #
+# URL-encoded values
+# --------------------------------------------------------------------------- #
+
+class EncodedValuesTests(SimpleTestCase):
+    def test_encoded_email(self):
+        for encoded in ("jane.doe%40example.co.uk", "jane%2Edoe%40example%2Eco%2Euk",
+                        "JANE.DOE%40EXAMPLE.CO.UK", "jane%2bdoe%40example.com", "jane%2Bdoe%40example.com"):
+            out = redact_text(f"https://t.example/p?em={encoded}&v=2")
+            self.assertEqual(out, f"https://t.example/p?em={R('email')}&v=2", msg=encoded)
+
+    def test_double_and_triple_encoded_email(self):
+        self.assertEqual(redact_text("?em=jane%2540example.com&x=1"),
+                         f"?em={R('email')}&x=1")
+        self.assertEqual(redact_text("?em=jane%252540example%25252Ecom"),
+                         f"?em={R('email')}")
+
+    def test_encoded_phone(self):
+        for encoded in ("%2B447700900123", "%2B44%207700%20900123", "%2b44%2D7700%2D900123",
+                        "07700%20900123", "%2B1%20%28415%29%20555-2671", "%252B447700900123"):
+            out = redact_text(f"https://t.example/c?ph={encoded}&id=7")
+            self.assertEqual(out, f"https://t.example/c?ph={R('phone')}&id=7", msg=encoded)
+
+    def test_encoded_card_and_ni_number(self):
+        self.assertEqual(redact_text("card=4111%201111%201111%201111;"), f"card={R('card-number')};")
+        self.assertEqual(redact_text("ni=AB%2012%2034%2056%20C&"), f"ni={R('uk-ni-number')}&")
+
+    def test_encoded_secret_pairs_keep_their_key(self):
+        self.assertEqual(redact_text("next=%2Flogin%3Ftoken%3DzX9qL2mN8pR4&lang=en"),
+                         f"next=%2Flogin%3Ftoken%3D{R('secret')}&lang=en")
+        self.assertEqual(redact_text("next=%252Fcb%253Fapi_key%253DzX9qL2mN8pR4"),
+                         f"next=%252Fcb%253Fapi_key%253D{R('secret')}")
+        self.assertEqual(redact_text("h=Authorization%3A%20Bearer%20abcdefghijkl12345"),
+                         f"h=Authorization%3A%20Bearer%20{R('secret')}")
+
+    def test_encoded_url_password_and_tokens(self):
+        out = redact_text(f"u=postgres%3A%2F%2Fapp%3A{DB_PASSWORD}%40db.example%2Fmain")
+        self.assertEqual(out, f"u=postgres%3A%2F%2Fapp%3A{R('password')}%40db.example%2Fmain")
+        encoded_jwt = JWT.replace(".", "%2E")
+        self.assertEqual(redact_text(f"t={encoded_jwt}"), f"t={R('jwt')}")
+        self.assertEqual(redact_text(f"k=%22{STRIPE_KEY}%22"), f"k=%22{R('stripe-key')}%22")
+
+    def test_plain_and_encoded_in_one_text(self):
+        text = f"{EMAIL} and ?e=bob%40example.org and tel {UK_MOBILE}"
+        self.assertEqual(redact_text(text),
+                         f"{R('email')} and ?e={R('email')} and tel {R('phone')}")
+
+    def test_idempotent_with_encoding(self):
+        text = "?em=jane%2540example.com&ph=%2B447700900123&next=%2Fa%3Ftoken%3DzX9qL2mN8pR4"
+        once = redact_text(text)
+        self.assertNotIn("example.com", once)
+        self.assertEqual(redact_text(once), once)
+
+    def test_nested_values_and_scan_results(self):
+        data = {"requests": [{"url": "https://t.example/p?em=jane%40example.com"}]}
+        self.assertEqual(redact_value(data),
+                         {"requests": [{"url": f"https://t.example/p?em={R('email')}"}]})
+
+    def test_normal_encoded_urls_unchanged(self):
+        for value in (
+            "https://example.com/search?q=hello%20world&lang=en",
+            "https://example.com/files/annual%20report%202024.pdf",
+            "https://example.com/a%2Fb%2Fc?redirect=https%3A%2F%2Fexample.org%2Fhome",
+            "/caf%C3%A9/men%C3%BC?x=%E2%9C%93",
+            "?v=1.2.3%2Bbuild.5&sha=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "?id=550e8400%2De29b%2D41d4%2Da716%2D446655440000",
+            "?ts=2024-01-15T10%3A00%3A00%2B01%3A00",
+            "?ts=2024-01-15T10%3A00%3A00Z&tz=%2B0100",
+            "?price=100%25&discount=50%25",
+            "utm_source=news%26letter&utm_medium=email&utm_campaign=spring%2D2024",
+            "?fp=AB%3ACD%3AEF%3A01%3A23%3A45&port=443&ip=93.184.216.34",
+            "?code=privacy-notice.privacy-policy-unreachable&page=2%2F10",
+            "?max_tokens%3D512&token_type%3Dbearer",
+            "100% sure, %zz and %4 are not escapes",
+            "?q=%5B1%2C2%2C3%5D&sort=%2Dcreated",
+        ):
+            self.assertEqual(redact_text(value), value, msg=value)
+
+
+# --------------------------------------------------------------------------- #
 # Existing scanners: their outputs are unchanged by redaction
 # --------------------------------------------------------------------------- #
 

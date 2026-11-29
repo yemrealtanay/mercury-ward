@@ -318,6 +318,57 @@ class BusinessContentTests(BusinessFixtures, TestCase):
                     "enumeration", "hsts", "x-frame-options"):
             self.assertNotIn(raw, html)
 
+    def test_browser_check_reasons_have_their_own_sentences(self):
+        from scanners import browser
+        from scanners.privacy_notice import SCRIPT_NOTE
+
+        cases = {
+            "not run: Chromium could not start with its sandbox (No usable sandbox!). "
+            "The scan does not run without the sandbox.": "protected mode",
+            "not run: Chromium could not start (Executable doesn't exist, error). "
+            "The scan does not run without the sandbox.": "could not be started",
+            "not run: Playwright is not installed in this image.": "could not be started",
+            f"not checked: {SCRIPT_NOTE}": "created by scripts",
+            "only forms in the page's HTML are read; forms added by scripts, and scripts "
+            "that send form data somewhere else, are not seen": "created by scripts",
+            "not checked: the link points to another site, which is not fetched":
+                "privacy policy is on another website",
+            f"not checked: page not loaded: {browser.REASON_NAVIGATION}":
+                "took us to another page",
+            "the time limit was reached; requests after that were not seen": "out of time",
+            "the page was still loading 5 s after it opened; requests made later were not seen":
+                "out of time",
+            f"request {browser.REASON_FAILED}": "no usable answer",
+        }
+        for reason, expected in cases.items():
+            plain = business.skip_reasons([{"check": "x", "reason": reason}])
+            self.assertEqual(len(plain), 1, reason)
+            self.assertIn(expected, plain[0]["reason"], reason)
+            self.assertNotEqual(plain[0]["reason"], business.SKIP_REASON_FALLBACK, reason)
+
+    def test_fallback_only_for_unknown_reasons(self):
+        for reason in ("only the hand-written seed list of common trackers is installed",
+                       "", "something new"):
+            plain = business.skip_reasons([{"check": "x", "reason": reason}])
+            self.assertEqual(plain[0]["reason"], business.SKIP_REASON_FALLBACK, reason)
+
+    def test_browser_reasons_in_the_report(self):
+        scan = self.make_scan(coverage={
+            "checks_run": ["a"],
+            "checks_skipped": [
+                {"check": "privacy-policy-reachable",
+                 "reason": "not checked: the link points to another site, which is not fetched"},
+                {"check": "after-reject",
+                 "reason": "not checked: page not loaded: not loaded: the click navigated "
+                           "away from the page"},
+            ],
+        })
+        html = self.bhtml(scan)
+        self.assertIn("Your privacy policy is on another website.", html)
+        self.assertIn("A button we clicked took us to another page", html)
+        self.assertNotIn("Some checks could not be carried out.", html)
+        self.assertNotIn("navigated away", html)
+
     def test_missing_coverage_makes_no_claim(self):
         html = self.bhtml(self.make_scan(coverage={}))
         self.assertIn("do not have a record of which checks ran", html)
