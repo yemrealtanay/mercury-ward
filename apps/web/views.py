@@ -1,9 +1,9 @@
 """W-01 skeleton views: login/logout, the dashboard and the menu pages.
 
 Domains are in :mod:`views_domains` (W-02), scans in :mod:`views_scans`
-(W-03), reports in :mod:`views_reports` (W-04). The audit log page gets its
-content in its own task; for now it explains what will appear there. Every page except
-the login page needs a logged-in user.
+(W-03), reports in :mod:`views_reports` (W-04), the audit log in
+:mod:`views_audit` (W-05). Every page except the login pages needs a
+logged-in user.
 """
 
 from __future__ import annotations
@@ -154,26 +154,3 @@ def home(request):
         "scan_count": Scan.objects.filter(user=user).count(),
     }
     return render(request, "web/home.html", context)
-
-
-_PAGES = {
-    "audit": {
-        "title": "Audit log",
-        "lead": "Every scan request, start, result and refusal is recorded.",
-        "body": "Your audit history will be listed here in an upcoming update.",
-    },
-}
-
-
-def _page_view(name: str):
-    page = _PAGES[name]
-
-    @login_required
-    def view(request):
-        return render(request, "web/placeholder.html", {"active": name, **page})
-
-    view.__name__ = f"{name}_page"
-    return view
-
-
-audit = _page_view("audit")

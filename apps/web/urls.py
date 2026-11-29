@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views, views_domains, views_reports, views_scans
+from . import views, views_audit, views_domains, views_reports, views_scans
 
 app_name = "web"
 
@@ -30,5 +30,5 @@ urlpatterns = [
          name="report-pdf"),
     path("scans/<uuid:scan_id>/reports/<slug:kind>/pdf/prepare/", views_reports.report_pdf_prepare,
          name="report-pdf-prepare"),
-    path("audit/", views.audit, name="audit"),
+    path("audit/", views_audit.audit, name="audit"),
 ]
