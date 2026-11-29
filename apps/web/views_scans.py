@@ -118,6 +118,15 @@ def _finding_rows(data):
             for s in SEVERITY_ORDER if groups[s]]
 
 
+def _report_rows(scan):
+    from .models import ReportFile
+    from .views_reports import report_rows
+
+    files = {(f.scan_id, f.kind): f for f in ReportFile.objects.filter(scan=scan, fmt="pdf")
+             .only("scan_id", "kind", "status")}
+    return report_rows(scan, files)
+
+
 @never_cache
 @login_required
 def scan_detail(request, scan_id):
@@ -170,5 +179,6 @@ def scan_detail(request, scan_id):
         "disclaimer": DISCLAIMER,
         "domain_url": (reverse("web:domain-detail", args=[scan.target.value])
                        if has_domain_page else ""),
+        "report_rows": _report_rows(scan) if succeeded else [],
     }
     return render(request, "web/scan_detail.html", context)
