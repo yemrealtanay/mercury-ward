@@ -1,0 +1,141 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-11-29",
+  "seed_data": true,
+  "note": "Hand-written seed list of consent management platforms (CMPs). Container and button selectors are the ids/classes of each vendor's default banner as described in its own developer documentation (see 'source'). Review against the current vendor documentation before release; the English text rules in button_texts.json are the fallback when a selector no longer matches.",
+  "cmps": [
+    {
+      "id": "onetrust",
+      "name": "OneTrust",
+      "hosts": ["cookielaw.org", "onetrust.com"],
+      "containers": ["#onetrust-banner-sdk", "#onetrust-pc-sdk", "#onetrust-consent-sdk"],
+      "buttons": {
+        "reject": ["#onetrust-reject-all-handler", ".ot-pc-refuse-all-handler"],
+        "accept": ["#onetrust-accept-btn-handler", "#accept-recommended-btn-handler"],
+        "settings": ["#onetrust-pc-btn-handler"],
+        "save": [".save-preference-btn-handler"]
+      },
+      "source": "https://developer.onetrust.com/onetrust/docs/javascript-api"
+    },
+    {
+      "id": "cookiebot",
+      "name": "Cookiebot",
+      "hosts": ["cookiebot.com", "cookiebot.eu"],
+      "containers": ["#CybotCookiebotDialog"],
+      "buttons": {
+        "reject": ["#CybotCookiebotDialogBodyButtonDecline"],
+        "accept": ["#CybotCookiebotDialogBodyLevelButtonLevelOptinAllowAll", "#CybotCookiebotDialogBodyButtonAccept"],
+        "settings": ["#CybotCookiebotDialogBodyLevelButtonCustomize"],
+        "save": ["#CybotCookiebotDialogBodyLevelButtonLevelOptinAllowallSelection"]
+      },
+      "source": "https://www.cookiebot.com/en/developer/"
+    },
+    {
+      "id": "cookieyes",
+      "name": "CookieYes",
+      "hosts": ["cookieyes.com", "cdn-cookieyes.com"],
+      "containers": [".cky-consent-container", ".cky-modal"],
+      "buttons": {
+        "reject": [".cky-btn-reject"],
+        "accept": [".cky-btn-accept"],
+        "settings": [".cky-btn-customize"],
+        "save": [".cky-btn-preferences"]
+      },
+      "source": "https://www.cookieyes.com/documentation/"
+    },
+    {
+      "id": "didomi",
+      "name": "Didomi",
+      "hosts": ["privacy-center.org", "didomi.io"],
+      "containers": ["#didomi-notice", "#didomi-popup", "#didomi-host"],
+      "buttons": {
+        "reject": ["#didomi-notice-disagree-button"],
+        "accept": ["#didomi-notice-agree-button"],
+        "settings": ["#didomi-notice-learn-more-button"],
+        "save": []
+      },
+      "source": "https://developers.didomi.io/cmp/web-sdk"
+    },
+    {
+      "id": "quantcast-choice",
+      "name": "Quantcast Choice",
+      "hosts": ["quantcast.com", "quantcast.mgr.consensu.org"],
+      "containers": ["#qc-cmp2-ui", ".qc-cmp2-container"],
+      "buttons": {"reject": [], "accept": [], "settings": [], "save": []},
+      "source": "https://help.quantcast.com/hc/en-us/categories/360002940873-Quantcast-Choice"
+    },
+    {
+      "id": "trustarc",
+      "name": "TrustArc",
+      "hosts": ["trustarc.com", "truste.com"],
+      "containers": ["#truste-consent-track", "#truste-consent-content"],
+      "buttons": {
+        "reject": ["#truste-consent-required"],
+        "accept": ["#truste-consent-button"],
+        "settings": ["#truste-show-consent"],
+        "save": []
+      },
+      "source": "https://trustarc.com/consent-preference-manager/"
+    },
+    {
+      "id": "usercentrics",
+      "name": "Usercentrics",
+      "hosts": ["usercentrics.eu", "usercentrics.com"],
+      "containers": ["#usercentrics-root", "#usercentrics-cmp-ui"],
+      "buttons": {
+        "reject": ["[data-testid=\"uc-deny-all-button\"]"],
+        "accept": ["[data-testid=\"uc-accept-all-button\"]"],
+        "settings": ["[data-testid=\"uc-more-button\"]"],
+        "save": ["[data-testid=\"uc-save-button\"]"]
+      },
+      "source": "https://docs.usercentrics.com/"
+    },
+    {
+      "id": "complianz",
+      "name": "Complianz",
+      "hosts": [],
+      "containers": ["#cmplz-cookiebanner-container", ".cmplz-cookiebanner"],
+      "buttons": {
+        "reject": [".cmplz-deny"],
+        "accept": [".cmplz-accept"],
+        "settings": [".cmplz-view-preferences"],
+        "save": [".cmplz-save-preferences"]
+      },
+      "source": "https://complianz.io/docs/"
+    },
+    {
+      "id": "termly",
+      "name": "Termly",
+      "hosts": ["termly.io"],
+      "containers": ["#termly-code-snippet-support"],
+      "buttons": {"reject": [], "accept": [], "settings": [], "save": []},
+      "source": "https://help.termly.io/"
+    },
+    {
+      "id": "osano",
+      "name": "Osano",
+      "hosts": ["osano.com"],
+      "containers": [".osano-cm-dialog", ".osano-cm-window"],
+      "buttons": {
+        "reject": [".osano-cm-denyAll", ".osano-cm-deny"],
+        "accept": [".osano-cm-accept-all", ".osano-cm-accept"],
+        "settings": [".osano-cm-manage"],
+        "save": [".osano-cm-save"]
+      },
+      "source": "https://docs.osano.com/"
+    },
+    {
+      "id": "iubenda",
+      "name": "iubenda",
+      "hosts": ["iubenda.com"],
+      "containers": ["#iubenda-cs-banner"],
+      "buttons": {
+        "reject": [".iubenda-cs-reject-btn"],
+        "accept": [".iubenda-cs-accept-btn"],
+        "settings": [".iubenda-cs-customize-btn"],
+        "save": []
+      },
+      "source": "https://www.iubenda.com/en/help/"
+    }
+  ]
+}

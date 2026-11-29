@@ -137,7 +137,7 @@ def build_context(scan, audience: str = DEFAULT_AUDIENCE) -> Dict[str, Any]:
     if audience not in AUDIENCES:
         raise ValueError(f"Unknown audience {audience!r}; expected one of {AUDIENCES}.")
     data = serialize_scan(scan)
-    findings = sort_findings(_finding(item) for item in data["findings"])
+    findings = sort_findings(finding_context(item) for item in data["findings"])
     severities = [f["severity"] for f in findings]
     light = traffic_light(severities)
     coverage = data.get("coverage") or {}
@@ -226,8 +226,14 @@ def _plain_reason(reason: str) -> str:
     return SKIP_REASON_FALLBACK
 
 
-def _finding(item: Dict[str, Any]) -> Dict[str, Any]:
-    """Only library texts and the severity; nothing the scanner wrote."""
+def finding_context(item: Dict[str, Any]) -> Dict[str, Any]:
+    """Template row for one finding of the business report.
+
+    ``item`` is one element of ``serialize_scan(scan)["findings"]`` (only
+    ``code`` and ``severity`` are read). Only library texts and the severity;
+    nothing the scanner wrote (no evidence, location or description).
+    Ownership is not checked here: that is the caller's job.
+    """
     explanation = get_explanation(item["code"])
     severity = item["severity"] if item["severity"] in SEVERITY_ORDER else "info"
     texts = {
@@ -243,6 +249,10 @@ def _finding(item: Dict[str, Any]) -> Dict[str, Any]:
         "priority_label": PRIORITY_LABELS[priority],
         "who_fixes": texts["who_fixes"],
     }
+
+
+# Deprecated: use finding_context. Kept for open branches.
+_finding = finding_context
 
 
 def _todo(findings: List[Dict[str, Any]]) -> List[Dict[str, Any]]:

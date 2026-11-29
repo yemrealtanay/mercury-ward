@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Consent lab: reject navigates away</title>
+  <!-- LOCAL LAB PAGE ONLY (S4-02). Reject all opens another page. The
+       scanner does not load it and stops that run. Expected:
+       privacy-consent.consent-check-incomplete. -->
+  <script src="/consent-lab.js"></script>
+  <style>
+    #banner { position: fixed; bottom: 0; left: 0; right: 0; padding: 16px; background: #eee; }
+  </style>
+</head>
+<body>
+  <h1>Reject navigates</h1>
+  <div id="banner" role="dialog" aria-label="Cookie consent">
+    <p>We use cookies.</p>
+    <button type="button" onclick="window.location.href = '/navigates/rejected.html'">Reject all</button>
+    <button type="button" onclick="MWLab.remember('accepted'); MWLab.hide('banner')">Accept all</button>
+  </div>
+</body>
+</html>

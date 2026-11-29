@@ -51,11 +51,17 @@ SECTOR_WORDS = re.compile(
     r"homeowners?|house[ -]?buyers?|vendors?)\b"
 )
 
-#: Technical terms a business owner should not need to know.
+#: Technical terms a business owner should not need to know. "cookie(s)",
+#: "cookie banner" and "consent" are allowed (S4-02): everyone in the UK
+#: knows them from the banners.
 JARGON = re.compile(
     r"\b(HTTPS?|HSTS|CSP|TLS|SSL|DNS|SPF|DKIM|DMARC|MTA-STS|MX|XSS|MIME|API|URL|"
-    r"[Hh]eaders?|[Cc]ookies?|\.env|\.git|SQL|nginx|Apache)\b"
+    r"[Hh]eaders?|\.env|\.git|SQL|nginx|Apache|Secure|HttpOnly|SameSite|PECR|ICO)\b"
 )
+
+#: Made-up stand-ins for "cookies" (S4-01) that read unnaturally; say
+#: "cookies" / "cookie banner" instead.
+UNNATURAL = re.compile(r"(?i)\b(tracking files|privacy choices?|consent pop-ups?)\b")
 
 
 def _business_texts():
@@ -108,6 +114,16 @@ class BusinessLibraryTests(SimpleTestCase):
             entry = get_explanation(code)
             for name in ("business_title", "business_impact"):
                 self.assertIsNone(JARGON.search(entry[name]), f"{code}.{name}: {entry[name]}")
+
+    def test_business_texts_say_cookies_plainly(self):
+        for code in test_explanations.ALL_CODES:
+            entry = get_explanation(code)
+            for name in ("business_title", "business_impact", "who_fixes", "plain"):
+                self.assertIsNone(UNNATURAL.search(entry[name]), f"{code}.{name}: {entry[name]}")
+        # Allowed since S4-02; other technical terms stay forbidden.
+        self.assertIsNone(JARGON.search("Your cookie banner asks for consent to cookies."))
+        self.assertIsNotNone(JARGON.search("Set the HttpOnly flag on the session cookie."))
+        self.assertIsNotNone(JARGON.search("Only over HTTPS."))
 
     def test_unknown_code_gets_safe_general_text(self):
         for code in ("does-not-exist.unknown", "", None):

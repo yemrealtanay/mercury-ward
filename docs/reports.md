@@ -13,6 +13,20 @@ report_summary(scan) -> dict                 # S3-04, raises ReportNotReady
 Ownership is checked by the callers, not here. Report generation makes no
 network request (self-contained HTML, the PDF renderer refuses every fetch).
 
+## Row helpers (for the web UI)
+
+To show findings one by one (W-03/W-04) without rendering a whole report:
+
+| Function | Input | Output |
+| --- | --- | --- |
+| `reports.business.finding_context(item)` | one `serialize_scan(scan)["findings"]` item (reads `code`, `severity`) | masked: library texts only (`title`, `impact`, `priority`, `priority_label`, `who_fixes`, `severity`); no evidence, location or description |
+| `reports.technical.finding_context(item)` | one `serialize_scan(scan)["findings"]` item | `code`, `severity`, title/location/description and evidence passed through `scanners.redact`, plus the library texts (`technical`, `why_it_matters`, `fix`, `references`) |
+| `reports.technical.skipped_context(item)` | one `coverage["checks_skipped"]` item | `{"check", "reason"}`, redacted |
+
+The ownership check belongs to the caller: only pass findings of a scan the
+user owns (or staff). `_finding` / `_skipped` are deprecated aliases of these
+functions and will be removed later.
+
 | Report | For | Language | Texts from |
 | --- | --- | --- | --- |
 | Technical (S2-06) | developers | English | `explanations/findings.yaml` (technical fields) + redacted evidence |
