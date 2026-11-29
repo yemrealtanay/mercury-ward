@@ -125,6 +125,17 @@ class BusinessLibraryTests(SimpleTestCase):
         self.assertIsNotNone(JARGON.search("Set the HttpOnly flag on the session cookie."))
         self.assertIsNotNone(JARGON.search("Only over HTTPS."))
 
+    def test_analytics_rules_are_dated_correctly(self):
+        # The law is from 2025; its cookie rules came into force in 2026.
+        for code in loader.all_codes():
+            entry = get_explanation(code)
+            for name in ("plain", "business_title", "business_impact"):
+                self.assertNotRegex(entry[name], r"(?i)\bthe 2026 (UK )?rules\b", f"{code}.{name}")
+        for code in ("privacy-trackers.analytics-before-consent",
+                     "privacy-consent.analytics-after-reject"):
+            self.assertIn("under UK rules that changed in 2026",
+                          " ".join(get_explanation(code)["business_impact"].split()), code)
+
     def test_unknown_code_gets_safe_general_text(self):
         for code in ("does-not-exist.unknown", "", None):
             entry = get_explanation(code)

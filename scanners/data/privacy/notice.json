@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-11-29",
+  "note": "Words for the privacy-notice scanner (S4-03). Lower case. 'texts' match whole words in a link's text, 'hrefs' match part of a link's path. Content signals match whole words in a policy page's visible text.",
+  "policy_links": {
+    "privacy": {
+      "texts": ["privacy", "privacy policy", "privacy notice", "privacy statement",
+                "data protection", "data protection policy", "gdpr"],
+      "hrefs": ["privacy", "data-protection", "data_protection", "dataprotection", "gdpr"]
+    },
+    "cookie": {
+      "texts": ["cookie policy", "cookies policy", "cookie notice", "cookie statement", "cookies"],
+      "hrefs": ["cookie"]
+    }
+  },
+  "contact_links": {
+    "texts": ["contact", "contact us", "get in touch"],
+    "hrefs": ["contact"]
+  },
+  "content_signals": {
+    "personal_data": ["personal data", "personal information"],
+    "rights": ["your rights", "your data protection rights", "right of access", "right to access",
+               "right to erasure", "right to object", "data subject rights"],
+    "regulator": ["ico", "information commissioner", "information commissioner's office",
+                  "ico.org.uk"],
+    "cookies": ["cookie", "cookies"]
+  }
+}
