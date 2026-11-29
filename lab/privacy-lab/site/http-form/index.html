@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Privacy lab: login form over http</title>
+  <!-- LOCAL LAB PAGE ONLY (S4-03). A login form whose action is written as
+       an absolute http:// address (it would stay unencrypted even on an
+       https page) and a newsletter form. The lab itself is served over plain
+       http. Expected (insecure-forms): form-sends-over-http (high) and
+       form-page-over-http (high, medium). The scanner never submits forms;
+       /http-form/login does not exist. -->
+</head>
+<body>
+  <h1>Customer login</h1>
+  <form action="http://privacy-lab/http-form/login" method="post">
+    <label>E-mail <input type="email" name="user_email" autocomplete="email"></label>
+    <label>Password <input type="password" name="pw"></label>
+    <input type="hidden" name="next" value="/account/">
+    <button type="submit">Log in</button>
+  </form>
+  <h2>Newsletter</h2>
+  <form action="/http-form/subscribe" method="get">
+    <label>Favourite topic <input type="text" name="topic"></label>
+    <button type="submit">Subscribe</button>
+  </form>
+</body>
+</html>

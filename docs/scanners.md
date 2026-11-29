@@ -13,6 +13,9 @@
 | `privacy-trackers` | Passive (browser) | first-load-without-interaction, tracker-requests, tracker-cookies, third-party-cookies | always: consent-banner-interaction (done by `privacy-consent`), other-pages; `tracker-catalogue:complete-data` while only seed data is installed; requests-not-sent, complete-page-load, all-requests, late-requests when they apply; every check when the browser sandbox is unavailable |
 | `privacy-consent` | Passive (browser, consent clicks only) | first-visit, banner-detection, reject-on-first-layer, after-reject, after-accept, session-replay-tools | always: other-pages, banner-detection:limits; `consent-catalogue:complete-data` / `tracker-catalogue:complete-data` while seed data is installed; reject-on-first-layer, after-reject, after-accept when no banner was found or a run gave no result (reason given); second-layer-choices when the settings were saved; every check when the browser sandbox is unavailable |
 | `cookie-flags` | Passive (no browser) | set-cookie-headers, secure-flag (HTTPS sites), httponly-on-session-cookies, samesite-none-with-secure, samesite-attribute | always: cookies-set-by-scripts; secure-flag when the page is not reached over HTTPS |
+| `privacy-data-leaks` | Passive (browser, no clicks) | personal-data-in-third-party-urls, test-values-in-third-party-urls, test-values-in-request-bodies, hashed-test-values | always: other-pages, typed-form-data, other-encodings, personal-data-in-request-bodies, referrer-header; `tracker-catalogue:complete-data` while seed data is installed; the three test-value checks when the page could not be loaded with the test values or a redirect removed them; complete-page-load / all-requests per visit when a limit was hit; every check when the browser sandbox is unavailable |
+| `privacy-notice` | Passive (no browser) | privacy-policy-link, privacy-policy-reachable, cookie-information, contact-details, rights-and-regulator | always: other-pages, policy-content; privacy-policy-link / contact-details / cookie-information when the page looks built by JavaScript; privacy-policy-reachable when the link is on another site or redirects there; cookie-information and rights-and-regulator when no policy text could be read; more-policy-pages; every check when the page is not a 2xx HTML page |
+| `insecure-forms` | Passive (no browser) | forms-on-page, form-targets, page-encryption | always: forms-built-by-scripts, other-pages; every check when the page is not a 2xx HTML page |
 
 Notes:
 
@@ -633,6 +636,178 @@ server):
 docker compose --profile lab up -d privacy-lab
 docker compose run --rm -T -e SCAN_ALLOW_PRIVATE_TARGETS=True worker python manage.py scan http://privacy-lab/ignores-reject/ --scanner privacy-consent --user <lab-user>
 docker compose run --rm -T -e SCAN_ALLOW_PRIVATE_TARGETS=True web python manage.py scan http://privacy-lab/session-cookie/ --scanner cookie-flags --user <lab-user>
+docker compose stop privacy-lab
+```
+
+## `privacy-data-leaks` (S4-03): visitor data passed to other companies
+
+Passive (`is_active = False`), browser layer of S4-01 with every network
+rule unchanged (all requests fetched by us through `safe_get`, `GET` only,
+lab mode contacts only the lab host). **No click, no typing, no scrolling.**
+Two page loads in fresh contexts:
+
+1. **Normal visit** (no test values): third-party request URLs are checked
+   for a query value that looks like an e-mail address, or a phone number in
+   a parameter named like one (`phone`, `tel`, `mobile`, ...; tracker URLs are
+   full of long numbers that are not phone numbers).
+2. **Canary visit**: the page is opened once more with made-up test values:
+   `?email=mw-canary-<random>@example.invalid&name=MWCanary<random>&phone=07700900<nnn>`.
+
+**Why made-up values.** The question is "does the page pass what is in its
+address to other companies?". The only way to answer it without real
+personal data is to put recognisable fake data in and watch where it goes.
+`example.invalid` can never be a real mailbox (RFC 2606/6761), `07700
+900000`–`900999` is Ofcom's drama range (never allocated), and the random
+part (`secrets.token_hex(6)`, new for every scan) makes a match certain and
+lets two scans never be confused.
+
+**Why the values are never stored.** They are fake, but they are still the
+thing the scanner is looking for, and a report full of them would be noise
+that looks like personal data. They live only in the scanner's memory for
+one scan: findings and metadata carry the label `canary`, never a value; a
+final `scrub()` replaces any form of them (plain, encoded, base64, hash, or
+the random part alone) with `[canary]` in findings, metadata, coverage and
+errors; while the scan runs the log record factory is wrapped so no log line
+(urllib3 logs request URLs at DEBUG) contains them. Tested in
+`tests/test_scanner_privacy_data_leaks.py` (also through the worker into the
+database) and `tests/test_privacy_leaks_browser.py` (real browser, logs).
+
+How the canary visit is inspected (`browser.capture_page(..., inspector=)`):
+every request the page makes is handed to the inspector **before** it is
+sanitised or sent: full URL, method, and for non-GET requests (beacons, form
+posts; never sent anyway) at most 64 KB of the body, in memory only. The
+values are searched
+
+- as they are and URL-encoded (up to three levels), in each query value, the
+  path and each body field (JSON keys and form fields give the parameter
+  name),
+- base64 (standard and URL-safe, any byte alignment inside a longer string),
+- as SHA-256 and MD5 hex (and base64) of the usual normalised forms: e-mail
+  as given and lower case, name as given and lower case, phone as written,
+  `+44…` and `44…`.
+
+A third-party request that contains a test value is **withheld** (recorded
+and aborted, `REASON_WITHHELD`): the test values reach the target site and
+nobody else, also outside the lab.
+
+| Code | Severity | When | Evidence |
+| --- | --- | --- | --- |
+| `page-url-sent-to-third-party` | high (advertising, analytics, social, session recording); medium for other or unknown hosts | a test value plain, URL-encoded or base64 in a third-party request: the full page URL is shared | vendor, category, host(s), parameter names, formats, test fields, where (url/body) |
+| `hashed-data-sent-to-third-party` | high | a hash of a test value in a third-party request ("advanced matching") | as above |
+| `personal-data-in-third-party-request` | medium | normal visit: an e-mail-like / phone-like value in a third-party URL | vendor, category, host, kind (email/phone), parameter names |
+
+One finding per vendor (or host if not in the catalogue), at most 10 per
+code. Third parties are told apart by registrable domain as in
+`privacy-trackers`. If a redirect drops the query, the test values cannot be
+followed and the three canary checks are skipped with that reason.
+
+Limits: only the given page; nothing typed into forms; other hashes
+(SHA-1, salted), encryption or values split across requests are not
+recognised; the `Referer` header is not checked (browsers send only the
+origin by default); a site may behave differently for a headless browser.
+
+## `privacy-notice` (S4-03): privacy notice, cookie information, contact details
+
+Passive, **no browser**. One `GET` of the page through `safe_get` (redirects
+followed as by a visitor, 512 KB of HTML), parsed with the standard
+library's `HTMLParser` (`scanners/page_html.py`; nothing is executed).
+
+- Privacy / cookie policy links: link text contains a word from
+  `scanners/data/privacy/notice.json` as whole words ("privacy", "privacy
+  notice", "data protection", "cookie policy", "cookies", ...), or the link
+  path contains one (`privacy`, `data-protection`, `gdpr`, `cookie`), or
+  `<link rel="privacy-policy">`. `#…` and `javascript:` links do not count
+  (cookie-settings buttons). A broken data file fails the scan before any
+  request.
+- At most **2** policy pages are fetched once each (one privacy page first,
+  then one cookie page), **same host only**, redirects followed by us on the
+  same host (at most 2 hops). Links to other hosts (hosted policy services,
+  other subdomains) are recorded, not fetched. Content signals (whole words):
+  "personal data", "your rights" and similar, "ICO" / "Information
+  Commissioner", "cookies"; contact details in the policy.
+- Contact details: a `mailto:` / `tel:` link, an e-mail address or UK-style
+  phone number in the text, or a contact page link. Only *whether* they
+  exist is kept, never the value.
+
+| Code | Severity | When |
+| --- | --- | --- |
+| `privacy-policy-not-found` | medium | no privacy policy link found |
+| `privacy-policy-unreachable` | medium | a privacy link exists, but the page answers 4xx/5xx or the request fails |
+| `cookie-information-not-found` | low | no cookie policy link, and the policy read does not mention cookies (or there is no policy at all) |
+| `contact-details-not-found` | low | no e-mail, phone or contact link on the page or in the policy read |
+| `rights-or-ico-not-mentioned` | info | the policy read mentions neither people's rights nor the ICO (or one of them; the evidence lists which) |
+
+**Limits.** Pages built by JavaScript (scripts and almost no text, an empty
+framework root such as `#root`/`#__next`, or a "please enable JavaScript"
+note) may have no links in their HTML: then the link, contact and cookie
+checks are **skipped with that reason**, never reported as "not found". A
+policy page built by JavaScript is not used for content signals. English
+words only. A word check says nothing about whether a notice is complete,
+correct or lawful; texts say "we could not find" and "check with your
+privacy adviser".
+
+## `insecure-forms` (S4-03): forms that send data without encryption
+
+Passive, **no browser**, one `GET` of the page (no other page; no form is
+filled in or submitted). Each `<form>`'s action is resolved against the page
+(`<base href>` honoured).
+
+| Code | When |
+| --- | --- |
+| `form-sends-over-http` | the action is `http://` while the page is HTTPS, or the action is written as an absolute `http://` URL (it would stay unencrypted after the page moves to HTTPS) |
+| `form-page-over-http` | the page with the form is itself served over `http://` |
+
+Severity per form from the field **types**: `password`, `email`, `tel` or a
+name field (`autocomplete` name/given-name/family-name, or a `name`/`id`
+such as `first_name`, `surname`, `fullName`) → high; others → medium.
+Hidden fields are not counted; forms with no visitor field and
+`method="dialog"` are ignored. Evidence: form number, action as host + path
+(no query), method, field types (`text (name)` for a name field); never
+field names or values. Forms added by scripts are not seen
+(`forms-built-by-scripts`, always skipped).
+
+**Browser-free scanners and Railway.** `cookie-flags`, `privacy-notice` and
+`insecure-forms` need no Chromium and no custom seccomp profile, so they run
+in any container, including the web container and a Railway service without
+the profile (see the open point in `docs/security-model.md`). Until the
+browser scanners are confirmed on Railway, these still give a privacy check
+there; they also cost far less time and memory (one to three `GET`s instead
+of a browser).
+
+Tests: `tests/test_scanner_privacy_data_leaks.py` (matching in every form,
+false positives with near-identical values, inspectors, analysis,
+withholding, no test value in any output, log or stored scan; no browser),
+`tests/test_scanner_privacy_notice.py`, `tests/test_scanner_insecure_forms.py`
+(HTTP mocked), `tests/test_privacy_leaks_browser.py` (real Chromium:
+inspector sees URLs and beacon bodies, withheld requests are never fetched,
+the lab's JavaScript SHA-256 matches Python's; every lab scenario through a
+real local server). Browser tests run in the worker; the rest also in web:
+
+```powershell
+docker compose exec -T worker python manage.py test tests.test_privacy_leaks_browser
+```
+
+Lab scenarios (S4-03, files in `lab/privacy-lab/site/`, no compose change;
+in lab mode only `privacy-lab` is contacted, so the test values never reach
+a real server):
+
+| Page | Content | Expected |
+| --- | --- | --- |
+| `/leaky/` | a Meta-style pixel sends `location.href` as `dl`; a TikTok-style beacon POSTs the SHA-256 of the e-mail address in the page URL | `privacy-data-leaks`: `page-url-sent-to-third-party` (high), `hashed-data-sent-to-third-party` (high) |
+| `/has-policy/` | privacy notice and cookie policy links (same site), contact link and e-mail; the notice mentions personal data, rights, the ICO, cookies | no `privacy-notice` finding |
+| `/no-policy/` | no policy link, no contact details | `privacy-policy-not-found`, `cookie-information-not-found`, `contact-details-not-found` |
+| `/broken-policy/` | privacy link to a page that does not exist (404); phone and e-mail shown | `privacy-policy-unreachable` |
+| `/http-form/` | login form (email + password) with action `http://privacy-lab/...`, and a newsletter form; the lab is served over plain http | `insecure-forms`: `form-sends-over-http` (high), `form-page-over-http` (high, medium) |
+
+The lab has no HTTPS, so "https page with an http action" is covered by the
+unit tests (`tests/test_scanner_insecure_forms.py`); in the lab the hard-coded
+`http://` action gives the same code.
+
+```powershell
+docker compose --profile lab up -d privacy-lab
+docker compose run --rm -T -e SCAN_ALLOW_PRIVATE_TARGETS=True worker python manage.py scan http://privacy-lab/leaky/ --scanner privacy-data-leaks --user <lab-user>
+docker compose run --rm -T -e SCAN_ALLOW_PRIVATE_TARGETS=True web python manage.py scan http://privacy-lab/no-policy/ --scanner privacy-notice --user <lab-user>
+docker compose run --rm -T -e SCAN_ALLOW_PRIVATE_TARGETS=True web python manage.py scan http://privacy-lab/http-form/ --scanner insecure-forms --user <lab-user>
 docker compose stop privacy-lab
 ```
 

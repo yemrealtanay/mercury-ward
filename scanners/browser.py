@@ -1,7 +1,7 @@
-"""Load a page in a real browser and record what it requests (S4-01, S4-02).
+"""Load a page in a real browser and record what it requests (S4-01, S4-02, S4-03).
 
 Shared browser layer for the privacy scanners (privacy-trackers, the
-consent-banner check privacy-consent, S4-03 later). The scanned site's
+consent-banner check privacy-consent, privacy-data-leaks). The scanned site's
 JavaScript runs on our server, so the browser is treated as hostile:
 
 * **Chromium never touches the network itself.** Every request of the page,
@@ -67,6 +67,20 @@ cookie or storage carried over); all runs together share one time budget
 Lab mode (``allowed_hosts``): every request to another host is recorded and
 aborted, so a lab scan never contacts Google, Meta or any other real server.
 
+Request inspector (S4-03, ``inspector`` argument of :func:`capture_page`): a
+callback that sees every request the page makes **before** it is sanitised,
+refused or aborted: the full URL (query values included), the method and, for
+requests with a body (``POST`` beacons, form posts, which are never sent), at
+most :data:`MAX_INSPECT_BODY_BYTES` of the body. Redirect hops and WebSocket
+URLs are passed too. This is the only place where query values and bodies are
+visible, and only in memory: the browser layer keeps nothing of what it hands
+to the inspector, and the inspector must not keep values either
+(privacy-data-leaks only records where a match was seen). If the inspector
+returns ``True`` the request is **not sent** (recorded and aborted with
+:data:`REASON_WITHHELD`): privacy-data-leaks uses this so its test values
+never reach a third party. An exception in the inspector is logged by type
+only and never stops the capture.
+
 :func:`capture_page` is the entry point; tests replace :data:`fetch_once`'s
 role with the ``fetcher`` argument to serve local pages without a network.
 """
@@ -100,6 +114,8 @@ LAUNCH_TIMEOUT_SECONDS = 20.0
 MAX_COOKIES = 300
 MAX_PATH_CHARS = 300
 MAX_QUERY_NAMES = 20
+#: Bytes of a request body handed to the inspector (S4-03); the rest is ignored.
+MAX_INSPECT_BODY_BYTES = 64 * 1024
 
 # Consent interaction (S4-02).
 MAX_CLICKS = 2
@@ -164,6 +180,7 @@ REASON_REDIRECTS = "too many redirects"
 REASON_WEBSOCKET = "WebSocket connections are not opened"
 REASON_NAVIGATION = "not loaded: the click navigated away from the page"
 REASON_POPUP = "not loaded: popups are closed"
+REASON_WITHHELD = "not sent: it contained the scanner's test values"
 
 LIMIT_TIME = "time-limit"
 LIMIT_REQUESTS = "request-limit"
@@ -191,6 +208,11 @@ class FetchedResource:
 #: ``fetcher(url, timeout) -> FetchedResource``; one hop, no redirects.
 #: Raises ScannerValidationError for a refused host, ScannerRunError otherwise.
 Fetcher = Callable[[str, float], FetchedResource]
+
+#: ``inspector(url, method, body) -> withhold``: sees every request before it is
+#: sanitised (S4-03). ``body`` is None or at most MAX_INSPECT_BODY_BYTES bytes.
+#: In memory only; it must not store values. A true result means "do not send".
+Inspector = Callable[[str, str, Optional[bytes]], Optional[bool]]
 
 
 def fetch_once(url: str, timeout: float) -> FetchedResource:
@@ -389,6 +411,16 @@ def _cookie_from_browser(raw: Dict, header_cookies: set, now: float) -> Captured
     )
 
 
+def _post_body(request) -> Optional[bytes]:
+    """The request body for the inspector (None for GET or if unreadable)."""
+    try:
+        if request.method.upper() == "GET":
+            return None
+        return request.post_data_buffer
+    except Exception:  # pragma: no cover - defensive
+        return None
+
+
 # ---------------------------------------------------------------------------
 # Capture
 # ---------------------------------------------------------------------------
@@ -397,9 +429,11 @@ class _Session:
     """State of one capture: counters, limits and the request log."""
 
     def __init__(self, capture: PageCapture, *, fetcher: Fetcher, deadline: float,
-                 max_requests: int, allowed_hosts: Optional[frozenset]):
+                 max_requests: int, allowed_hosts: Optional[frozenset],
+                 inspector: Optional[Inspector] = None):
         self.capture = capture
         self.fetcher = fetcher
+        self.inspector = inspector
         self.deadline = deadline
         self.max_requests = max_requests
         self.allowed_hosts = allowed_hosts
@@ -415,6 +449,21 @@ class _Session:
 
     def remaining(self) -> float:
         return self.deadline - time.monotonic()
+
+    def inspect(self, url: str, method: str, body: Optional[bytes] = None) -> bool:
+        """Hand one request to the inspector (S4-03); True = do not send it.
+
+        Nothing of ``url`` or ``body`` is kept here.
+        """
+        if self.inspector is None:
+            return False
+        if body is not None:
+            body = bytes(body[:MAX_INSPECT_BODY_BYTES])
+        try:
+            return bool(self.inspector(url, method.upper()[:10], body))
+        except Exception as exc:  # never let the inspector break the capture
+            logger.debug("request inspector failed: %s", type(exc).__name__)
+            return False
 
     def limit(self, name: str) -> None:
         if name not in self.capture.limits_hit:
@@ -485,6 +534,10 @@ class _Session:
                 self.record(current, method, resource_type, frame, "redirected",
                             status=resource.status)
                 current = urljoin(current, location)
+                if self.inspect(current, method):  # the next hop is a request of its own
+                    self.record(current, method, resource_type, frame, "aborted",
+                                REASON_WITHHELD)
+                    return None, current
                 continue
             if resource.truncated:
                 self.record(current, method, resource_type, frame, "aborted", REASON_TOO_LARGE,
@@ -516,9 +569,14 @@ class _Session:
             except Exception:  # pragma: no cover - defensive
                 popup = False
         scheme = urlsplit(url).scheme.lower()
+        withhold = scheme in ("http", "https") and self.inspect(url, method, _post_body(request))
         try:
             if scheme in ("data", "blob"):
                 await route.continue_()  # stays inside the browser, no network
+                return
+            if withhold:
+                self.record(url, method, resource_type, frame, "aborted", REASON_WITHHELD)
+                await route.abort("blockedbyclient")
                 return
             if self.closed:
                 await route.abort()
@@ -554,6 +612,7 @@ class _Session:
                 pass
 
     async def handle_websocket(self, ws) -> None:
+        self.inspect(ws.url, "GET")
         self.record(ws.url, "GET", "websocket", "", "aborted", REASON_WEBSOCKET)
         try:
             await ws.close()
@@ -969,7 +1028,8 @@ async def _capture_runs(url: str, *, fetcher: Fetcher, total_seconds: float, run
                         allowed_hosts: Optional[frozenset],
                         strategies: Sequence[Optional[str]],
                         rules: Optional[Dict],
-                        skip_without_banner: bool = False) -> List[PageCapture]:
+                        skip_without_banner: bool = False,
+                        inspector: Optional[Inspector] = None) -> List[PageCapture]:
     try:
         from playwright.async_api import async_playwright
     except ImportError as exc:
@@ -1002,7 +1062,8 @@ async def _capture_runs(url: str, *, fetcher: Fetcher, total_seconds: float, run
                         stop_detail="the time budget for all runs was used")
                 continue
             session = _Session(capture, fetcher=fetcher, deadline=started + budget,
-                               max_requests=max_requests, allowed_hosts=allowed_hosts)
+                               max_requests=max_requests, allowed_hosts=allowed_hosts,
+                               inspector=inspector)
             # The page itself first (redirects followed and checked hop by
             # hop), so the browser loads the final URL and relative links
             # resolve correctly. Nothing is launched if it cannot be loaded.
@@ -1059,18 +1120,20 @@ def capture_page(url: str, *, fetcher: Optional[Fetcher] = None,
                  total_seconds: float = MAX_TOTAL_SECONDS,
                  max_requests: int = MAX_REQUESTS,
                  settle_seconds: float = SETTLE_SECONDS,
-                 allowed_hosts: Optional[Iterable[str]] = None) -> PageCapture:
+                 allowed_hosts: Optional[Iterable[str]] = None,
+                 inspector: Optional[Inspector] = None) -> PageCapture:
     """Load ``url`` once (no interaction) and return what the page requested.
 
     ``allowed_hosts`` (lab mode): only these hosts are fetched; every other
-    request is recorded and aborted. Raises :class:`BrowserUnavailable` if
-    Chromium cannot start with its sandbox. The browser is closed before this
-    returns or raises.
+    request is recorded and aborted. ``inspector`` (S4-03) sees every request
+    of the page before it is sanitised and may withhold it (see the module
+    docstring). Raises :class:`BrowserUnavailable` if Chromium cannot start
+    with its sandbox. The browser is closed before this returns or raises.
     """
     coroutine = _capture_runs(url, fetcher=fetcher or fetch_once, total_seconds=total_seconds,
                               run_seconds=total_seconds, max_requests=max_requests,
                               settle_seconds=settle_seconds, allowed_hosts=_allowed(allowed_hosts),
-                              strategies=[None], rules=None)
+                              strategies=[None], rules=None, inspector=inspector)
     hard_limit = total_seconds + settle_seconds + LAUNCH_TIMEOUT_SECONDS + 10
     return _run_sync(coroutine, hard_limit)[0]
 
