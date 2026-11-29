@@ -23,7 +23,7 @@
     <tbody>
       {% for scan in scans %}
       <tr>
-        <td>{{ scan.display_name }}</td>
+        <td><a href="{% url 'web:scan-detail' scan.id %}">{{ scan.display_name }}</a></td>
         <td><span class="chip chip-status-{{ scan.status }}">{{ scan.get_status_display }}</span></td>
         <td>{{ scan.created_at|date:"j M Y, H:i" }}</td>
       </tr>
@@ -31,6 +31,30 @@
     </tbody>
   </table>
   {% endif %}
+</section>
+
+<section class="panel" id="checks">
+  <h2>Individual checks</h2>
+  <p>Run one check on its own. Deeper checks need verified ownership (see below).</p>
+  <ul class="check-list">
+    {% for check in checks %}
+    <li>
+      <div>
+        <span class="check-name">{{ check.name }}</span>
+        {% if check.is_active %}<span class="chip chip-info">Deeper check</span>{% endif %}
+        {% if not check.available %}<span class="hint">{{ check.reason }}</span>{% endif %}
+      </div>
+      {% if check.available %}
+      <form method="post" action="{% url 'web:domain-check-start' domain.hostname check.slug %}">
+        {% csrf_token %}
+        <button type="submit" class="btn-ghost">Run</button>
+      </form>
+      {% else %}
+      <button type="button" class="btn-ghost" disabled aria-disabled="true">Run</button>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
 </section>
 
 <section class="panel" id="verify">

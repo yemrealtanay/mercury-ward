@@ -3,8 +3,9 @@
 * :func:`clean_hostname`: what a user may add (a public, plain hostname).
 * :func:`detect_provider`: which DNS provider hosts the zone, from its NS
   records, so the verification panel can show the right guide.
-* :func:`start_quick_check`: start every passive scanner on a domain, through
-  the same policy gate, audit log and queue as the API.
+* :func:`start_scan` / :func:`start_quick_check`: start one scanner, or every
+  passive one, on a domain through the same policy gate, audit log and queue
+  as the API.
 * :func:`send_web_person_email`: the "send to my web person" e-mail, to the
   one address the user typed, never to anyone else.
 
@@ -226,51 +227,75 @@ class QuickCheckResult:
     refused: List[Tuple[str, str]] = field(default_factory=list)
 
 
-def start_quick_check(user, hostname: str) -> QuickCheckResult:
-    """Queue every passive scanner for ``hostname`` (same steps as the scan API).
+class StartRefused(Exception):
+    """A scan was not started; the message is safe to show to the user."""
 
-    Each scan is validated by its scanner, passes ``assert_scan_allowed``,
-    is audit-logged as ``scan_requested`` and is queued after commit. A
-    scanner that already has a queued or running scan by this user for this
-    host is not started again.
-    """
-    result = QuickCheckResult()
-    operator = user.get_username()
-    target = Target(kind=Target.Kind.DOMAIN, value=hostname, name=hostname)
-    busy = set(Scan.objects.filter(
+
+def _busy_scanners(user, hostname: str) -> set:
+    return set(Scan.objects.filter(
         user=user, target__kind=Target.Kind.DOMAIN, target__value=hostname,
         status__in=[Scan.Status.QUEUED, Scan.Status.RUNNING],
     ).values_list("scanner", flat=True))
-    saved_target = None
+
+
+def start_scan(user, hostname: str, slug: str) -> Scan:
+    """Start one scanner on one domain, with the same steps as the scan API.
+
+    The scanner validates the target, ``assert_scan_allowed`` decides
+    (re-checking the TXT record for an active scanner), the request is
+    audit-logged (``scan_requested`` or ``scan_rejected``) and the scan is
+    queued after commit. Raises :class:`StartRefused` otherwise.
+    """
+    operator = user.get_username()
+    if not scanners.has(slug):
+        raise StartRefused("Unknown check.")
+    scanner = scanners.get(slug)()
+    if not scanner.supports(Target.Kind.DOMAIN):
+        raise StartRefused("This check cannot run on a domain.")
+
+    def refuse(message: str, shown: str) -> StartRefused:
+        AuditLog.record(AuditLog.Event.SCAN_REJECTED, target_value=hostname, scanner=slug,
+                        operator=operator, detail=f"web: {message}")
+        return StartRefused(shown)
+
+    target = Target(kind=Target.Kind.DOMAIN, value=hostname, name=hostname)
+    try:
+        scanner.validate(target)
+    except ScannerValidationError as exc:
+        raise refuse(str(exc), f"The check cannot run on {hostname}: {exc}") from None
+    saved, _ = Target.objects.get_or_create(
+        kind=Target.Kind.DOMAIN, value=hostname, defaults={"name": hostname})
+    try:
+        assert_scan_allowed(scanner, saved, user, recheck_dns=True)
+    except ScanNotAllowed as exc:
+        raise refuse(str(exc), str(exc)) from None
+    scan = Scan.objects.create(target=saved, scanner=slug, user=user,
+                               requested_by=operator[:255])
+    AuditLog.record(AuditLog.Event.SCAN_REQUESTED, scan=scan)
+    try:
+        enqueue_scan(scan)
+    except Exception:  # broker down: enqueue_scan marked the scan failed
+        raise StartRefused("The check was saved but could not be queued. "
+                           "Please try again later.") from None
+    return scan
+
+
+def start_quick_check(user, hostname: str) -> QuickCheckResult:
+    """Start every passive domain scanner on ``hostname`` (see :func:`start_scan`).
+
+    A scanner that already has a queued or running scan by this user for this
+    host is not started again.
+    """
+    result = QuickCheckResult()
+    busy = _busy_scanners(user, hostname)
     for slug in passive_domain_scanners():
         if slug in busy:
             result.already_running.append(slug)
             continue
-        scanner = scanners.get(slug)()
         try:
-            scanner.validate(target)
-        except ScannerValidationError as exc:
-            AuditLog.record(AuditLog.Event.SCAN_REJECTED, target_value=hostname, scanner=slug,
-                            operator=operator, detail=f"web quick check: {exc}")
+            start_scan(user, hostname, slug)
+        except StartRefused as exc:
             result.refused.append((slug, str(exc)))
-            continue
-        if saved_target is None:
-            saved_target, _ = Target.objects.get_or_create(
-                kind=Target.Kind.DOMAIN, value=hostname, defaults={"name": hostname})
-        try:
-            assert_scan_allowed(scanner, saved_target, user, recheck_dns=True)
-        except ScanNotAllowed as exc:
-            AuditLog.record(AuditLog.Event.SCAN_REJECTED, target_value=hostname, scanner=slug,
-                            operator=operator, detail=f"web quick check: {exc}")
-            result.refused.append((slug, str(exc)))
-            continue
-        scan = Scan.objects.create(target=saved_target, scanner=slug, user=user,
-                                   requested_by=operator[:255])
-        AuditLog.record(AuditLog.Event.SCAN_REQUESTED, scan=scan)
-        try:
-            enqueue_scan(scan)
-        except Exception:  # broker down: enqueue_scan marked the scan failed
-            result.refused.append((slug, "the scan could not be queued"))
             continue
         result.started.append(slug)
     return result

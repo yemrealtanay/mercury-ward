@@ -38,7 +38,7 @@ from apps.scans.models import DomainVerification, Scan, Target
 from scanners.registry import scanners
 
 from . import domains as dom
-from . import ratelimit
+from . import ratelimit, views_scans
 from .models import Domain
 
 logger = logging.getLogger("apps.web.domains")
@@ -171,6 +171,7 @@ def domain_detail(request, hostname):
         "passive_count": len(dom.passive_domain_scanners()),
         "active_scanners": active,
         "web_person_form": WebPersonForm(),
+        "checks": views_scans.scanner_options(request.user, domain.hostname),
     }
     return render(request, "web/domain_detail.html", context)
 
