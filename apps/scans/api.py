@@ -11,7 +11,9 @@ False (local development only). The POST view is CSRF-exempt because it only
 accepts ``Content-Type: application/json`` (anything else is a 415), which a
 plain HTML form cannot send cross-origin without a preflight; the scan belongs to the logged-in user (``Scan.user``) and the
 operator name comes from the session, not from the body. Every POST, accepted
-or rejected (including 401 and malformed bodies), is audit-logged.
+or rejected (including 401 and malformed bodies), is audit-logged. A POST over
+the per-account, per-target or per-IP scan limit (``apps.core.ratelimit``)
+gets a 429.
 """
 
 from __future__ import annotations
@@ -24,6 +26,8 @@ from django.http import HttpRequest, JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
 
+from apps.core import ratelimit
+from apps.core.clientip import client_ip
 from scanners import ScannerValidationError
 from scanners.registry import scanners
 
@@ -33,6 +37,7 @@ from .models import (
     Scan,
     Target,
     bare_https_hostname,
+    normalize_hostname,
     normalize_target_value,
 )
 from .policy import ScanNotAllowed, assert_scan_allowed
@@ -233,6 +238,17 @@ def create_scan(request: HttpRequest) -> JsonResponse:
         assert_scan_allowed(scanner, target, request.user, recheck_dns=True)
     except ScanNotAllowed as exc:
         return reject(str(exc), status=403)
+
+    # W-05: per-account, per-target and per-IP limits, shared with the web
+    # interface (one quota, whichever way a scan is started).
+    refused = ratelimit.allow_scans(
+        user_id=request.user.pk if request.user.is_authenticated else None,
+        hostname=normalize_hostname(target.value) or target.value,
+        ip=client_ip(request),
+    )
+    if refused:
+        status = 503 if refused == ratelimit.UNAVAILABLE else 429
+        return reject(ratelimit.SCAN_LIMIT_MESSAGES[refused], status=status)
 
     scan = Scan.objects.create(
         target=target,

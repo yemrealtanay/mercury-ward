@@ -10,9 +10,7 @@
     <p class="sub">Log in to check your websites.</p>
 
     {% if locked %}
-    <p class="notice notice-error" role="alert">
-      Too many failed attempts for this account. Please try again in {{ lockout_minutes }} minutes.
-    </p>
+    <p class="notice notice-error" role="alert">{{ lock_message }}</p>
     {% elif form.non_field_errors %}
     <div class="notice notice-error" role="alert">
       {% for error in form.non_field_errors %}{{ error }}{% endfor %}

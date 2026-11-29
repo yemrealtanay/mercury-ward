@@ -17,7 +17,9 @@ Rules kept here:
 * The web-person e-mail goes only to the address typed in the form, is
   rate-limited and states who asked and what the record allows.
 * All state changes are POST with CSRF; the DNS check, the e-mail and the
-  quick check are rate-limited (W-05 replaces these with shared limits).
+  quick check are rate-limited. Since W-05 the counters are shared by all
+  processes (Redis), and every scan also counts against the per-user,
+  per-target and per-IP limits of :mod:`apps.core.ratelimit`.
 """
 
 from __future__ import annotations
@@ -33,12 +35,14 @@ from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
+from apps.core import ratelimit
+from apps.core.clientip import client_ip
 from apps.scans import verification
 from apps.scans.models import DomainVerification, Scan, Target
 from scanners.registry import scanners
 
 from . import domains as dom
-from . import ratelimit, views_scans
+from . import views_scans
 from .models import Domain
 
 logger = logging.getLogger("apps.web.domains")
@@ -189,6 +193,14 @@ def quick_check(request, hostname):
         _rate_limited(request, "A quick check for this domain was started recently. "
                                "Please wait a few minutes before starting another.")
         return redirect(_detail_url(domain))
+    wanted = [slug for slug in dom.passive_domain_scanners()
+              if slug not in dom._busy_scanners(request.user, domain.hostname)]
+    if wanted:
+        refused = ratelimit.allow_scans(user_id=request.user.pk, hostname=domain.hostname,
+                                        ip=client_ip(request), amount=len(wanted))
+        if refused:
+            _rate_limited(request, ratelimit.SCAN_LIMIT_MESSAGES[refused])
+            return redirect(_detail_url(domain))
     result = dom.start_quick_check(request.user, domain.hostname)
     if result.started:
         messages.success(request, f"Quick check started: {len(result.started)} checks are "

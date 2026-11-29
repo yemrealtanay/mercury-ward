@@ -23,6 +23,8 @@ from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
+from apps.core import ratelimit
+from apps.core.clientip import client_ip
 from apps.scans.api import serialize_scan
 from apps.scans.models import DomainVerification, Scan, Target
 from reports import ReportNotReady, report_summary
@@ -32,7 +34,6 @@ from scanners.redact import redact_text
 from scanners.registry import scanners
 
 from . import domains as dom
-from . import ratelimit
 from .models import Domain
 
 SEVERITY_ORDER = technical_report.SEVERITY_ORDER
@@ -85,6 +86,11 @@ def start(request, hostname, slug):
         return redirect(back)
     if slug in dom._busy_scanners(request.user, domain.hostname):
         messages.info(request, "This check is already running for this website.")
+        return redirect(back)
+    refused = ratelimit.allow_scans(user_id=request.user.pk, hostname=domain.hostname,
+                                    ip=client_ip(request))
+    if refused:
+        messages.error(request, ratelimit.SCAN_LIMIT_MESSAGES[refused])
         return redirect(back)
     try:
         scan = dom.start_scan(request.user, domain.hostname, slug)

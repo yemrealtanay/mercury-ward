@@ -27,11 +27,11 @@ from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
+from apps.core import ratelimit
 from apps.scans.models import Scan
 from reports import REPORT_KINDS, ReportNotReady, available_reports, render_report
 from scanners.registry import scanners
 
-from . import ratelimit
 from .models import ReportFile
 from .tasks import enqueue_report_pdf
 

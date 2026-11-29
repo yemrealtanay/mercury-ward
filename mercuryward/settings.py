@@ -1,4 +1,5 @@
 import os
+import sys
 from pathlib import Path
 
 import dj_database_url
@@ -36,6 +37,39 @@ DATABASES = {
 }
 
 CELERY_BROKER_URL = os.environ.get('REDIS_URL', 'redis://localhost:6379/0')
+
+
+def _cache_url(broker_url: str) -> str:
+    """Redis URL for the cache: WEB_CACHE_URL, else the broker's server, database 1.
+
+    The cache gets its own Redis database so that clearing it (``cache.clear()``
+    is FLUSHDB) can never drop queued Celery tasks in database 0.
+    """
+    explicit = os.environ.get('WEB_CACHE_URL', '').strip()
+    if explicit:
+        return explicit
+    from urllib.parse import urlsplit, urlunsplit
+    parts = urlsplit(broker_url)
+    return urlunsplit((parts.scheme, parts.netloc, '/1', parts.query, ''))
+
+
+# Rate-limit and login-failure counters (W-05) are shared by every web and
+# worker process through Redis. The test runner uses a local-memory cache, so
+# tests never need Redis and never clear a real one.
+TESTING = len(sys.argv) > 1 and sys.argv[1] == 'test'
+if TESTING:
+    CACHES = {'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
+                          'LOCATION': 'mercuryward-tests'}}
+else:
+    CACHES = {
+        'default': {
+            'BACKEND': 'django.core.cache.backends.redis.RedisCache',
+            'LOCATION': _cache_url(CELERY_BROKER_URL),
+            'KEY_PREFIX': 'mw',
+            'TIMEOUT': 300,
+            'OPTIONS': {'socket_connect_timeout': 2, 'socket_timeout': 2},
+        }
+    }
 CELERY_RESULT_BACKEND = CELERY_BROKER_URL
 CELERY_ACCEPT_CONTENT = ['json']
 CELERY_TASK_SERIALIZER = 'json'
@@ -209,9 +243,25 @@ SESSION_COOKIE_SAMESITE = 'Lax'
 CSRF_COOKIE_SAMESITE = 'Lax'
 SESSION_COOKIE_AGE = 12 * 60 * 60
 
-# Failed-login limit per username (apps/web/throttle.py).
+# Failed-login limits for the web and the admin login (apps/web/throttle.py):
+# per username, and per client IP address.
 WEB_LOGIN_MAX_FAILURES = int(os.environ.get('WEB_LOGIN_MAX_FAILURES', '5'))
+WEB_LOGIN_MAX_FAILURES_PER_IP = int(os.environ.get('WEB_LOGIN_MAX_FAILURES_PER_IP', '30'))
 WEB_LOGIN_LOCKOUT_SECONDS = int(os.environ.get('WEB_LOGIN_LOCKOUT_SECONDS', '900'))
+
+# Number of our own proxies in front of the app that append the client address
+# to X-Forwarded-For (apps/core/clientip.py). 0 = use REMOTE_ADDR only. Set to 1
+# on Railway only after checking that its edge appends to the header.
+WEB_TRUSTED_PROXY_HOPS = int(os.environ.get('WEB_TRUSTED_PROXY_HOPS', '0'))
+
+# Scans started per hour (web interface and API, apps/core/ratelimit.py):
+# per account, per target hostname (all accounts together) and per client IP.
+# The test runner's cache lives as long as the process, across tests, so the
+# defaults there are high; the tests of these limits set their own values.
+_SCAN_LIMIT_SCALE = 1000 if TESTING else 1
+SCAN_LIMIT_PER_USER = int(os.environ.get('SCAN_LIMIT_PER_USER', 120 * _SCAN_LIMIT_SCALE))
+SCAN_LIMIT_PER_TARGET = int(os.environ.get('SCAN_LIMIT_PER_TARGET', 60 * _SCAN_LIMIT_SCALE))
+SCAN_LIMIT_PER_IP = int(os.environ.get('SCAN_LIMIT_PER_IP', 240 * _SCAN_LIMIT_SCALE))
 
 # E-mail (W-02 "send to my web person"; later W-06/W-07 notifications).
 # In DEBUG mails go to files in WEB_EMAIL_FILE_PATH, not to the console, so a
