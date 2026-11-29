@@ -411,9 +411,13 @@ class PageSafetyTests(DomainTestCase):
 
     @override_settings(SECURE_HSTS_SECONDS=31536000)
     def test_headers_are_clean_and_no_inline_code(self):
+        # A fresh client: SecurityMiddleware reads SECURE_HSTS_SECONDS when it
+        # is first built, and setUp's requests built it before the override.
+        client = Client()
+        client.force_login(self.alice)
         checker = NoInlineCodeTests()
         for path in [reverse("web:domains"), self.url("web:domain-detail")]:
-            response = self.client.get(path, secure=True)
+            response = client.get(path, secure=True)
             self.assertEqual(response.status_code, 200, path)
             findings = check_headers(dict(response.headers.items()),
                                      url=f"https://testserver{path}")
