@@ -164,3 +164,51 @@ SCAN_API_REQUIRE_AUTH = _env_bool('SCAN_API_REQUIRE_AUTH', not DEBUG)
 SCANNER_USER_AGENT = os.environ.get(
     'SCANNER_USER_AGENT', 'Mercuryward/0.1 (+https://mercuryward.co.uk)'
 )
+
+
+# --- web ---------------------------------------------------------------------
+# Server-rendered interface (apps/web, Sprint 5). Only web settings below.
+INSTALLED_APPS += ['apps.web']
+# Content-Security-Policy and Permissions-Policy (Django 5.2 has no built-in CSP).
+MIDDLEWARE += ['apps.web.middleware.SecurityHeadersMiddleware']
+
+LOGIN_URL = 'web:login'
+LOGIN_REDIRECT_URL = 'web:home'
+LOGOUT_REDIRECT_URL = 'web:login'
+
+# Our own pages must pass our own http-headers checks. HSTS is sent on HTTPS
+# responses only; it is off in DEBUG so a local browser never pins localhost.
+def _hsts_default(debug):
+    """HSTS max-age when WEB_HSTS_SECONDS is not set: off in DEBUG, one year otherwise."""
+    return 0 if debug else 31536000
+
+
+SECURE_HSTS_SECONDS = int(os.environ.get('WEB_HSTS_SECONDS', _hsts_default(DEBUG)))
+SECURE_HSTS_INCLUDE_SUBDOMAINS = _env_bool('WEB_HSTS_INCLUDE_SUBDOMAINS', False)
+SECURE_CONTENT_TYPE_NOSNIFF = True
+SECURE_REFERRER_POLICY = 'same-origin'
+X_FRAME_OPTIONS = 'DENY'
+
+# Behind Railway's TLS proxy: trust its X-Forwarded-Proto header so Django
+# knows the request was HTTPS (HSTS, secure redirects). Only set this when a
+# proxy that overwrites the header is in front; otherwise clients could fake it.
+if _env_bool('WEB_BEHIND_TLS_PROXY', False):
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+SECURE_SSL_REDIRECT = _env_bool('WEB_SSL_REDIRECT', False)
+SECURE_REDIRECT_EXEMPT = [r'^healthz$']
+CSRF_TRUSTED_ORIGINS = [
+    o.strip() for o in os.environ.get('WEB_CSRF_TRUSTED_ORIGINS', '').split(',') if o.strip()
+]
+
+# Cookies: HttpOnly, SameSite=Lax, Secure outside DEBUG; sessions last 12 hours.
+SESSION_COOKIE_SECURE = _env_bool('WEB_SECURE_COOKIES', not DEBUG)
+CSRF_COOKIE_SECURE = SESSION_COOKIE_SECURE
+SESSION_COOKIE_HTTPONLY = True
+CSRF_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = 'Lax'
+CSRF_COOKIE_SAMESITE = 'Lax'
+SESSION_COOKIE_AGE = 12 * 60 * 60
+
+# Failed-login limit per username (apps/web/throttle.py).
+WEB_LOGIN_MAX_FAILURES = int(os.environ.get('WEB_LOGIN_MAX_FAILURES', '5'))
+WEB_LOGIN_LOCKOUT_SECONDS = int(os.environ.get('WEB_LOGIN_LOCKOUT_SECONDS', '900'))

@@ -1,0 +1,61 @@
+{% load static %}<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f6f9">
+  <meta name="referrer" content="same-origin">
+  <title>{% block title %}Mercuryward{% endblock %}</title>
+  <link rel="icon" type="image/svg+xml" href="{% static 'web/img/mark.svg' %}">
+  <link rel="preload" href="{% static 'web/fonts/inter-latin-400-normal.woff2' %}" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="{% static 'web/css/app.css' %}">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  {% block header %}
+  <header class="topbar">
+    <div class="wrap">
+      <a class="brand" href="{% url 'web:home' %}">
+        <img src="{% static 'web/img/mark.svg' %}" alt="" width="26" height="30">
+        <span>Mercuryward</span>
+      </a>
+      {% if user.is_authenticated %}
+      <nav class="nav" aria-label="Main">
+        <a href="{% url 'web:domains' %}"{% if active == 'domains' %} aria-current="page"{% endif %}>Domains</a>
+        <a href="{% url 'web:scans' %}"{% if active == 'scans' %} aria-current="page"{% endif %}>Scans</a>
+        <a href="{% url 'web:reports' %}"{% if active == 'reports' %} aria-current="page"{% endif %}>Reports</a>
+        <a href="{% url 'web:audit' %}"{% if active == 'audit' %} aria-current="page"{% endif %}>Audit log</a>
+      </nav>
+      <div class="account">
+        <span class="who">{{ user.get_username }}</span>
+        <form method="post" action="{% url 'web:logout' %}">
+          {% csrf_token %}
+          <button type="submit" class="btn-ghost">Log out</button>
+        </form>
+      </div>
+      {% endif %}
+    </div>
+  </header>
+  {% endblock %}
+
+  <main id="main">
+    <div class="wrap">
+      {% if messages %}
+      <ul class="messages">
+        {% for message in messages %}
+        <li class="notice{% if message.tags == 'error' %} notice-error{% endif %}">{{ message }}</li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+      {% block content %}{% endblock %}
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <span>Mercuryward · An Iceberg X initiative</span>
+      <span>An awareness tool. This is not a penetration test and not legal advice.</span>
+    </div>
+  </footer>
+</body>
+</html>

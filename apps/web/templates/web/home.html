@@ -1,0 +1,27 @@
+{% extends "web/base.html" %}
+{% block content %}
+<span class="eyebrow">Dashboard</span>
+<h1>Welcome, <em>{{ user.get_username }}</em></h1>
+<p class="lead">See what your website shares, find weak settings, and get clear next steps you can hand to your web team.</p>
+
+<div class="cards">
+  <a class="card" href="{% url 'web:domains' %}">
+    <span class="stat">{{ domain_count }}</span>
+    <h2>Domains</h2>
+    <p>{{ verified_count }} verified for deeper checks.</p>
+  </a>
+  <a class="card" href="{% url 'web:scans' %}">
+    <span class="stat">{{ scan_count }}</span>
+    <h2>Scans</h2>
+    <p>Checks you have started.</p>
+  </a>
+  <a class="card" href="{% url 'web:reports' %}">
+    <h2>Reports</h2>
+    <p>Plain-language and technical reports.</p>
+  </a>
+  <a class="card" href="{% url 'web:audit' %}">
+    <h2>Audit log</h2>
+    <p>What was requested and what ran.</p>
+  </a>
+</div>
+{% endblock %}

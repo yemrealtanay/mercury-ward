@@ -27,6 +27,17 @@ Mercuryward is MIT-licensed. Direct dependencies and how they are used:
 | Chromium runtime libraries and Liberation fonts (Debian packages: NSS, NSPR, ATK, CUPS, D-Bus, libdrm, GBM, xkbcommon, ALSA, X11/XCB libraries, Cairo, Expat, udev) | MPL-2.0 (NSS, NSPR), LGPL-2.1+ / LGPL-2.0+ (ATK, ALSA lib, Cairo, udev), Apache-2.0 (CUPS libs), AFL-2.1 / GPL-2.0+ (D-Bus lib), MIT (libdrm, Mesa GBM, xkbcommon, X11/XCB, Expat), SIL OFL-1.1 (Liberation fonts) | Shared libraries the browser links against, used unmodified |
 | Docker default seccomp profile (moby/profiles `seccomp/v0.3.0`, `4b8214fc4971e06172938a1f1554ccff6647ee80`) | Apache-2.0 | Base of `docker/chromium-seccomp.json` (worker only); one rule added for `clone`/`unshare`/`setns` |
 
+## Web interface assets
+
+Self-hosted in `apps/web/static/web/fonts/` (no third-party font requests, so the
+Content-Security-Policy can stay `font-src 'self'`). Latin subsets taken unmodified
+from the Fontsource npm packages; each licence text sits next to the files.
+
+| Component | Version | Licence | Notes |
+| --- | --- | --- | --- |
+| Inter | @fontsource/inter 5.3.0 | OFL-1.1 | Weights 400, 500, 600 (`LICENSE.Inter.txt`) |
+| Poppins | @fontsource/poppins 5.3.0 | OFL-1.1 | Weights 500, 600, 700 (`LICENSE.Poppins.txt`) |
+
 ## Scanning tools in the Docker image
 
 Downloaded at pinned versions from the official releases, checksum-verified in

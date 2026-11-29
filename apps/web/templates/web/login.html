@@ -1,0 +1,36 @@
+{% extends "web/base.html" %}
+{% load static %}
+{% block title %}Log in · Mercuryward{% endblock %}
+{% block content %}
+<div class="auth">
+  <form class="auth-card" method="post" action="{% url 'web:login' %}" novalidate>
+    {% csrf_token %}
+    <img class="mark" src="{% static 'web/img/mark.svg' %}" alt="" width="56" height="64">
+    <h1>Mercuryward</h1>
+    <p class="sub">Log in to check your websites.</p>
+
+    {% if locked %}
+    <p class="notice notice-error" role="alert">
+      Too many failed attempts for this account. Please try again in {{ lockout_minutes }} minutes.
+    </p>
+    {% elif form.non_field_errors %}
+    <div class="notice notice-error" role="alert">
+      {% for error in form.non_field_errors %}{{ error }}{% endfor %}
+    </div>
+    {% endif %}
+
+    <div class="field">
+      <label for="{{ form.username.id_for_label }}">Username</label>
+      {{ form.username }}
+      {{ form.username.errors }}
+    </div>
+    <div class="field">
+      <label for="{{ form.password.id_for_label }}">Password</label>
+      {{ form.password }}
+      {{ form.password.errors }}
+    </div>
+    <input type="hidden" name="next" value="{{ next }}">
+    <button type="submit" class="btn btn-block">Log in</button>
+  </form>
+</div>
+{% endblock %}
