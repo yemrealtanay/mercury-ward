@@ -8,6 +8,17 @@ Public interface used by the web UI (download page) and the CLI::
     available_reports(scan) -> list[tuple[str, str]]
     report_summary(scan) -> dict                 # S3-04, raises ReportNotReady
 
+Row helpers for the web UI (W-03/W-04), one finding or skipped check at a
+time; ``item`` is one element of ``serialize_scan(scan)["findings"]`` (or of
+``coverage["checks_skipped"]``)::
+
+    reports.business.finding_context(item) -> dict   # masked; library texts only
+    reports.technical.finding_context(item) -> dict  # redacted title/location/evidence
+    reports.technical.skipped_context(item) -> dict  # {"check", "reason"}, redacted
+
+The business row has no evidence, location or description. The old names
+``_finding`` / ``_skipped`` are deprecated aliases.
+
 ``report_summary`` is the rule-based summary (no AI) described in
 :mod:`reports.summary`: headline, counts, top actions, coverage note, what
 changed since the same user's previous scan, and a short plain text.

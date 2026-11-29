@@ -388,6 +388,7 @@ class CommandLineTests(SimpleTestCase):
         self.assertEqual(_value_after(argv, "--ip"), [PUBLIC_IP])
         self.assertEqual(_value_after(argv, "--nodns"), ["none"])
         self.assertEqual(argv[-1], "example.com:443")  # SNI / name check = verified host
+        self.assertEqual(argv[-2], "--")  # end of options: the URI is never an option
         self.assertEqual(fake.resolved, ["example.com", "example.com"])  # pin + run_tool check
         self.assertEqual(result.metadata["pinned_ip"], PUBLIC_IP)
         self.assertEqual(result.findings, [])
@@ -437,18 +438,51 @@ class CommandLineTests(SimpleTestCase):
                           user_agent="UA")
         self.assertEqual(command_problems(base, host="example.com", ip=PUBLIC_IP), [])
         for option in sorted(FORBIDDEN_OPTIONS):
-            args = base[:-1] + [option] + base[-1:]
+            args = base[:-2] + [option] + base[-2:]
             self.assertTrue(command_problems(args, host="example.com", ip=PUBLIC_IP), option)
         for bad in (["--ip", "198.51.100.1"], ["--nodns", "min"], ["--color", "2"],
                     ["--jsonfile", "relative.json"], ["--connect-timeout", "0"],
                     ["--unknown"], ["-9"], ["--phone-out=true"]):
-            args = base[:-1] + bad + base[-1:]
-            self.assertTrue(command_problems(args, host="example.com", ip=PUBLIC_IP), bad)
+            args = base[:-2] + bad + base[-2:]
+            problems = command_problems(args, host="example.com", ip=PUBLIC_IP)
+            self.assertTrue(problems, bad)
+            self.assertFalse([p for p in problems if '"--"' in p], bad)
         # Wrong / missing target, missing pin.
         self.assertTrue(command_problems(base[:-1] + ["other.example:443"],
                                          host="example.com", ip=PUBLIC_IP))
         no_ip = [a for a in base if a not in ("--ip", PUBLIC_IP)]
         self.assertTrue(command_problems(no_ip, host="example.com", ip=PUBLIC_IP))
+
+    def test_target_can_never_be_read_as_an_option(self):
+        # testssl.sh would read e.g. "--proxy=evil.example:443" as --proxy, not as the URI.
+        for value in ("--file=x", "--proxy=evil.example", "--openssl=/tmp/x",
+                      "-oA.example.com", "-x.example.com", "*.example.com",
+                      "exa=mple.com", "ex_ample.com", "example-.com"):
+            for target in (value, f"https://{value}/"):
+                fake = FakeTestssl(items=[])
+                with fake, self.assertRaises(ScannerValidationError, msg=target):
+                    TlsCheckScanner().run(target)
+                self.assertEqual(fake.calls, [], target)
+                self.assertEqual(fake.resolved, [], target)  # refused before DNS
+                with fake, self.assertRaises(ScannerValidationError, msg=target):
+                    TlsCheckScanner().validate(Target(kind="domain", value=value))
+
+    def test_plain_hostnames_and_addresses_are_accepted(self):
+        for host in ("example.com", "tls-lab", "xn--bcher-kva.example", "a1.b-2.example.co.uk",
+                     PUBLIC_IP, "2606:2800:220:1:248:1893:25c8:1946"):
+            self.assertIsNone(tls_check.host_problem(host), host)
+
+    def test_command_problems_require_end_of_options_before_target(self):
+        base = build_args(host="example.com", ip=PUBLIC_IP, json_path="/tmp/x/r.json",
+                          user_agent="UA")
+        self.assertEqual(base[-2:], ["--", "example.com:443"])
+        without = base[:-2] + base[-1:]
+        self.assertIn('"--" must come right before the target',
+                      command_problems(without, host="example.com", ip=PUBLIC_IP))
+        for host in ("--file=x", "-oa.example.com"):
+            args = build_args(host=host, ip=PUBLIC_IP, json_path="/tmp/x/r.json",
+                              user_agent="UA")
+            self.assertTrue(command_problems(args, host=host, ip=PUBLIC_IP), host)
 
     def test_refused_command_line_never_starts_testssl(self):
         with patch.object(tls_check, "TEST_OPTIONS", ("-p", "-U")):

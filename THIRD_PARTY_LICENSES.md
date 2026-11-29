@@ -77,6 +77,13 @@ Tracker catalogue for the `privacy-trackers` scanner
 own documentation (linked per entry). Not used: DuckDuckGo Tracker Radar and
 Disconnect lists (CC BY-NC-SA, non-commercial).
 
+Consent banner data for the `privacy-consent` scanner
+(`scanners/data/consent/`) and session cookie names for `cookie-flags`
+(`scanners/data/cookies/`): written by hand from each vendor's or
+framework's own documentation (linked per entry where applicable). No
+third-party list (e.g. browser-extension filter lists) was copied. No new
+dependency.
+
 Not used: sslyze (AGPL-3.0).
 
 This table is an engineering summary, not legal advice.
