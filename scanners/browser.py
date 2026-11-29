@@ -1,7 +1,7 @@
-"""Load one page in a real browser and record what it requests (S4-01).
+"""Load a page in a real browser and record what it requests (S4-01, S4-02).
 
-Shared browser layer for the privacy scanners (privacy-trackers now, the
-consent-banner checks of S4-02 and S4-03 later). The scanned site's
+Shared browser layer for the privacy scanners (privacy-trackers, the
+consent-banner check privacy-consent, S4-03 later). The scanned site's
 JavaScript runs on our server, so the browser is treated as hostile:
 
 * **Chromium never touches the network itself.** Every request of the page,
@@ -37,7 +37,32 @@ JavaScript runs on our server, so the browser is treated as hostile:
   info), method, resource type, host and outcome. A cookie is recorded as its
   name, domain, path, lifetime and flags; its value is never read into our
   data structures.
-* No clicks, no typing, no form filling, no login (S4-01: first load only).
+* No typing, no form filling, no login, no scrolling. The only interaction
+  is the consent-button click of S4-02 (below); a plain capture clicks
+  nothing.
+
+Consent interaction (S4-02, :func:`capture_consent_runs`). The browser may
+click **cookie consent buttons only**, found in one of two ways:
+
+* a container and button selector from the local CMP catalogue
+  (``scanners/data/consent/cmps.json``), or
+* the heuristic: a visible ``button`` / ``input type=button`` /
+  ``role=button`` inside a visible banner-like container (``role=dialog``,
+  ``alertdialog``, ``aria-modal=true`` or ``position: fixed/sticky``) whose
+  text mentions cookies or consent, with a label equal to one of the English
+  labels in ``button_texts.json``.
+
+Never clicked: links (``a[href]`` other than ``#`` / ``javascript:``) or
+anything containing one, submit/reset buttons of a form, disabled or
+invisible elements, anything outside a banner. Playwright's click checks
+that the element itself receives the click, so an overlay is never clicked
+instead. At most :data:`MAX_CLICKS` clicks per run. After the first click a
+navigation of the top frame is not fetched: the request is recorded and
+aborted and the run stops (``stopped="navigation"``). Popups (``window.open``,
+``target=_blank``) are closed and their documents never loaded, in every
+capture (recorded with :data:`REASON_POPUP`). Every run is a fresh context of its own (no
+cookie or storage carried over); all runs together share one time budget
+(:data:`CONSENT_TOTAL_SECONDS`).
 
 Lab mode (``allowed_hosts``): every request to another host is recorded and
 aborted, so a lab scan never contacts Google, Meta or any other real server.
@@ -75,6 +100,29 @@ LAUNCH_TIMEOUT_SECONDS = 20.0
 MAX_COOKIES = 300
 MAX_PATH_CHARS = 300
 MAX_QUERY_NAMES = 20
+
+# Consent interaction (S4-02).
+MAX_CLICKS = 2
+CONSENT_TOTAL_SECONDS = 120.0
+CONSENT_RUN_SECONDS = 40.0
+CLICK_TIMEOUT_SECONDS = 3.0
+POST_CLICK_WAIT_SECONDS = 1.5
+BANNER_POLL_SECONDS = 3.0
+EVALUATE_TIMEOUT_SECONDS = 5.0
+MAX_FRAMES_SEARCHED = 10
+MAX_BUTTON_LABELS = 5
+
+STRATEGY_NONE = "none"
+STRATEGY_REJECT = "reject"
+STRATEGY_ACCEPT = "accept"
+STRATEGIES = (STRATEGY_NONE, STRATEGY_REJECT, STRATEGY_ACCEPT)
+
+STOP_NO_BANNER = "no-banner"
+STOP_NO_BUTTON = "no-button"
+STOP_NAVIGATION = "navigation"
+STOP_CLICK_FAILED = "click-failed"
+STOP_TIME = "time-limit"
+STOP_NOT_LOADED = "page-not-loaded"
 
 #: Chromium flags (on top of Playwright's defaults, which already disable
 #: background networking, component updates, sync and similar).
@@ -114,6 +162,8 @@ REASON_BYTES_LIMIT = "total size limit reached"
 REASON_TIME_LIMIT = "time limit reached"
 REASON_REDIRECTS = "too many redirects"
 REASON_WEBSOCKET = "WebSocket connections are not opened"
+REASON_NAVIGATION = "not loaded: the click navigated away from the page"
+REASON_POPUP = "not loaded: popups are closed"
 
 LIMIT_TIME = "time-limit"
 LIMIT_REQUESTS = "request-limit"
@@ -165,6 +215,7 @@ class CapturedRequest:
     outcome: str        # "fetched", "redirected", "aborted"
     reason: str = ""
     status: Optional[int] = None
+    phase: int = 0      # number of consent clicks made before this request
 
     @property
     def path(self) -> str:
@@ -187,6 +238,41 @@ class CapturedCookie:
 
 
 @dataclass
+class BannerInfo:
+    """A consent banner as seen by the in-page script (labels only, no HTML)."""
+
+    found: bool = False
+    cmp: str = ""             # CMP name from the catalogue, "" if unknown
+    detected_by: str = ""     # "cmp-catalogue", "heuristic" or ""
+    frame: str = ""           # "main" or "sub"
+    buttons: List[Dict[str, str]] = field(default_factory=list)  # [{"role", "label"}]
+
+    def has(self, role: str) -> bool:
+        return any(b.get("role") == role for b in self.buttons)
+
+
+@dataclass
+class ConsentInteraction:
+    """What one run did with the banner (S4-02)."""
+
+    strategy: str = STRATEGY_NONE
+    first_layer: BannerInfo = field(default_factory=BannerInfo)
+    second_layer: Optional[BannerInfo] = None
+    clicks: List[Dict[str, str]] = field(default_factory=list)  # [{"role", "label", "layer"}]
+    #: Phase (``CapturedRequest.phase``) of requests made after the decisive
+    #: click (reject/save/accept); None if that click was not made.
+    decision_phase: Optional[int] = None
+    stopped: str = ""         # STOP_* or "" when the run went as planned
+    stop_detail: str = ""
+    #: (name, domain) of cookies present right before the decisive click.
+    cookies_before_decision: List[Tuple[str, str]] = field(default_factory=list)
+
+    @property
+    def decided(self) -> bool:
+        return self.decision_phase is not None and self.stopped == ""
+
+
+@dataclass
 class PageCapture:
     requested_url: str
     final_url: str = ""
@@ -198,10 +284,16 @@ class PageCapture:
     timing: Dict[str, int] = field(default_factory=dict)
     lab_mode: bool = False
     network_idle: bool = False
+    consent: Optional[ConsentInteraction] = None
 
     @property
     def aborted(self) -> List[CapturedRequest]:
         return [r for r in self.requests if r.outcome == "aborted"]
+
+    def requests_after(self, phase: Optional[int]) -> List[CapturedRequest]:
+        if phase is None:
+            return []
+        return [r for r in self.requests if r.phase >= phase]
 
     def to_dict(self) -> Dict:
         data = asdict(self)
@@ -317,6 +409,9 @@ class _Session:
         self.semaphore = asyncio.Semaphore(MAX_CONCURRENT_FETCHES)
         self.prefetched: Dict[str, FetchedResource] = {}
         self.closed = False
+        # Consent interaction state (S4-02).
+        self.phase = 0          # consent clicks made so far
+        self.navigated = False  # a top-frame navigation was refused after a click
 
     def remaining(self) -> float:
         return self.deadline - time.monotonic()
@@ -329,7 +424,8 @@ class _Session:
                outcome: str, reason: str = "", status: Optional[int] = None) -> None:
         self.capture.requests.append(CapturedRequest(
             url=sanitize_url(url), method=method.upper()[:10], resource_type=resource_type[:20],
-            host=url_host(url), frame=frame, outcome=outcome, reason=reason, status=status))
+            host=url_host(url), frame=frame, outcome=outcome, reason=reason, status=status,
+            phase=self.phase))
 
     def refusal(self, url: str, method: str) -> Optional[str]:
         """Reason not to fetch ``url`` (checked for every request and every hop)."""
@@ -406,11 +502,19 @@ class _Session:
             resource_type = request.resource_type
         except Exception:  # pragma: no cover - defensive
             resource_type = "other"
+        popup = False
         try:
             frame_obj = request.frame
             frame = "main" if page is not None and frame_obj == page.main_frame else "sub"
+            popup = page is not None and frame_obj.page != page
         except Exception:
-            frame = "sub"  # service worker / shared worker requests have no frame
+            # Service/shared worker requests have no frame, and neither has
+            # the first navigation of a popup (its frame does not exist yet).
+            frame = "sub"
+            try:
+                popup = page is not None and request.is_navigation_request()
+            except Exception:  # pragma: no cover - defensive
+                popup = False
         scheme = urlsplit(url).scheme.lower()
         try:
             if scheme in ("data", "blob"):
@@ -418,6 +522,18 @@ class _Session:
                 return
             if self.closed:
                 await route.abort()
+                return
+            if popup:
+                # Popups are closed and their documents never loaded.
+                self.record(url, method, resource_type, "sub", "aborted", REASON_POPUP)
+                await route.abort("blockedbyclient")
+                return
+            if self.phase > 0 and frame == "main" and request.is_navigation_request():
+                # After a consent click a new top-level document is never
+                # loaded; the run stops on navigation.
+                self.navigated = True
+                self.record(url, method, resource_type, frame, "aborted", REASON_NAVIGATION)
+                await route.abort("blockedbyclient")
                 return
             prefetched = self.prefetched.pop(_url_key(url), None) if (
                 frame == "main" and request.is_navigation_request()) else None
@@ -445,97 +561,498 @@ class _Session:
             pass
 
 
-async def _capture(url: str, *, fetcher: Fetcher, total_seconds: float, max_requests: int,
-                   settle_seconds: float, allowed_hosts: Optional[frozenset]) -> PageCapture:
+# ---------------------------------------------------------------------------
+# Consent banner script (S4-02)
+# ---------------------------------------------------------------------------
+
+#: Runs inside the page. ``args.rules`` comes from
+#: :meth:`scanners.consent_data.ConsentData.browser_rules`. Without
+#: ``args.wanted`` it returns a summary of the banner (labels only); with
+#: ``args.wanted`` (roles in order of preference) it returns the one element
+#: that may be clicked, or null. Both modes use the same rules, so only what
+#: the summary calls a consent button can ever be clicked.
+CONSENT_JS = r"""
+(args) => {
+  const rules = args.rules, wanted = args.wanted || null;
+  const ROLES = ["reject", "accept", "settings", "save"];
+  const norm = (s) => String(s || "").replace(/\s+/g, " ").trim().toLowerCase()
+      .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
+  const safeMatches = (el, sel) => { try { return el.matches(sel); } catch (e) { return false; } };
+  const parentOf = (el) => {
+    if (el.parentElement) return el.parentElement;
+    const root = el.getRootNode && el.getRootNode();
+    return (root && root instanceof ShadowRoot) ? root.host : null;
+  };
+  const visible = (el) => {
+    if (!el.isConnected) return false;
+    const r = el.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1) return false;
+    if (el.checkVisibility && !el.checkVisibility({opacityProperty: true, visibilityProperty: true})) return false;
+    return true;
+  };
+  const textOf = (el) => { try { return String(el.innerText || "").toLowerCase(); } catch (e) { return ""; } };
+  const cmpOf = (el) => {
+    for (const c of rules.cmps) for (const s of c.containers) if (safeMatches(el, s)) return c;
+    return null;
+  };
+  const bannerLike = (el) => {
+    const role = (el.getAttribute("role") || "").toLowerCase();
+    if (role === "dialog" || role === "alertdialog" || el.getAttribute("aria-modal") === "true") return true;
+    const pos = getComputedStyle(el).position;
+    return pos === "fixed" || pos === "sticky";
+  };
+  const containerOf = (el) => {
+    let node = parentOf(el), heuristic = null, depth = 0;
+    while (node && depth < 60) {
+      if (node.nodeType === 1) {
+        const c = cmpOf(node);
+        if (c) return {el: node, cmp: c};
+        if (!heuristic && bannerLike(node)) {
+          const t = textOf(node);
+          if (t.length <= 5000 && rules.keywords.some((k) => t.includes(k))) heuristic = node;
+        }
+      }
+      node = parentOf(node); depth++;
+    }
+    return heuristic ? {el: heuristic, cmp: null} : null;
+  };
+  const linkLike = (a) => {
+    const h = (a.getAttribute("href") || "").trim().toLowerCase();
+    return !(h === "" || h.startsWith("#") || h.startsWith("javascript:"));
+  };
+  const clickable = (el) => {
+    const tag = el.tagName.toLowerCase();
+    const role = (el.getAttribute("role") || "").toLowerCase();
+    if (tag === "input") {
+      if ((el.getAttribute("type") || "").toLowerCase() !== "button") return false;
+    } else if (tag === "button") {
+      if ((el.type === "submit" || el.type === "reset") && el.form) return false;
+    } else if (role !== "button") {
+      return false;
+    }
+    if (tag === "a" && el.hasAttribute("href") && linkLike(el)) return false;
+    const outer = el.closest("a[href]");
+    if (outer && linkLike(outer)) return false;
+    for (const a of el.querySelectorAll("a[href]")) if (linkLike(a)) return false;
+    if (el.disabled || el.getAttribute("aria-disabled") === "true") return false;
+    return visible(el);
+  };
+  const labelOf = (el) => norm(el.innerText || el.value || el.getAttribute("aria-label") || el.getAttribute("title"));
+  const roleOf = (el, cont) => {
+    if (cont.cmp) for (const r of ROLES) for (const s of cont.cmp.buttons[r] || []) if (safeMatches(el, s)) return r;
+    const label = labelOf(el);
+    if (!label || label.length > rules.max_label) return null;
+    for (const r of ROLES) if ((rules.texts[r] || []).includes(label)) return r;
+    return null;
+  };
+
+  // Every element, also inside open shadow roots (closed ones cannot be read).
+  const roots = [document], elements = [];
+  for (let i = 0; i < roots.length && i < 200; i++) {
+    for (const el of roots[i].querySelectorAll("*")) {
+      if (elements.length >= 30000) break;
+      elements.push(el);
+      if (el.shadowRoot) roots.push(el.shadowRoot);
+    }
+  }
+  const groups = new Map();
+  const visibleCmps = [];
+  for (const el of elements) {
+    const c = cmpOf(el);
+    if (c && visible(el)) visibleCmps.push({el, cmp: c});
+    const tag = el.tagName.toLowerCase();
+    if (tag !== "button" && tag !== "input" && (el.getAttribute("role") || "").toLowerCase() !== "button") continue;
+    if (!clickable(el)) continue;
+    const cont = containerOf(el);
+    if (!cont || !visible(cont.el)) continue;
+    const role = roleOf(el, cont);
+    if (!role) continue;
+    if (!groups.has(cont.el)) groups.set(cont.el, {cont, buttons: []});
+    groups.get(cont.el).buttons.push({el, role, label: labelOf(el).slice(0, rules.max_label)});
+  }
+  const ordered = [...groups.values()].sort((a, b) =>
+      (b.cont.cmp ? 1 : 0) - (a.cont.cmp ? 1 : 0)
+      || new Set(b.buttons.map((x) => x.role)).size - new Set(a.buttons.map((x) => x.role)).size);
+  if (wanted) {
+    for (const role of wanted) for (const g of ordered) {
+      const hit = g.buttons.find((x) => x.role === role);
+      if (hit) return hit.el;
+    }
+    return null;
+  }
+  if (!ordered.length) {
+    if (visibleCmps.length) return {found: true, cmp: visibleCmps[0].cmp.name, by: "cmp-catalogue", buttons: []};
+    return {found: false, cmp: "", by: "", buttons: []};
+  }
+  const best = ordered[0], seen = new Set(), buttons = [];
+  for (const b of best.buttons) {
+    const key = b.role + "|" + b.label;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    buttons.push({role: b.role, label: b.label});
+  }
+  return {found: true, cmp: best.cont.cmp ? best.cont.cmp.name : "",
+          by: best.cont.cmp ? "cmp-catalogue" : "heuristic", buttons};
+}
+"""
+
+#: Second layer: never pick "accept" there, and prefer rejecting over saving.
+SECOND_LAYER_ROLES = ("reject", "save")
+
+
+def _banner_from_js(raw, frame: str) -> BannerInfo:
+    if not isinstance(raw, dict) or not raw.get("found"):
+        return BannerInfo()
+    buttons = []
+    for item in (raw.get("buttons") or [])[:MAX_BUTTON_LABELS]:
+        if isinstance(item, dict) and item.get("role") in ("reject", "accept", "settings", "save"):
+            buttons.append({"role": item["role"], "label": str(item.get("label", ""))[:60]})
+    by = raw.get("by") if raw.get("by") in ("cmp-catalogue", "heuristic") else ""
+    return BannerInfo(found=True, cmp=str(raw.get("cmp") or "")[:80], detected_by=by,
+                      frame=frame, buttons=buttons)
+
+
+class _Clicker:
+    """Finds and clicks consent buttons for one run; enforces MAX_CLICKS."""
+
+    def __init__(self, page, session: _Session, rules: Dict, settle_seconds: float):
+        self.page = page
+        self.session = session
+        self.rules = rules
+        self.settle_seconds = settle_seconds
+        self.clicks = 0
+
+    def _frames(self):
+        main = self.page.main_frame
+        others = [f for f in self.page.frames if f != main][:MAX_FRAMES_SEARCHED - 1]
+        return [(main, "main")] + [(f, "sub") for f in others]
+
+    async def detect(self) -> BannerInfo:
+        for frame, name in self._frames():
+            try:
+                raw = await asyncio.wait_for(
+                    frame.evaluate(CONSENT_JS, {"rules": self.rules, "wanted": None}),
+                    timeout=EVALUATE_TIMEOUT_SECONDS)
+            except Exception as exc:  # detached frame, page script blocking, ...
+                logger.debug("banner detection failed: %s", type(exc).__name__)
+                continue
+            info = _banner_from_js(raw, name)
+            if info.found:
+                return info
+        return BannerInfo()
+
+    async def detect_with_poll(self) -> BannerInfo:
+        """Banners often appear a moment after load: look a few times."""
+        waited = 0.0
+        while True:
+            info = await self.detect()
+            if info.found or waited >= BANNER_POLL_SECONDS or self.session.remaining() < 2:
+                return info
+            await asyncio.sleep(1.0)
+            waited += 1.0
+
+    async def click(self, roles: Sequence[str], layer: int, interaction: ConsentInteraction
+                    ) -> Optional[str]:
+        """Click the first consent button with one of ``roles``.
+
+        Returns the role clicked, or None (no such button, or the click
+        failed: ``interaction.stopped`` says which).
+        """
+        if self.clicks >= MAX_CLICKS:
+            raise ScannerRunError("consent interaction tried more than the allowed clicks")
+        if self.session.remaining() < CLICK_TIMEOUT_SECONDS + 1:
+            interaction.stopped, interaction.stop_detail = STOP_TIME, "no time left to click"
+            return None
+        for role, frame in [(r, f) for r in roles for f, _name in self._frames()]:
+            try:
+                handle = await asyncio.wait_for(
+                    frame.evaluate_handle(CONSENT_JS, {"rules": self.rules, "wanted": [role]}),
+                    timeout=EVALUATE_TIMEOUT_SECONDS)
+            except Exception:
+                continue
+            element = handle.as_element()
+            if element is None:
+                await handle.dispose()
+                continue
+            try:
+                label = await self._label(element)
+                before = _url_key(self.page.url)
+                self.clicks += 1
+                self.session.phase += 1
+                await asyncio.wait_for(
+                    element.click(timeout=CLICK_TIMEOUT_SECONDS * 1000, no_wait_after=True),
+                    timeout=CLICK_TIMEOUT_SECONDS + 2)
+            except Exception as exc:
+                interaction.stopped = STOP_CLICK_FAILED
+                interaction.stop_detail = f"the click on the banner button failed ({type(exc).__name__})"
+                return None
+            finally:
+                try:
+                    await element.dispose()
+                except Exception:
+                    pass
+            interaction.clicks.append({"role": role, "label": label, "layer": str(layer)})
+            await self.settle()
+            if self.session.navigated or _url_key(self.page.url).split("#")[0] != before.split("#")[0]:
+                self.session.navigated = True
+                interaction.stopped = STOP_NAVIGATION
+                interaction.stop_detail = "the click tried to open another page"
+            return role
+        return None
+
+    @staticmethod
+    async def _label(element) -> str:
+        raw = await asyncio.wait_for(element.evaluate(
+            "e => String(e.innerText || e.value || e.getAttribute('aria-label') || '')"),
+            timeout=EVALUATE_TIMEOUT_SECONDS)
+        from .consent_data import normalise_label  # local import: no cycle at module load
+
+        return normalise_label(raw)[:60]
+
+    async def settle(self) -> None:
+        await asyncio.sleep(min(POST_CLICK_WAIT_SECONDS, max(0.0, self.session.remaining())))
+        settle = min(self.settle_seconds, max(0.0, self.session.remaining()))
+        if settle > 0:
+            try:
+                await self.page.wait_for_load_state("networkidle", timeout=settle * 1000)
+            except Exception:
+                pass
+
+
+async def _cookie_names(context) -> List[Tuple[str, str]]:
+    raw = await context.cookies()
+    # Only name and domain are read; values are never touched.
+    names = [(str(c.get("name", ""))[:100], str(c.get("domain", "")).lstrip(".").lower()[:253])
+             for c in raw[:MAX_COOKIES]]
+    del raw
+    return names
+
+
+async def _interact(clicker: _Clicker, context, strategy: str,
+                    interaction: ConsentInteraction) -> None:
+    first = await clicker.detect_with_poll()
+    interaction.first_layer = first
+    if strategy == STRATEGY_NONE:
+        return
+    if not first.found:
+        interaction.stopped, interaction.stop_detail = STOP_NO_BANNER, "no cookie banner was found"
+        return
+    if strategy == STRATEGY_ACCEPT:
+        if not first.has("accept"):
+            interaction.stopped = STOP_NO_BUTTON
+            interaction.stop_detail = "no accept button was found on the banner"
+            return
+        interaction.cookies_before_decision = await _cookie_names(context)
+        if await clicker.click(["accept"], 1, interaction) and not interaction.stopped:
+            interaction.decision_phase = clicker.session.phase
+        return
+    # Reject: first layer, else one click into the settings and reject or
+    # save there without ticking anything.
+    if first.has("reject"):
+        interaction.cookies_before_decision = await _cookie_names(context)
+        if await clicker.click(["reject"], 1, interaction) and not interaction.stopped:
+            interaction.decision_phase = clicker.session.phase
+        return
+    if not first.has("settings"):
+        interaction.stopped = STOP_NO_BUTTON
+        interaction.stop_detail = "no reject or settings button was found on the banner"
+        return
+    if not await clicker.click(["settings"], 1, interaction) or interaction.stopped:
+        return
+    second = await clicker.detect_with_poll()
+    interaction.second_layer = second
+    if not (second.has("reject") or second.has("save")):
+        interaction.stopped = STOP_NO_BUTTON
+        interaction.stop_detail = "no reject or save button was found after opening the settings"
+        return
+    interaction.cookies_before_decision = await _cookie_names(context)
+    if await clicker.click(list(SECOND_LAYER_ROLES), 2, interaction) and not interaction.stopped:
+        interaction.decision_phase = clicker.session.phase
+
+
+# ---------------------------------------------------------------------------
+# Runs
+# ---------------------------------------------------------------------------
+
+async def _launch(pw):
+    from playwright.async_api import Error as PlaywrightError
+
     try:
-        from playwright.async_api import Error as PlaywrightError
-        from playwright.async_api import TimeoutError as PlaywrightTimeout
+        return await pw.chromium.launch(
+            headless=True, chromium_sandbox=True, args=list(LAUNCH_ARGS),
+            proxy=dict(DEAD_PROXY), handle_sigint=False, handle_sigterm=False,
+            handle_sighup=False, timeout=LAUNCH_TIMEOUT_SECONDS * 1000,
+        )
+    except PlaywrightError as exc:
+        first = (str(exc).strip().splitlines() or [""])[0][:200]
+        sandbox = "sandbox" in str(exc).lower()
+        raise BrowserUnavailable(
+            "Chromium could not start" + (" with its sandbox" if sandbox else "")
+            + f" ({first}). The scan does not run without the sandbox."
+        ) from exc
+
+
+async def _run_in_context(browser_obj, session: _Session, final_url: str, *,
+                          settle_seconds: float, strategy: Optional[str],
+                          rules: Optional[Dict], started: float) -> None:
+    from playwright.async_api import Error as PlaywrightError
+    from playwright.async_api import TimeoutError as PlaywrightTimeout
+
+    capture = session.capture
+    user_agent = getattr(settings, "SCANNER_USER_AGENT", "Mercuryward/0.1")
+    # A fresh, non-persistent context per run: no cookies or storage carried over.
+    context = await browser_obj.new_context(
+        user_agent=user_agent, accept_downloads=False, service_workers="block",
+        java_script_enabled=True, ignore_https_errors=False, bypass_csp=False,
+        permissions=[], geolocation=None, locale="en-GB",
+        timezone_id="Europe/London", viewport={"width": 1280, "height": 800},
+    )
+    try:
+        page_ref: Dict[str, object] = {}
+
+        async def on_route(route):
+            await session.handle_route(route, page_ref.get("page"))
+
+        def on_page(new_page):
+            if page_ref.get("page") is not None and new_page != page_ref.get("page"):
+                asyncio.ensure_future(new_page.close())  # popups are closed
+
+        await context.route("**/*", on_route)
+        await context.route_web_socket(re.compile(r".*"), session.handle_websocket)
+        context.on("page", on_page)
+        page = await context.new_page()
+        page_ref["page"] = page
+        page.on("dialog", lambda dialog: asyncio.ensure_future(dialog.dismiss()))
+
+        remaining_ms = max(1000, int(session.remaining() * 1000))
+        try:
+            await page.goto(final_url, wait_until="load", timeout=remaining_ms)
+            capture.timing["load_ms"] = int((time.monotonic() - started) * 1000)
+        except PlaywrightTimeout:
+            session.limit(LIMIT_TIME)
+        except PlaywrightError as exc:
+            capture.errors.append("page load error: " + (str(exc).splitlines() or [""])[0][:200])
+        settle = min(settle_seconds, max(0.0, session.remaining()))
+        if settle > 0:
+            try:
+                await page.wait_for_load_state("networkidle", timeout=settle * 1000)
+                capture.network_idle = True
+            except PlaywrightTimeout:
+                pass
+            except PlaywrightError:
+                pass
+        if rules is not None:
+            interaction = ConsentInteraction(strategy=strategy or STRATEGY_NONE)
+            capture.consent = interaction
+            clicker = _Clicker(page, session, rules, settle_seconds)
+            await _interact(clicker, context, interaction.strategy, interaction)
+            if session.remaining() <= 0 and not interaction.stopped and interaction.strategy != STRATEGY_NONE \
+                    and interaction.decision_phase is None:
+                interaction.stopped, interaction.stop_detail = STOP_TIME, "the time limit was reached"
+        if session.remaining() <= 0:
+            session.limit(LIMIT_TIME)
+        now = time.time()
+        raw_cookies = await context.cookies()
+        capture.cookies = [_cookie_from_browser(c, session.header_cookies, now)
+                           for c in raw_cookies[:MAX_COOKIES]]
+        del raw_cookies
+    finally:
+        session.closed = True
+        try:
+            await context.close()
+        except Exception:  # pragma: no cover - the browser close below ends it anyway
+            pass
+
+
+async def _capture_runs(url: str, *, fetcher: Fetcher, total_seconds: float, run_seconds: float,
+                        max_requests: int, settle_seconds: float,
+                        allowed_hosts: Optional[frozenset],
+                        strategies: Sequence[Optional[str]],
+                        rules: Optional[Dict],
+                        skip_without_banner: bool = False) -> List[PageCapture]:
+    try:
         from playwright.async_api import async_playwright
     except ImportError as exc:
         raise BrowserUnavailable("Playwright is not installed in this image.") from exc
 
-    started = time.monotonic()
-    capture = PageCapture(requested_url=sanitize_url(url), lab_mode=allowed_hosts is not None)
-    session = _Session(capture, fetcher=fetcher, deadline=started + total_seconds,
-                       max_requests=max_requests, allowed_hosts=allowed_hosts)
-
-    # The page itself first (redirects followed and checked hop by hop), so
-    # the browser loads the final URL and relative links resolve correctly.
-    main, final_url = await session.fetch(url, "GET", "document", "main")
-    if main is None:
-        reason = capture.requests[-1].reason if capture.requests else REASON_FAILED
-        capture.errors.append(f"page not loaded: {reason}")
-        capture.timing["total_ms"] = int((time.monotonic() - started) * 1000)
-        return capture
-    capture.final_url = sanitize_url(final_url)
-    capture.status_code = main.status
-    session.prefetched[_url_key(final_url)] = main
-
-    user_agent = getattr(settings, "SCANNER_USER_AGENT", "Mercuryward/0.1")
-    async with async_playwright() as pw:
-        try:
-            browser = await pw.chromium.launch(
-                headless=True, chromium_sandbox=True, args=list(LAUNCH_ARGS),
-                proxy=dict(DEAD_PROXY), handle_sigint=False, handle_sigterm=False,
-                handle_sighup=False, timeout=LAUNCH_TIMEOUT_SECONDS * 1000,
-            )
-        except PlaywrightError as exc:
-            first = (str(exc).strip().splitlines() or [""])[0][:200]
-            sandbox = "sandbox" in str(exc).lower()
-            raise BrowserUnavailable(
-                "Chromium could not start" + (" with its sandbox" if sandbox else "")
-                + f" ({first}). The scan does not run without the sandbox."
-            ) from exc
-        try:
-            context = await browser.new_context(
-                user_agent=user_agent, accept_downloads=False, service_workers="block",
-                java_script_enabled=True, ignore_https_errors=False, bypass_csp=False,
-                permissions=[], geolocation=None, locale="en-GB",
-                timezone_id="Europe/London", viewport={"width": 1280, "height": 800},
-            )
-            page_ref: Dict[str, object] = {}
-
-            async def on_route(route):
-                await session.handle_route(route, page_ref.get("page"))
-
-            await context.route("**/*", on_route)
-            await context.route_web_socket(re.compile(r".*"), session.handle_websocket)
-            page = await context.new_page()
-            page_ref["page"] = page
-            page.on("dialog", lambda dialog: asyncio.ensure_future(dialog.dismiss()))
-
-            remaining_ms = max(1000, int(session.remaining() * 1000))
+    overall_started = time.monotonic()
+    overall_deadline = overall_started + total_seconds
+    captures: List[PageCapture] = []
+    pw_manager = None
+    browser_obj = None
+    try:
+        for index, strategy in enumerate(strategies):
+            started = time.monotonic()
+            capture = PageCapture(requested_url=sanitize_url(url), lab_mode=allowed_hosts is not None)
+            captures.append(capture)
+            first = captures[0].consent
+            if index > 0 and skip_without_banner and (first is None or not first.first_layer.found):
+                # No banner on the first visit: nothing to click, no extra load.
+                capture.consent = ConsentInteraction(
+                    strategy=strategy or STRATEGY_NONE, stopped=STOP_NO_BANNER,
+                    stop_detail="not run: no cookie banner was found on the first visit")
+                continue
+            budget = min(run_seconds, overall_deadline - started)
+            if budget <= 2:
+                capture.limits_hit.append(LIMIT_TIME)
+                capture.errors.append("page not loaded: the time budget for all runs was used")
+                if rules is not None:
+                    capture.consent = ConsentInteraction(
+                        strategy=strategy or STRATEGY_NONE, stopped=STOP_TIME,
+                        stop_detail="the time budget for all runs was used")
+                continue
+            session = _Session(capture, fetcher=fetcher, deadline=started + budget,
+                               max_requests=max_requests, allowed_hosts=allowed_hosts)
+            # The page itself first (redirects followed and checked hop by
+            # hop), so the browser loads the final URL and relative links
+            # resolve correctly. Nothing is launched if it cannot be loaded.
+            main, final_url = await session.fetch(url, "GET", "document", "main")
+            if main is None:
+                reason = capture.requests[-1].reason if capture.requests else REASON_FAILED
+                capture.errors.append(f"page not loaded: {reason}")
+                capture.timing["total_ms"] = int((time.monotonic() - started) * 1000)
+                if rules is not None:
+                    capture.consent = ConsentInteraction(strategy=strategy or STRATEGY_NONE,
+                                                         stopped=STOP_NOT_LOADED,
+                                                         stop_detail=f"page not loaded: {reason}")
+                continue
+            capture.final_url = sanitize_url(final_url)
+            capture.status_code = main.status
+            session.prefetched[_url_key(final_url)] = main
+            if browser_obj is None:
+                pw_manager = async_playwright()
+                pw = await pw_manager.__aenter__()
+                browser_obj = await _launch(pw)
+            await _run_in_context(browser_obj, session, final_url, settle_seconds=settle_seconds,
+                                  strategy=strategy, rules=rules, started=started)
+            capture.timing["total_ms"] = int((time.monotonic() - started) * 1000)
+    finally:
+        if browser_obj is not None:
             try:
-                await page.goto(final_url, wait_until="load", timeout=remaining_ms)
-                capture.timing["load_ms"] = int((time.monotonic() - started) * 1000)
-            except PlaywrightTimeout:
-                session.limit(LIMIT_TIME)
-            except PlaywrightError as exc:
-                capture.errors.append("page load error: " + (str(exc).splitlines() or [""])[0][:200])
-            settle = min(settle_seconds, max(0.0, session.remaining()))
-            if settle > 0:
-                try:
-                    await page.wait_for_load_state("networkidle", timeout=settle * 1000)
-                    capture.network_idle = True
-                except PlaywrightTimeout:
-                    pass
-                except PlaywrightError:
-                    pass
-            if session.remaining() <= 0:
-                session.limit(LIMIT_TIME)
-            now = time.time()
-            raw_cookies = await context.cookies()
-            capture.cookies = [_cookie_from_browser(c, session.header_cookies, now)
-                               for c in raw_cookies[:MAX_COOKIES]]
-            del raw_cookies
-        finally:
-            session.closed = True
-            try:
-                await browser.close()
+                await browser_obj.close()
             except Exception:  # pragma: no cover - the driver exit kills it anyway
                 pass
-    capture.timing["total_ms"] = int((time.monotonic() - started) * 1000)
-    return capture
+        if pw_manager is not None:
+            try:
+                await pw_manager.__aexit__(None, None, None)
+            except Exception:  # pragma: no cover
+                pass
+    return captures
+
+
+def _run_sync(coroutine, hard_limit: float):
+    # Hard stop a little after the budget: on expiry the coroutine is
+    # cancelled, which still runs the browser.close() / driver shutdown above.
+    try:
+        return asyncio.run(asyncio.wait_for(coroutine, timeout=hard_limit))
+    except asyncio.TimeoutError as exc:
+        raise ScannerRunError(
+            f"Browser capture did not finish within {hard_limit:.0f} s and was stopped."
+        ) from exc
+
+
+def _allowed(allowed_hosts: Optional[Iterable[str]]) -> Optional[frozenset]:
+    return None if allowed_hosts is None else frozenset(h.lower() for h in allowed_hosts)
 
 
 def capture_page(url: str, *, fetcher: Optional[Fetcher] = None,
@@ -550,16 +1067,39 @@ def capture_page(url: str, *, fetcher: Optional[Fetcher] = None,
     Chromium cannot start with its sandbox. The browser is closed before this
     returns or raises.
     """
-    allowed = None if allowed_hosts is None else frozenset(h.lower() for h in allowed_hosts)
-    coroutine = _capture(url, fetcher=fetcher or fetch_once, total_seconds=total_seconds,
-                         max_requests=max_requests, settle_seconds=settle_seconds,
-                         allowed_hosts=allowed)
-    # Hard stop a little after the budget: on expiry the coroutine is
-    # cancelled, which still runs the browser.close() / driver shutdown above.
+    coroutine = _capture_runs(url, fetcher=fetcher or fetch_once, total_seconds=total_seconds,
+                              run_seconds=total_seconds, max_requests=max_requests,
+                              settle_seconds=settle_seconds, allowed_hosts=_allowed(allowed_hosts),
+                              strategies=[None], rules=None)
     hard_limit = total_seconds + settle_seconds + LAUNCH_TIMEOUT_SECONDS + 10
-    try:
-        return asyncio.run(asyncio.wait_for(coroutine, timeout=hard_limit))
-    except asyncio.TimeoutError as exc:
-        raise ScannerRunError(
-            f"Browser capture did not finish within {hard_limit:.0f} s and was stopped."
-        ) from exc
+    return _run_sync(coroutine, hard_limit)[0]
+
+
+def capture_consent_runs(url: str, rules: Dict, *, fetcher: Optional[Fetcher] = None,
+                         strategies: Sequence[str] = STRATEGIES,
+                         total_seconds: float = CONSENT_TOTAL_SECONDS,
+                         run_seconds: float = CONSENT_RUN_SECONDS,
+                         max_requests: int = MAX_REQUESTS,
+                         settle_seconds: float = SETTLE_SECONDS,
+                         allowed_hosts: Optional[Iterable[str]] = None,
+                         skip_without_banner: bool = True) -> List[PageCapture]:
+    """Load ``url`` once per strategy, each in a fresh context (S4-02).
+
+    ``"none"`` only looks for the banner, ``"reject"`` clicks reject (or
+    settings, then reject/save), ``"accept"`` clicks accept. Every capture
+    carries a :class:`ConsentInteraction`. ``rules`` is
+    :meth:`scanners.consent_data.ConsentData.browser_rules`. All runs share
+    ``total_seconds``; one run gets at most ``run_seconds``. With
+    ``skip_without_banner`` the later runs are not made (no page load) when
+    the first run found no banner.
+    """
+    for strategy in strategies:
+        if strategy not in STRATEGIES:
+            raise ValueError(f"unknown consent strategy {strategy!r}")
+    coroutine = _capture_runs(url, fetcher=fetcher or fetch_once, total_seconds=total_seconds,
+                              run_seconds=run_seconds, max_requests=max_requests,
+                              settle_seconds=settle_seconds, allowed_hosts=_allowed(allowed_hosts),
+                              strategies=list(strategies), rules=rules,
+                              skip_without_banner=skip_without_banner)
+    hard_limit = total_seconds + LAUNCH_TIMEOUT_SECONDS + 15
+    return _run_sync(coroutine, hard_limit)

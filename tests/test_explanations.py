@@ -12,10 +12,12 @@ from explanations import loader
 from explanations.loader import REQUIRED_FIELDS, TEXT_FIELDS, get_explanation
 from scanners import (
     asset_discovery,
+    cookie_flags,
     email_security,
     exposed_files,
     http_headers,
     nuclei_checks,
+    privacy_consent,
     privacy_trackers,
     software_versions,
     tls_certificate,
@@ -39,6 +41,8 @@ SCANNER_MODULES = {
     "tls-check": tls_check,
     "software-versions": software_versions,
     "privacy-trackers": privacy_trackers,
+    "privacy-consent": privacy_consent,
+    "cookie-flags": cookie_flags,
 }
 ALL_CODES = [code for module in SCANNER_MODULES.values() for code in module.FINDING_CODES]
 
@@ -164,6 +168,23 @@ def _emitted_privacy_trackers_codes():
     return {f.code for f in outcome["findings"]}
 
 
+def _emitted_privacy_consent_codes():
+    from scanners.consent_data import load_consent_data
+    from tests.test_scanner_privacy_consent import SITE, all_codes_captures
+
+    catalogue, consent = privacy_trackers.load_tracker_data(), load_consent_data()
+    return {f.code for captures in all_codes_captures()
+            for f in privacy_consent.analyse(captures, catalogue, consent, site_host=SITE)["findings"]}
+
+
+def _emitted_cookie_flags_codes():
+    lines = ["PHPSESSID=x; Path=/", "widget=y; SameSite=None"]
+    cookies = [cookie_flags.parse_set_cookie(line, host="x.test", https=True) for line in lines]
+    outcome = cookie_flags.analyse(cookies, cookie_flags.load_session_names(), site_host="x.test",
+                                   https_site=True, url="https://x.test/")
+    return {f.code for f in outcome["findings"]}
+
+
 class FindingCodeTests(SimpleTestCase):
     def test_codes_are_unique_well_formed_and_prefixed_with_slug(self):
         self.assertEqual(len(ALL_CODES), len(set(ALL_CODES)))
@@ -184,6 +205,8 @@ class FindingCodeTests(SimpleTestCase):
             "tls-check": _emitted_tls_check_codes(),
             "software-versions": _emitted_software_versions_codes(),
             "privacy-trackers": _emitted_privacy_trackers_codes(),
+            "privacy-consent": _emitted_privacy_consent_codes(),
+            "cookie-flags": _emitted_cookie_flags_codes(),
         }
         for slug, codes in emitted.items():
             self.assertNotIn("", codes, f"{slug} emitted a finding without a code")

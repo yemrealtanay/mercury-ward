@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-11-29",
+  "note": "Cookie names that usually hold a login or session identifier, from the frameworks' own documentation. Matching ignores case. A pattern is an exact name, '<prefix>*' or '*<suffix>'.",
+  "session_cookies": [
+    {"pattern": "sessionid", "framework": "Django"},
+    {"pattern": "PHPSESSID", "framework": "PHP"},
+    {"pattern": "JSESSIONID", "framework": "Java servlet containers"},
+    {"pattern": "ASP.NET_SessionId", "framework": "ASP.NET"},
+    {"pattern": ".AspNetCore.Session", "framework": "ASP.NET Core"},
+    {"pattern": ".AspNetCore.Cookies", "framework": "ASP.NET Core authentication"},
+    {"pattern": "ASPSESSIONID*", "framework": "Classic ASP"},
+    {"pattern": "connect.sid", "framework": "Express (express-session)"},
+    {"pattern": "laravel_session", "framework": "Laravel"},
+    {"pattern": "ci_session", "framework": "CodeIgniter"},
+    {"pattern": "CAKEPHP", "framework": "CakePHP"},
+    {"pattern": "_session_id", "framework": "Ruby on Rails (default store name)"},
+    {"pattern": "*_session", "framework": "Ruby on Rails (<app>_session)"},
+    {"pattern": "rack.session", "framework": "Rack"},
+    {"pattern": "session", "framework": "Flask"},
+    {"pattern": "wordpress_logged_in_*", "framework": "WordPress"},
+    {"pattern": "wordpress_sec_*", "framework": "WordPress"},
+    {"pattern": "SESS*", "framework": "Drupal"},
+    {"pattern": "SSESS*", "framework": "Drupal (HTTPS)"},
+    {"pattern": "PrestaShop-*", "framework": "PrestaShop"},
+    {"pattern": "_secure_session_id", "framework": "Shopify"},
+    {"pattern": "OCSESSID", "framework": "OpenCart"},
+    {"pattern": "frontend", "framework": "Magento"},
+    {"pattern": "PHPSESSID_*", "framework": "PHP (renamed)"}
+  ]
+}
