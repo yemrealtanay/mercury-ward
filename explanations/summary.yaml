@@ -1,0 +1,48 @@
+# Sentence templates for the rule-based report summary (S3-04).
+#
+# Rules (enforced by tests/test_summary.py):
+# * UK English, plain, not sector-specific, no technical terms.
+# * Templates are filled only by reports/summary.py and only with the fields
+#   listed for each template in reports.summary.TEMPLATE_FIELDS ({count},
+#   {date}, {title}, ...). Field values are numbers, dates, the masked target
+#   or texts from this file and findings.yaml; nothing a scanner wrote is ever
+#   put into a sentence.
+# * "one" / "other" pairs are the singular and plural form.
+# * No AI: the same scan always gives the same summary.
+
+headline:
+  # {status} is the traffic-light headline from reports/business.py (LIGHTS).
+  red: "{status}: we found at least one serious problem that could put your business or your customers at risk."
+  amber: "{status}: we found problems that are not emergencies but should be fixed soon."
+  green: "{status}: we found only small improvements."
+  none: "{status}: our checks found nothing to report this time."
+
+intro: "We checked {target} on {date}."
+
+findings:
+  none: "Our checks found nothing to report, but that does not mean your website is completely secure."
+  some:
+    one: "We found {count} item to look at."
+    other: "We found {count} items to look at."
+
+first_action: "Start with this one: {title}."
+
+changes:
+  unchanged: "Nothing has changed since your last check on {date}."
+  new_only: "Compared with your last check on {date}, we found {new} that we did not see before."
+  resolved_only: "Compared with your last check on {date}, we no longer found {resolved} from that check."
+  new_and_resolved: "Compared with your last check on {date}, we found {new} that we did not see before and no longer found {resolved} from that check."
+
+items:
+  one: "{count} item"
+  other: "{count} items"
+
+checks:
+  one: "{count} check"
+  other: "{count} checks"
+
+coverage:
+  unknown: "We do not have a record of which checks ran, so this summary makes no claim about any of them."
+  ran: "We ran {run}."
+  ran_and_skipped: "We ran {run}; {skipped} could not be carried out."
+  limited_data: "Some checks used limited data, so they may not have spotted every problem."

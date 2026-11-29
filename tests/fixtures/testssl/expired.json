@@ -1,0 +1,428 @@
+[
+ {
+  "id": "service",
+  "ip": "expired.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "HTTP"
+ },
+ {
+  "id": "pre_128cipher",
+  "ip": "expired.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "No 128 cipher limit bug"
+ },
+ {
+  "id": "SSLv2",
+  "ip": "expired.test/203.0.113.10",
+  "port": "443",
+  "severity": "OK",
+  "finding": "not offered"
+ },
+ {
+  "id": "SSLv3",
+  "ip": "expired.test/203.0.113.10",
+  "port": "443",
+  "severity": "OK",
+  "finding": "not offered"
+ },
+ {
+  "id": "TLS1",
+  "ip": "expired.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "not offered"
+ },
+ {
+  "id": "TLS1_1",
+  "ip": "expired.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "not offered"
+ },
+ {
+  "id": "TLS1_2",
+  "ip": "expired.test/203.0.113.10",
+  "port": "443",
+  "severity": "OK",
+  "finding": "offered"
+ },
+ {
+  "id": "TLS1_3",
+  "ip": "expired.test/203.0.113.10",
+  "port": "443",
+  "severity": "OK",
+  "finding": "offered with final"
+ },
+ {
+  "id": "NPN",
+  "ip": "expired.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "not offered"
+ },
+ {
+  "id": "ALPN",
+  "ip": "expired.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "not offered"
+ },
+ {
+  "id": "cipherlist_NULL",
+  "ip": "expired.test/203.0.113.10",
+  "port": "443",
+  "severity": "OK",
+  "cwe": "CWE-327",
+  "finding": "not offered"
+ },
+ {
+  "id": "cipherlist_aNULL",
+  "ip": "expired.test/203.0.113.10",
+  "port": "443",
+  "severity": "OK",
+  "cwe": "CWE-327",
+  "finding": "not offered"
+ },
+ {
+  "id": "cipherlist_EXPORT",
+  "ip": "expired.test/203.0.113.10",
+  "port": "443",
+  "severity": "OK",
+  "cwe": "CWE-327",
+  "finding": "not offered"
+ },
+ {
+  "id": "cipherlist_LOW",
+  "ip": "expired.test/203.0.113.10",
+  "port": "443",
+  "severity": "OK",
+  "cwe": "CWE-327",
+  "finding": "not offered"
+ },
+ {
+  "id": "cipherlist_3DES_IDEA",
+  "ip": "expired.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "cwe": "CWE-310",
+  "finding": "not offered"
+ },
+ {
+  "id": "cipherlist_OBSOLETED",
+  "ip": "expired.test/203.0.113.10",
+  "port": "443",
+  "severity": "LOW",
+  "cwe": "CWE-310",
+  "finding": "offered"
+ },
+ {
+  "id": "cipherlist_STRONG_NOFS",
+  "ip": "expired.test/203.0.113.10",
+  "port": "443",
+  "severity": "OK",
+  "finding": "offered"
+ },
+ {
+  "id": "cipherlist_STRONG_FS",
+  "ip": "expired.test/203.0.113.10",
+  "port": "443",
+  "severity": "OK",
+  "finding": "offered"
+ },
+ {
+  "id": "FS",
+  "ip": "expired.test/203.0.113.10",
+  "port": "443",
+  "severity": "OK",
+  "finding": "offered"
+ },
+ {
+  "id": "FS_KEMs",
+  "ip": "expired.test/203.0.113.10",
+  "port": "443",
+  "severity": "OK",
+  "finding": "X25519MLKEM768"
+ },
+ {
+  "id": "FS_ECDHE_curves",
+  "ip": "expired.test/203.0.113.10",
+  "port": "443",
+  "severity": "OK",
+  "finding": "prime256v1 secp384r1 secp521r1 X25519 X448"
+ },
+ {
+  "id": "DH_groups",
+  "ip": "expired.test/203.0.113.10",
+  "port": "443",
+  "severity": "OK",
+  "finding": "ffdhe2048 ffdhe3072"
+ },
+ {
+  "id": "FS_TLS12_sig_algs",
+  "ip": "expired.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "RSA-PSS-RSAE+SHA512 RSA-PSS-RSAE+SHA384 RSA-PSS-RSAE+SHA256 RSA+SHA512 RSA+SHA384 RSA+SHA256 RSA+SHA224"
+ },
+ {
+  "id": "FS_TLS13_sig_algs",
+  "ip": "expired.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "RSA-PSS-RSAE+SHA512 RSA-PSS-RSAE+SHA384 RSA-PSS-RSAE+SHA256"
+ },
+ {
+  "id": "TLS_session_ticket",
+  "ip": "expired.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "valid for 7200 seconds only (<daily)"
+ },
+ {
+  "id": "SSL_sessionID_support",
+  "ip": "expired.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "yes"
+ },
+ {
+  "id": "sessionresumption_ticket",
+  "ip": "expired.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "supported"
+ },
+ {
+  "id": "sessionresumption_ID",
+  "ip": "expired.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "supported"
+ },
+ {
+  "id": "TLS_timestamp",
+  "ip": "expired.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "random"
+ },
+ {
+  "id": "certificate_compression",
+  "ip": "expired.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "none"
+ },
+ {
+  "id": "clientAuth",
+  "ip": "expired.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "none"
+ },
+ {
+  "id": "cert_numbers",
+  "ip": "expired.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "1"
+ },
+ {
+  "id": "cert_signatureAlgorithm",
+  "ip": "expired.test/203.0.113.10",
+  "port": "443",
+  "severity": "OK",
+  "finding": "SHA256 with RSA"
+ },
+ {
+  "id": "cert_keySize",
+  "ip": "expired.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "RSA 2048 bits (exponent is 65537)"
+ },
+ {
+  "id": "cert_keyUsage",
+  "ip": "expired.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "No server key usage information"
+ },
+ {
+  "id": "cert_extKeyUsage",
+  "ip": "expired.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "No server extended key usage information"
+ },
+ {
+  "id": "cert_serialNumberLen",
+  "ip": "expired.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "20"
+ },
+ {
+  "id": "cert_commonName",
+  "ip": "expired.test/203.0.113.10",
+  "port": "443",
+  "severity": "OK",
+  "finding": "expired.test"
+ },
+ {
+  "id": "cert_commonName_wo_SNI",
+  "ip": "expired.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "expired.test"
+ },
+ {
+  "id": "cert_subjectAltName",
+  "ip": "expired.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "expired.test"
+ },
+ {
+  "id": "cert_trust",
+  "ip": "expired.test/203.0.113.10",
+  "port": "443",
+  "severity": "OK",
+  "finding": "Ok via SAN and CN (same w/o SNI)"
+ },
+ {
+  "id": "cert_chain_of_trust",
+  "ip": "expired.test/203.0.113.10",
+  "port": "443",
+  "severity": "CRITICAL",
+  "finding": "failed (expired)."
+ },
+ {
+  "id": "cert_certificatePolicies_EV",
+  "ip": "expired.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "no"
+ },
+ {
+  "id": "cert_expirationStatus",
+  "ip": "expired.test/203.0.113.10",
+  "port": "443",
+  "severity": "CRITICAL",
+  "finding": "expired"
+ },
+ {
+  "id": "cert_notBefore",
+  "ip": "expired.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "2024-11-28 15:40"
+ },
+ {
+  "id": "cert_notAfter",
+  "ip": "expired.test/203.0.113.10",
+  "port": "443",
+  "severity": "CRITICAL",
+  "finding": "2026-11-08 15:40"
+ },
+ {
+  "id": "cert_extlifeSpan",
+  "ip": "expired.test/203.0.113.10",
+  "port": "443",
+  "severity": "MEDIUM",
+  "finding": "710 > 398 days"
+ },
+ {
+  "id": "cert_eTLS",
+  "ip": "expired.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "not present"
+ },
+ {
+  "id": "cert_crlDistributionPoints",
+  "ip": "expired.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "--"
+ },
+ {
+  "id": "cert_ocspURL",
+  "ip": "expired.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "--"
+ },
+ {
+  "id": "cert_revocation",
+  "ip": "expired.test/203.0.113.10",
+  "port": "443",
+  "severity": "HIGH",
+  "finding": "Neither CRL nor OCSP URI provided"
+ },
+ {
+  "id": "OCSP_stapling",
+  "ip": "expired.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "not offered"
+ },
+ {
+  "id": "cert_mustStapleExtension",
+  "ip": "expired.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "--"
+ },
+ {
+  "id": "DNS_CAArecord",
+  "ip": "expired.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "check skipped as instructed"
+ },
+ {
+  "id": "certificate_transparency",
+  "ip": "expired.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "--"
+ },
+ {
+  "id": "certs_countServer",
+  "ip": "expired.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "1"
+ },
+ {
+  "id": "certs_list_ordering_problem",
+  "ip": "expired.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "no"
+ },
+ {
+  "id": "cert_caIssuers",
+  "ip": "expired.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "Mercuryward Test CA"
+ },
+ {
+  "id": "intermediate_cert_badOCSP",
+  "ip": "expired.test/203.0.113.10",
+  "port": "443",
+  "severity": "OK",
+  "finding": "intermediate certificate(s) is/are ok"
+ },
+ {
+  "id": "scanTime",
+  "ip": "expired.test/203.0.113.10",
+  "port": "443",
+  "severity": "INFO",
+  "finding": "26"
+ }
+]

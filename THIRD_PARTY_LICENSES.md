@@ -21,6 +21,11 @@ Mercuryward is MIT-licensed. Direct dependencies and how they are used:
 | WeasyPrint 70.0 | BSD-3-Clause | PDF technical report from the report HTML (`reports/pdf.py`); URL fetching disabled |
 | WeasyPrint dependencies: pydyf, tinycss2, cssselect2, tinyhtml5, fonttools, Pillow, cffi, Pyphen | BSD-3-Clause (pydyf, tinycss2, cssselect2), MIT (tinyhtml5, fonttools), MIT-CMU (Pillow), MIT (cffi), GPL-2.0+ / LGPL-2.1+ / MPL-1.1 tri-licence used under LGPL-2.1+ (Pyphen) | Installed by pip with WeasyPrint, used unmodified as libraries |
 | Pango, HarfBuzz, DejaVu fonts (Debian packages) | LGPL-2.1+ (Pango), MIT (HarfBuzz), Bitstream Vera / public domain (DejaVu) | System libraries and fonts for WeasyPrint in the Docker image |
+| Playwright for Python 1.65.2 | Apache-2.0 | Drives the headless browser of the privacy scanners (`scanners/browser.py`); its bundled Node.js driver is used unmodified |
+| greenlet 3.5.6 | MIT AND PSF-2.0 | Playwright dependency, used unmodified |
+| Chrome Headless Shell 159.0.8154.6 (Chrome for Testing) | BSD-3-Clause (Chromium) plus the licences of its bundled components, listed in `LICENSE.headless_shell` next to the binary in `/opt/ms-playwright/` | Downloaded from Google's Chrome for Testing bucket at a pinned version and SHA-256 (`Dockerfile`); run as a separate process |
+| Chromium runtime libraries and Liberation fonts (Debian packages: NSS, NSPR, ATK, CUPS, D-Bus, libdrm, GBM, xkbcommon, ALSA, X11/XCB libraries, Cairo, Expat, udev) | MPL-2.0 (NSS, NSPR), LGPL-2.1+ / LGPL-2.0+ (ATK, ALSA lib, Cairo, udev), Apache-2.0 (CUPS libs), AFL-2.1 / GPL-2.0+ (D-Bus lib), MIT (libdrm, Mesa GBM, xkbcommon, X11/XCB, Expat), SIL OFL-1.1 (Liberation fonts) | Shared libraries the browser links against, used unmodified |
+| Docker default seccomp profile (moby/profiles `seccomp/v0.3.0`, `4b8214fc4971e06172938a1f1554ccff6647ee80`) | Apache-2.0 | Base of `docker/chromium-seccomp.json` (worker only); one rule added for `clone`/`unshare`/`setns` |
 
 ## Web interface assets
 
@@ -53,6 +58,24 @@ None of them is linked into or imported by Mercuryward code.
 | Component | Version | Licence | Notes |
 | --- | --- | --- | --- |
 | OWASP Juice Shop (`bkimminich/juice-shop`) | 20.4.0 | MIT | `lab` compose profile, local testing only; not in the application image |
+| nginx (`nginx`, tls-lab and privacy-lab) | 1.28.0 (`sha256:552e7481ca93ffccd046aa658dbbed22caefbc09c66fa7cd247cbb90b8a5c609`) | BSD-2-Clause | `lab` compose profile, local testing only; not in the application image |
+
+## Data sources
+
+Known-vulnerability data for the `software-versions` scanner
+(`scanners/data/cve/cve-data.json`, see `scanners/data/cve/README.md`). The data
+is local: the scanner never fetches it, only the maintainer command
+`manage.py update_cve_data` does.
+
+| Source | Terms | Use |
+| --- | --- | --- |
+| NVD (NIST) | US government work, not subject to copyright in the US. "This product uses data from the NVD API but is not endorsed or certified by the NVD." | CVE entries, affected version ranges, CVSS base scores |
+| CISA Known Exploited Vulnerabilities Catalog | CC0 1.0 | Marks CVEs known to be exploited |
+
+Tracker catalogue for the `privacy-trackers` scanner
+(`scanners/data/trackers/trackers.json`): written by hand from each vendor's
+own documentation (linked per entry). Not used: DuckDuckGo Tracker Radar and
+Disconnect lists (CC BY-NC-SA, non-commercial).
 
 Not used: sslyze (AGPL-3.0).
 

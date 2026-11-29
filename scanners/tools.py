@@ -28,7 +28,8 @@ scanners that use active tools must also keep the tool on that host. The
 nuclei scanner (``scanners/nuclei_checks.py``, S2-05) does this by resolving
 the host through netguard and handing nuclei the checked IP address (Host
 header and TLS SNI carry the hostname), so nuclei makes no DNS lookup of its
-own.
+own. The tls-check scanner (``scanners/tls_check.py``, S3-02) does the same
+for testssl.sh with ``--ip <checked ip> --nodns none``.
 
 ``tool_version`` runs only a tool's fixed version arguments (no target, no
 network), so the image can be checked without a scan scope.
@@ -59,6 +60,15 @@ TOOL_PATH = f"{TOOL_DIR}:/usr/bin:/bin"
 DEFAULT_TIMEOUT_SECONDS = 300
 DEFAULT_MAX_OUTPUT_BYTES = 10_000_000
 _CHUNK = 64 * 1024
+
+
+class ToolTimeoutError(ScannerRunError):
+    """The tool ran past its timeout and was killed (with its process group).
+
+    A subclass of ``ScannerRunError``, so callers that do not care keep
+    working; a scanner that wrote its own result file (testssl.sh) can catch
+    it and report the unfinished checks as skipped.
+    """
 
 
 @dataclass(frozen=True)
@@ -94,7 +104,11 @@ TOOLS: Dict[str, ToolSpec] = {
                        version_args=("-duc", "-version"), env=_PD_ENV),
     "httpx": ToolSpec("httpx", active=True, fixed_args=("-duc",),
                       version_args=("-duc", "-version")),
-    "testssl": ToolSpec("testssl.sh", active=True, version_args=("--version",)),
+    # PHONE_OUT=false: no CRL/OCSP/pwnedkeys requests to third parties (the
+    # default; set explicitly). The --phone-out flag would override it, so
+    # scanners/tls_check.py refuses any command line that contains it.
+    "testssl": ToolSpec("testssl.sh", active=True, version_args=("--version",),
+                        env={"PHONE_OUT": "false"}),
     "dnsx": ToolSpec("dnsx", active=False, fixed_args=("-duc",),
                      version_args=("-duc", "-version")),
     "subfinder": ToolSpec("subfinder", active=False, fixed_args=("-duc",),
@@ -269,7 +283,7 @@ def _execute(name: str, binary: str, argv: Tuple[str, ...], spec: ToolSpec, *,
             thread.join(timeout=5)
 
         if timed_out:
-            raise ScannerRunError(f"Tool {name!r} timed out after {timeout:g} s.")
+            raise ToolTimeoutError(f"Tool {name!r} timed out after {timeout:g} s.")
         if over_limit.is_set():
             raise ScannerRunError(
                 f"Tool {name!r} produced more than {max_output_bytes} bytes of output "

@@ -6,6 +6,11 @@ Public interface used by the web UI (download page) and the CLI::
     REPORT_FORMATS = ("html", "pdf")
     render_report(scan, kind, fmt) -> bytes      # raises ReportNotReady
     available_reports(scan) -> list[tuple[str, str]]
+    report_summary(scan) -> dict                 # S3-04, raises ReportNotReady
+
+``report_summary`` is the rule-based summary (no AI) described in
+:mod:`reports.summary`: headline, counts, top actions, coverage note, what
+changed since the same user's previous scan, and a short plain text.
 
 Ownership is NOT checked here: callers (UI, CLI) only call these functions for
 the scan's owner or a staff user.
@@ -22,8 +27,8 @@ from typing import List, Tuple
 REPORT_KINDS = ("technical", "business")
 REPORT_FORMATS = ("html", "pdf")
 
-#: Kinds that can be rendered today. "business" comes in Sprint 3 (S3-01).
-_READY_KINDS = ("technical",)
+#: Kinds that can be rendered today ("business" since S3-01).
+_READY_KINDS = ("technical", "business")
 
 
 class ReportNotReady(Exception):
@@ -58,14 +63,34 @@ def render_report(scan, kind: str, fmt: str) -> bytes:
             f"Scan {scan.pk} has status {scan.status!r}; only a succeeded scan has a report."
         )
 
-    from .technical import render_technical_html
+    if kind == "business":
+        from .business import render_business_html
 
-    html = render_technical_html(scan)
+        html = render_business_html(scan)
+    else:
+        from .technical import render_technical_html
+
+        html = render_technical_html(scan)
     if fmt == "html":
         return html.encode("utf-8")
     from .pdf import html_to_pdf
 
     return html_to_pdf(html)
+
+
+def report_summary(scan) -> dict:
+    """The rule-based summary of ``scan`` (see :func:`reports.summary.build_summary`).
+
+    Raises :class:`ReportNotReady` while the scan has not finished
+    successfully (queued, running or failed).
+    """
+    if not _scan_is_reportable(scan):
+        raise ReportNotReady(
+            f"Scan {scan.pk} has status {scan.status!r}; only a succeeded scan has a summary."
+        )
+    from .summary import build_summary
+
+    return build_summary(scan)
 
 
 def _scan_is_reportable(scan) -> bool:

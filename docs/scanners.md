@@ -5,9 +5,12 @@
 | `http-headers` | Passive | strict-transport-security, content-security-policy, x-content-type-options, clickjacking-protection, referrer-policy, server-version-disclosure | — |
 | `email-security` | Passive | spf, dmarc, mta-sts | dkim (selector unknown); mta-sts when the domain has no MX, or when the policy host is not public / not resolvable |
 | `asset-discovery` | Passive | certificate-transparency (crt.sh + Cert Spotter), dns-resolution | subdomain-bruteforce; a CT source that failed (`certificate-transparency:<source>`) |
-| `tls-certificate` | Passive | certificate-expiry, hostname-match, certificate-chain, negotiated-protocol | weak-protocols-and-ciphers (needs testssl.sh, which is **active**) |
+| `tls-certificate` | Passive | certificate-expiry, hostname-match, certificate-chain, negotiated-protocol | weak-protocols-and-ciphers (done by the **active** `tls-check`) |
+| `tls-check` | **Active** (verified host only) | protocols, cipher-categories, forward-secrecy, certificate-dates, certificate-hostname, certificate-chain, certificate-key, certificate-signature | always: tls-vulnerabilities (RoE), certificate-revocation (third parties); any check without a complete testssl.sh result (e.g. 180 s time limit reached) |
 | `exposed-files` | **Active** (verified host only) | `/` (directory listing), `/.env`, `/.git/HEAD`, `/.git/config`, `/.svn/entries`, `/.DS_Store`, `/backup.zip`, `/backup.sql`, `/db.sql`, `/wp-config.php.bak`, `/config.php.bak`, `/.htpasswd`, `/server-status`, `/ftp/` | a path whose request failed or was refused (e.g. redirect to another host), answered 429/5xx, or did not fit the request/time budget; `soft-404-reference` if the random-path request failed |
 | `nuclei-checks` | **Active** (verified host only) | the 13 nuclei templates listed below (one check per template id) | a template whose request failed, that got no result (host skipped after errors, time limit) or whose result was not on the pinned address |
+| `software-versions` | Passive | server-header, x-powered-by-header, html-meta-generator, html-script-and-link-names, known-vulnerabilities (local data), unsupported-versions | html checks when the page is not a 2xx HTML page; `known-vulnerabilities:<product>` when no version (or only a major version) is shown or there is no local data; `known-vulnerabilities:complete-data` while only seed data is installed |
+| `privacy-trackers` | Passive (browser) | first-load-without-interaction, tracker-requests, tracker-cookies, third-party-cookies | always: consent-banner-interaction (S4-02), other-pages; `tracker-catalogue:complete-data` while only seed data is installed; requests-not-sent, complete-page-load, all-requests, late-requests when they apply; every check when the browser sandbox is unavailable |
 
 Notes:
 
@@ -156,6 +159,322 @@ docker compose stop juice-shop
 Expected on Juice Shop v20.4.0: `nuclei-checks.owasp-juice-shop-detect`
 (info) and `nuclei-checks.prometheus-metrics` (medium, `/metrics`); the
 other 11 templates run without a match.
+
+## `tls-check` (S3-02): TLS configuration with testssl.sh
+
+**This list is sent to the mentor before any test on Iceberg (RoE).** It
+names every testssl.sh option the scanner uses and every test it does not run.
+
+Engine: testssl.sh 3.2.5 (git tag checked against its commit in the
+Dockerfile, S2-02), started only through `scanners/tools.py`.
+
+Why active: testssl.sh opens many TLS connections (one or more per protocol
+and cipher group) instead of the single handshake of the passive
+`tls-certificate` scanner. Policy gate as for every active scanner (verified
+owner of the exact host, or the local lab) and `run()` inside
+`netguard.active_scan_scope`.
+
+Options used (the full command line; `command_problems()` checks it against
+this allow-list before every run, anything else stops the scan before
+testssl.sh starts):
+
+| Option | Why |
+| --- | --- |
+| `-p` | protocols: SSLv2, SSLv3, TLS 1.0, 1.1, 1.2, 1.3 offered or not (also lists ALPN/NPN) |
+| `-s` | standard cipher categories (NULL, anonymous, EXPORT, LOW, 3DES/IDEA, obsolete CBC, strong) |
+| `-f` | forward secrecy offered or not |
+| `-S` | server defaults: certificate dates, name match, chain of trust, key size, signature algorithm (plus session ticket/resumption facts, not reported) |
+| `--ip <pinned ip>` | the address `netguard.public_addresses` resolved and checked for the verified host; testssl.sh connects only there |
+| `--nodns none` | testssl.sh makes no DNS lookup at all (no A/AAAA, MX, CAA or PTR) |
+| `<host>:443` (URI, last) | SNI and certificate name check use the verified hostname; port 443 only |
+| `--connect-timeout 10`, `--openssl-timeout 10` | per-connection limits |
+| `--quiet`, `--color 0`, `--warnings off`, `--disable-rating` | no banner, colour codes, interactive prompts or overall grade |
+| `--user-agent <Mercuryward UA>` | identifiable in the target's logs (testssl.sh sends one `GET /` to detect the HTTP service) |
+| `--jsonfile <tmp>/testssl.json` | flat JSON into a temporary directory of ours, deleted after parsing |
+| `-6` | only when the verified host has IPv6 addresses only |
+
+Not run, and why:
+
+- **No vulnerability tests (RoE: no exploit- or DoS-like probes).** Never
+  `-U`/`--vulnerable` or any single one: Heartbleed (`-H`), CCS injection
+  (`-I`), Ticketbleed (`-T`), ROBOT (`--BB`), STARTTLS injection (`--SI`),
+  renegotiation (`-R`), CRIME (`-C`), BREACH (`-B`), POODLE (`-O`),
+  TLS_FALLBACK_SCSV (`-Z`), SWEET32 (`-W`), BEAST (`-A`), LUCKY13 (`-L`),
+  Winshock (`-WS`), FREAK (`-F`), LOGJAM (`-J`), DROWN (`-D`), RC4 (`-4`).
+  Weak ciphers that these tests are about are still visible through `-s`
+  (e.g. 3DES for SWEET32).
+- **No extra load:** no `-e`/`-E` (every cipher one by one), `-9`/`--full`,
+  `-g`/`--grease`, `-c` (client simulation), `-x`, `-P`.
+- **No third parties:** no `--phone-out` (no CRL, OCSP or pwnedkeys requests;
+  `PHONE_OUT=false` in the tool's environment as well), no `--proxy`,
+  `--add-ca`, `--mx`, `--starttls`, `--file`. testssl.sh 3.2.5 has no update
+  check. Revocation is therefore reported as skipped.
+- **No HTTP header checks** (`-h`): HSTS and security headers belong to the
+  passive `http-headers` scanner.
+
+Time and output limits: the whole run is killed (with its process group)
+after 180 s. Results written before that are used; every check without a
+complete result goes to `checks_skipped` ("not finished: ... time limit").
+The JSON file is untrusted: at most 1 MB and 2000 entries are read (else the
+scan fails without parsing), only results for the pinned address and port
+443 count, and only a few fields of known ids are read. testssl.sh's screen
+output is not used.
+
+Findings (`tls-check.<code>`; severity):
+
+| Code | Severity | Evidence |
+| --- | --- | --- |
+| `protocol-sslv2`, `protocol-sslv3` | high | protocol |
+| `protocol-tls10`, `protocol-tls11` | medium | protocol |
+| `no-tls12-or-13` | high | protocols still offered |
+| `weak-ciphers` | high (NULL, anonymous, EXPORT) / medium (LOW, 3DES/IDEA) | cipher categories |
+| `no-forward-secrecy` | medium | — |
+| `cert-expired` | high | not-after date, issuer |
+| `cert-expires-soon` (< 30 days) | medium | not-after date, days left, issuer |
+| `cert-not-yet-valid` | medium | not-before date, issuer |
+| `cert-hostname-mismatch` | high | certificate names (SAN), common name |
+| `cert-self-signed` | high | issuer |
+| `cert-untrusted-chain` | high | issuer, reason (e.g. chain incomplete), failed trust stores |
+| `cert-weak-key` (RSA/DSA < 2048, EC < 256) | medium (high < 1024) | key type and size |
+| `cert-weak-signature` (SHA-1, MD5) | medium (high for MD5) | signature algorithm |
+
+An expired certificate is not also reported as an untrusted chain; a chain
+that fails only in testssl.sh's Java store is not reported (testssl.sh's own
+exemption). Obsolete CBC suites alone are not "weak-ciphers" (nearly every
+site has them). With several server certificates each one is checked
+(`certificate: <n>` in the evidence). The certificate checks overlap with
+the passive `tls-certificate` scanner on purpose: that one runs on any
+public host, this one only on verified hosts.
+
+Tests: `tests/test_scanner_tls_check.py` parses real testssl.sh 3.2.5 output
+(`tests/fixtures/testssl/`, made against local `openssl s_server` instances,
+see the README there) and checks the command line, the time limit (with a
+real process that is killed), the policy gate and the JSON limits.
+
+Lab run (`tls-lab`: nginx 1.28.0 with a self-signed certificate made at
+start-up; `--profile lab`, internal network, no host port):
+
+```powershell
+docker compose --profile lab up -d tls-lab
+docker compose run --rm -T -e ACTIVE_SCANS_ENABLED=True -e SCAN_ALLOW_PRIVATE_TARGETS=True -e LAB_TARGETS=tls-lab web python manage.py scan tls-lab --scanner tls-check --user <lab-user>
+docker compose stop tls-lab
+```
+
+Expected: one finding, `tls-check.cert-self-signed` (high); all 8 checks run,
+the two fixed ones skipped; about 30 s.
+
+## `software-versions` (S3-03): software versions and known vulnerabilities
+
+Passive (`is_active = False`): exactly what a visitor's browser receives.
+
+- **One** `GET` of the page the user gave through `netguard.safe_get`
+  (DNS pinned, public addresses only, up to 5 redirects, at most 512 KB of
+  the body). No other path, file or fingerprint request.
+- Versions are taken only from what that response states openly; nothing is
+  guessed:
+  - `Server` and `X-Powered-By` tokens (`nginx/1.25.3`,
+    `Apache/2.4.58 (Ubuntu) OpenSSL/3.0.2`, `PHP/8.1.2-1ubuntu2.14` →
+    `8.1.2` with distribution hint "Ubuntu"; only fixed labels such as
+    "Ubuntu" or "Debian" reach the evidence);
+  - `<meta name="generator">` starting with the product name
+    (`WordPress 6.4.2`, `Drupal 10 (...)`);
+  - script / stylesheet file names with an explicit version:
+    `jquery-3.4.1.min.js`, `/ajax/libs/jquery/3.4.1/jquery.min.js`,
+    `bootstrap@5.3.2/.../bootstrap.min.css`, `jquery.min.js?ver=3.7.1`. A
+    `?ver=` value equal to the WordPress generator version is ignored
+    (WordPress appends its own version to files enqueued without one).
+    Plugins with similar names (`jquery-ui-…`, `jquery-migrate-…`,
+    `bootstrap-datepicker…`) are not matched.
+  - A product named without a version is recorded as "version unknown" in
+    `metadata.detected_software` and is **not** matched against known
+    vulnerabilities (`checks_skipped`). A major-only version (`Drupal 10`)
+    is not matched either, but can still be in an unsupported line.
+- Product list (fixed, `PRODUCTS` in `scanners/software_versions.py`):
+  nginx, Apache httpd, Microsoft IIS, PHP, OpenSSL (when in the `Server`
+  header), WordPress, Drupal, Joomla, jQuery, Bootstrap.
+- Version comparison: `scanners/versions.py` (no new dependency). Parts are
+  numbers (`1.10 > 1.9`, `1.0 == 1.0.0`), OpenSSL letters sort after the
+  release (`1.1.1 < 1.1.1a < 1.1.1za`), `alpha`/`beta`/`rc` before it. Any
+  other shape is refused.
+
+**Known-vulnerability data is local.** `scanners/data/cve/cve-data.json`,
+validated by `scanners/cve_data.py` (schema in its docstring; size, ids,
+CVSS, version ranges and product ids checked; a broken file fails the scan
+before any request is made). Nothing is fetched during a scan; the target and
+the detected software are never sent to any outside service.
+
+The file in the repository is **seed data** (`"seed_data": true`): a few
+real CVEs per product, copied by hand from NVD (ranges, CVSS base score) and
+the CISA KEV catalogue, plus hand-written end-of-life lines from the vendors'
+announcements. It is a sample: while it is installed every scan lists
+`known-vulnerabilities:complete-data` in `checks_skipped`, so a version
+without a match is never presented as clean. The end-of-life dates should be
+reviewed by the maintainer before release.
+
+Findings (`software-versions.<code>`):
+
+| Code | Severity | Evidence |
+| --- | --- | --- |
+| `version-disclosed` | low (one finding per scan) | list of "product version - where seen" |
+| `known-vulnerable` | from the highest CVSS: ≥ 7 high, ≥ 4 medium, else low, no score medium; **never critical** | product, version, seen_in, up to 5 CVE ids (KEV first, then CVSS), cve_count, highest_cvss, in_cisa_kev, kev_cve_ids, distribution_hint, backport note, data date |
+| `outdated-major` | medium, only for lines marked in `unsupported_branches` | product, version, unsupported line, since, vendor source |
+
+A match means "this version may be affected and needs checking", not
+"vulnerable": distributions and hosting providers backport fixes without
+changing the version, which is why the severity is capped at high. No raw HTML
+is stored. The `Server` banner overlaps on purpose with
+`http-headers.server-version-disclosure`; this scanner covers more sources and
+adds the version match.
+
+### `update_cve_data` (maintainer only)
+
+```powershell
+docker compose exec -T -e NVD_API_KEY=<optional key> web python manage.py update_cve_data
+docker compose exec -T web python manage.py update_cve_data --product jquery --product bootstrap
+```
+
+- Needs internet; the scanner and the worker never call it.
+- Fetches the CISA KEV feed and, for each CPE in `PRODUCTS` only, NVD API 2.0
+  (`virtualMatchString=<cpe>`, `resultsPerPage=2000`, paged). Only fixed CPE
+  strings are sent.
+- Only `https://services.nvd.nist.gov` and `https://www.cisa.gov`, no
+  redirects, 60 s timeout, 64 MB per answer. Uses `requests` (not
+  `safe_get`, which is the gate for scan traffic and sends no `apiKey`
+  header).
+- Rate limit: 6.5 s between NVD requests without a key (5 per 30 s), 0.7 s
+  with `NVD_API_KEY` (50 per 30 s); 403/429 wait 30 s, up to 4 retries.
+- Keeps only `vulnerable` CPE matches of that product with a version range or
+  exact version our comparator understands; rejected CVEs and "every
+  version" entries are skipped (counted in the output). CVSS: v3.1, v3.0,
+  v4.0, v2 primary score, in that order.
+- The new document is validated with the scanner's loader, written to a
+  temporary file and renamed; on any error the old file stays.
+  `unsupported_branches` are copied from the current file. With `--product`
+  the other products keep their data (and the seed flag stays if it was set).
+- Terms: NVD data is a US government work (not subject to copyright in the
+  US; "This product uses data from the NVD API but is not endorsed or
+  certified by the NVD"); CISA KEV is CC0 1.0. See
+  `scanners/data/cve/README.md`.
+
+Tests: `tests/test_scanner_software_versions.py` (extraction, comparator,
+ranges, severity cap, KEV evidence, broken data, one GET only with DNS/HTTP
+mocked and sockets blocked) and `tests/test_update_cve_data.py` (NVD/KEV
+parsing, paging, API key, retries, failures keep the file; HTTP mocked).
+
+Lab: Juice Shop v20.4.0 states no version (no `Server` version, no generator,
+no versioned file names): no finding, only the seed-data note. `tls-lab`
+has no HTTP on port 80 and a self-signed certificate on 443 (refused by
+`safe_get`), so it is not used for this scanner.
+
+```powershell
+docker compose --profile lab up -d juice-shop
+docker compose run --rm -T -e SCAN_ALLOW_PRIVATE_TARGETS=True -e LAB_TARGETS=juice-shop web python manage.py scan http://juice-shop/ --scanner software-versions --user <lab-user>
+docker compose stop juice-shop
+```
+
+## `privacy-trackers` (S4-01): trackers before any consent choice
+
+Passive (`is_active = False`): it does what a first-time visitor's browser
+does, once, without clicking anything. Context: UK GDPR + PECR; the Data
+(Use and Access) Act 2025 cookie changes (in force since 5 February 2026)
+allow some statistics / analytics cookies without consent under conditions.
+Findings are worded "this may need consent, check with your privacy
+adviser"; they are not legal advice.
+
+**Browser layer** (`scanners/browser.py`, shared with S4-02/S4-03): one
+`capture_page(url)` call returns a `PageCapture` (requests, cookies,
+final_url, timing, limits hit, aborted requests).
+
+- Playwright 1.65.2 with Chrome Headless Shell 159.0.8154.6 (Playwright
+  revision 1255), downloaded at a fixed URL and checked by SHA-256 in the
+  `Dockerfile`; Playwright never downloads a browser itself.
+- Chromium makes **no network request of its own**: `context.route` catches
+  every request (page, iframes, workers, popups) and we fetch it with
+  `netguard.safe_get` (public addresses, ports 80/443, DNS pinned). Redirects
+  are followed by us hop by hop; the browser only gets final answers.
+  Escape guards: `--host-resolver-rules=MAP * ~NOTFOUND`, a dead proxy,
+  WebRTC UDP off, WebSockets never opened. Details and reasons:
+  `docs/security-model.md`.
+- Only `GET` is sent; other methods (beacons, form posts) are recorded and
+  aborted. Only http/https are fetched.
+- Sandbox on; fresh non-persistent context; downloads off; service workers
+  blocked; permissions denied; dialogs dismissed; User-Agent is
+  `SCANNER_USER_AGENT`, locale en-GB, time zone Europe/London.
+- Limits: 45 s, 300 requests, 3 MB per response, 30 MB total, 5 s settle
+  (network idle) after `load`.
+- Stored: request URL without query values (names only), method, type,
+  host, outcome, fixed reason; cookie name, domain, path, lifetime, flags and
+  whether a header or a script set it. **Never** bodies or cookie values.
+- Lab mode (`SCAN_ALLOW_PRIVATE_TARGETS` on): only the target host is
+  contacted; every other request is recorded and aborted.
+
+**Tracker catalogue**: `scanners/data/trackers/trackers.json`, validated by
+`scanners/tracker_data.py`, hand-written from vendors' own documentation
+(README in that folder; DuckDuckGo Tracker Radar and Disconnect are not
+used: CC BY-NC-SA). Seed data: 28 entries (Google Analytics, Tag Manager,
+gtag.js, Google Ads/DoubleClick, Meta Pixel, Facebook plugins, Microsoft
+Clarity, Microsoft Advertising, Hotjar, FullStory, Mouseflow, LinkedIn
+Insight and plugins, TikTok Pixel, X Pixel and embeds, YouTube embeds,
+Pinterest, Snap, HubSpot, Matomo, Plausible, Fathom, Mixpanel, Segment,
+Cookiebot, OneTrust, CookieYes). A host rule matches the host and its
+subdomains only (`google-analytics-fan.example` does not match); a cookie
+rule is an exact name or a prefix with `*`. Self-hosted Matomo is recognised
+by its cookies only.
+
+Findings (`privacy-trackers.<code>`; one finding per vendor):
+
+| Code | Severity | Evidence |
+| --- | --- | --- |
+| `advertising-before-consent` | high | vendor, category, hosts (≤ 5), cookie names, request count, requests not sent, vendor documentation |
+| `session-replay-before-consent` | high | as above |
+| `social-before-consent` | medium | as above |
+| `analytics-before-consent` | low ("review"; DUAA 2025 note) | as above + note |
+| `tag-manager-loaded` | info (a container is not a tracker on its own) | as above + note |
+| `unknown-third-party-cookies` | low (one finding) | cookie count, domains (≤ 10) |
+
+A request the page made counts even if the scanner did not send it (lab
+mode, non-GET): the page asked for it before any consent choice. First and
+third parties are told apart by registrable domain, approximately (last two
+labels, three for a small list of suffixes such as `co.uk`; no public
+suffix list dependency). Consent-banner tools (`other`) are listed in
+`metadata.detected_trackers` without a finding.
+
+If Chromium cannot start with its sandbox the scan **fails** and every check
+is listed in `checks_skipped` with the reason; it never runs unsandboxed. The
+worker keeps that coverage on the failed scan (`ScannerRunError(...,
+checks_skipped=...)`).
+
+Tests: `tests/test_tracker_data.py` (schema, matching, false positives,
+broken files), `tests/test_scanner_privacy_trackers.py` (analysis,
+severities, coverage, fail-closed, worker coverage on failure; no browser),
+`tests/test_browser.py` (real Chromium: SSRF refusals through the real
+`safe_get` with DNS/HTTP replaced, iframes, redirects, non-GET, schemes,
+WebSockets, request and time limits, no values in any output, browser closed
+after errors, sandbox on, unrouted requests fail, and a lab-mode scan against
+a real local server that contacts only the lab host). The browser tests need
+the sandbox, so they run in the worker container and are skipped elsewhere:
+
+```powershell
+docker compose exec -T worker python manage.py test tests.test_browser
+```
+
+Lab run (`privacy-lab`: nginx 1.28.0 serving `lab/privacy-lab/site/`, a page
+that sets cookies and references Google, Meta, Clarity, Hotjar, LinkedIn and
+YouTube; `--profile lab`, internal network, no host port). Run it in the
+**worker** service (the one with the seccomp profile):
+
+```powershell
+docker compose --profile lab up -d privacy-lab
+docker compose run --rm -T -e SCAN_ALLOW_PRIVATE_TARGETS=True worker python manage.py scan http://privacy-lab/ --scanner privacy-trackers --user <lab-user>
+docker compose stop privacy-lab
+```
+
+Expected: advertising-before-consent for Meta Pixel and LinkedIn Insight Tag
+(high), session-replay-before-consent for Microsoft Clarity and Hotjar
+(high), social-before-consent for YouTube embeds (medium),
+analytics-before-consent for Google Analytics (low, from the `_ga` cookie),
+tag-manager-loaded for Google Tag Manager and gtag.js (info); every
+request to a host other than `privacy-lab` recorded as not sent.
 
 Add a scanner: subclass `scanners.base.BaseScanner`, keep the analysis in a
 pure function, fetch only through `netguard.safe_get`, register it in
