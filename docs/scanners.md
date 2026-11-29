@@ -186,7 +186,8 @@ testssl.sh starts):
 | `-S` | server defaults: certificate dates, name match, chain of trust, key size, signature algorithm (plus session ticket/resumption facts, not reported) |
 | `--ip <pinned ip>` | the address `netguard.public_addresses` resolved and checked for the verified host; testssl.sh connects only there |
 | `--nodns none` | testssl.sh makes no DNS lookup at all (no A/AAAA, MX, CAA or PTR) |
-| `<host>:443` (URI, last) | SNI and certificate name check use the verified hostname; port 443 only |
+| `--` | ends the options, so the URI after it is never read as an option (`--proxy=…`, `--file=…`) |
+| `<host>:443` (URI, last) | SNI and certificate name check use the verified hostname; port 443 only. The host must be an IP address or a plain hostname (letters, digits, inner hyphens; no leading `-`, `*`, `=`, `/`), checked in `validate()`, `run()` and `command_problems()` |
 | `--connect-timeout 10`, `--openssl-timeout 10` | per-connection limits |
 | `--quiet`, `--color 0`, `--warnings off`, `--disable-rating` | no banner, colour codes, interactive prompts or overall grade |
 | `--user-agent <Mercuryward UA>` | identifiable in the target's logs (testssl.sh sends one `GET /` to detect the HTTP service) |
