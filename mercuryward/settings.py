@@ -207,3 +207,20 @@ SESSION_COOKIE_AGE = 12 * 60 * 60
 # Failed-login limit per username (apps/web/throttle.py).
 WEB_LOGIN_MAX_FAILURES = int(os.environ.get('WEB_LOGIN_MAX_FAILURES', '5'))
 WEB_LOGIN_LOCKOUT_SECONDS = int(os.environ.get('WEB_LOGIN_LOCKOUT_SECONDS', '900'))
+
+# E-mail (W-02 "send to my web person"; later W-06/W-07 notifications).
+# In DEBUG mails go to files in WEB_EMAIL_FILE_PATH, not to the console, so a
+# verification token in a mail never lands in the logs.
+EMAIL_BACKEND = os.environ.get(
+    'WEB_EMAIL_BACKEND',
+    'django.core.mail.backends.filebased.EmailBackend' if DEBUG
+    else 'django.core.mail.backends.smtp.EmailBackend',
+)
+EMAIL_FILE_PATH = os.environ.get('WEB_EMAIL_FILE_PATH', '/tmp/mercuryward-mail')
+EMAIL_HOST = os.environ.get('WEB_EMAIL_HOST', 'localhost')
+EMAIL_PORT = int(os.environ.get('WEB_EMAIL_PORT', '587'))
+EMAIL_HOST_USER = os.environ.get('WEB_EMAIL_HOST_USER', '')
+EMAIL_HOST_PASSWORD = os.environ.get('WEB_EMAIL_HOST_PASSWORD', '')
+EMAIL_USE_TLS = _env_bool('WEB_EMAIL_USE_TLS', True)
+EMAIL_TIMEOUT = 10
+DEFAULT_FROM_EMAIL = os.environ.get('WEB_DEFAULT_FROM_EMAIL', 'Mercuryward <no-reply@mercuryward.co.uk>')

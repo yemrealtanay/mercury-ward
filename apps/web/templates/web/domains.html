@@ -1,0 +1,39 @@
+{% extends "web/base.html" %}
+{% block title %}Domains · Mercuryward{% endblock %}
+{% block content %}
+<span class="eyebrow">Domains</span>
+<h1>Your <em>websites</em></h1>
+<p class="lead">Add a website to check it. Security and privacy checks need no verification; you only prove ownership if you want deeper checks later.</p>
+
+<form class="panel form-inline" method="post" action="{% url 'web:domains' %}" novalidate>
+  {% csrf_token %}
+  <div class="field grow">
+    <label for="{{ form.hostname.id_for_label }}">{{ form.hostname.label }}</label>
+    {{ form.hostname }}
+    {{ form.hostname.errors }}
+  </div>
+  <button type="submit" class="btn">Add website</button>
+</form>
+
+{% if items %}
+<ul class="domain-list">
+  {% for item in items %}
+  <li>
+    <a class="card domain-row" href="{% url 'web:domain-detail' item.domain.hostname %}">
+      <span class="domain-name">{{ item.domain.hostname }}</span>
+      {% if item.verified %}
+      <span class="chip chip-pass">Verified</span>
+      {% else %}
+      <span class="chip chip-info">Not verified</span>
+      {% endif %}
+    </a>
+  </li>
+  {% endfor %}
+</ul>
+<p class="hint">{{ items|length }} of {{ max_domains }} websites.</p>
+{% else %}
+<div class="panel empty">
+  <p>No websites yet. Add your first one above.</p>
+</div>
+{% endif %}
+{% endblock %}

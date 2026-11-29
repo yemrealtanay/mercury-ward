@@ -1,0 +1,126 @@
+{% extends "web/base.html" %}
+{% load static %}
+{% block title %}{{ domain.hostname }} · Mercuryward{% endblock %}
+{% block content %}
+<a class="back" href="{% url 'web:domains' %}">&larr; All websites</a>
+<span class="eyebrow">Website</span>
+<h1>{{ domain.hostname }}</h1>
+<p class="lead">
+  {% if verification.is_verified %}<span class="chip chip-pass">Ownership verified</span>
+  {% else %}<span class="chip chip-info">Ownership not verified</span>{% endif %}
+</p>
+
+<section class="panel">
+  <h2>Quick check</h2>
+  <p>Runs {{ passive_count }} security and privacy checks that any visitor could do: security headers, certificate, e-mail settings, software versions, trackers and cookies. No verification needed.</p>
+  <form method="post" action="{% url 'web:domain-quick-check' domain.hostname %}">
+    {% csrf_token %}
+    <button type="submit" class="btn">Run quick check</button>
+  </form>
+  {% if scans %}
+  <table class="table">
+    <thead><tr><th scope="col">Check</th><th scope="col">Status</th><th scope="col">Started</th></tr></thead>
+    <tbody>
+      {% for scan in scans %}
+      <tr>
+        <td>{{ scan.display_name }}</td>
+        <td><span class="chip chip-status-{{ scan.status }}">{{ scan.get_status_display }}</span></td>
+        <td>{{ scan.created_at|date:"j M Y, H:i" }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</section>
+
+<section class="panel" id="verify">
+  <h2>Deeper checks</h2>
+  {% if verification.is_verified %}
+  <p>Ownership was verified on {{ verification.verified_at|date:"j M Y" }}. Deeper checks ({{ active_scanners|join:", " }}) can now run on {{ domain.hostname }}. We look at the record again before each one; if it is removed, deeper checks stop.</p>
+  <p class="hint">Keep the TXT record in place. Subdomains such as shop.{{ domain.hostname }} are verified separately.</p>
+  {% elif not verification %}
+  <p>Deeper checks ({{ active_scanners|join:", " }}) look further into your site, so we first need proof that it is yours. This takes one DNS record, which you or your web agency can add in a few minutes.</p>
+  <form method="post" action="{% url 'web:domain-verify' domain.hostname %}">
+    {% csrf_token %}
+    <button type="submit" class="btn">Verify ownership</button>
+  </form>
+  {% else %}
+  <p>Add this TXT record where your domain's DNS is managed. You can do it yourself, or send it to the person who looks after your website.</p>
+
+  <dl class="record">
+    <div>
+      <dt>Type</dt>
+      <dd><code>TXT</code></dd>
+    </div>
+    <div>
+      <dt>{% if provider %}{{ provider.name_field }}{% else %}Name{% endif %}</dt>
+      <dd><code id="rec-name">{{ short_name }}</code>
+        <button type="button" class="btn-ghost copy" data-copy="rec-name">Copy</button></dd>
+    </div>
+    {% if short_name != record_name %}
+    <div>
+      <dt>Full name</dt>
+      <dd><code id="rec-full">{{ record_name }}</code>
+        <button type="button" class="btn-ghost copy" data-copy="rec-full">Copy</button></dd>
+    </div>
+    {% endif %}
+    <div>
+      <dt>{% if provider %}{{ provider.value_field }}{% else %}Value{% endif %}</dt>
+      {% if show_token %}
+      <dd><code id="rec-value">{{ token_value }}</code>
+        <button type="button" class="btn-ghost copy" data-copy="rec-value">Copy</button></dd>
+      {% else %}
+      <dd class="muted">Shown only once, when it was created.
+        <form class="inline" method="post" action="{% url 'web:domain-verify-rotate' domain.hostname %}">
+          {% csrf_token %}
+          <button type="submit" class="btn-ghost">Get a new code</button>
+        </form>
+      </dd>
+      {% endif %}
+    </div>
+  </dl>
+  {% if show_token %}
+  <p class="notice" role="status">Copy the value now: for your security we show it only once. If you lose it, you can get a new code.</p>
+  {% endif %}
+
+  <div class="guide">
+    {% if provider %}
+    <h3>Your DNS is managed by {{ provider.name }}</h3>
+    <ol>{% for step in provider.steps %}<li>{{ step }}</li>{% endfor %}</ol>
+    {% if provider.note %}<p class="hint">{{ provider.note }}</p>{% endif %}
+    {% else %}
+    <h3>How to add the record</h3>
+    <ol>{% for step in generic_steps %}<li>{{ step }}</li>{% endfor %}</ol>
+    {% endif %}
+  </div>
+
+  <div class="actions">
+    <form method="post" action="{% url 'web:domain-verify-check' domain.hostname %}">
+      {% csrf_token %}
+      <button type="submit" class="btn">I've added it: check now</button>
+    </form>
+  </div>
+
+  <form class="web-person" method="post" action="{% url 'web:domain-verify-send' domain.hostname %}" novalidate>
+    {% csrf_token %}
+    <h3>Send to my web person</h3>
+    <p class="hint">We e-mail the record and short instructions to this one address only, and to nobody else.</p>
+    <div class="form-inline">
+      <div class="field grow">
+        <label for="{{ web_person_form.email.id_for_label }}">{{ web_person_form.email.label }}</label>
+        {{ web_person_form.email }}
+      </div>
+      <button type="submit" class="btn-ghost btn-tall">Send instructions</button>
+    </div>
+  </form>
+  {% endif %}
+</section>
+
+<section class="panel danger-zone">
+  <form method="post" action="{% url 'web:domain-remove' domain.hostname %}">
+    {% csrf_token %}
+    <button type="submit" class="btn-ghost">Remove from my list</button>
+  </form>
+</section>
+<script src="{% static 'web/js/copy.js' %}" defer></script>
+{% endblock %}
