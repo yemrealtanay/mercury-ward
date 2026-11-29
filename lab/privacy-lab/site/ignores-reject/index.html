@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Consent lab: reject is ignored</title>
+  <!-- LOCAL LAB PAGE ONLY (S4-02). Reject all is on the first layer, but
+       the advertising pixel, a session recording tool and analytics load
+       after Reject anyway. Expected: privacy-consent.trackers-after-reject,
+       analytics-after-reject and session-replay-in-use. -->
+  <script src="/consent-lab.js"></script>
+  <style>
+    #banner { position: fixed; bottom: 0; left: 0; right: 0; padding: 16px; background: #eee; }
+  </style>
+</head>
+<body>
+  <h1>Reject is ignored</h1>
+  <div id="banner" role="dialog" aria-modal="true" aria-label="Cookie consent">
+    <p>We and our partners use cookies. Accept or reject them below.</p>
+    <button type="button" onclick="MWLab.remember('rejected'); MWLab.hide('banner'); MWLab.advertising(); MWLab.sessionReplay(); MWLab.analytics()">Reject all</button>
+    <button type="button" onclick="MWLab.remember('accepted'); MWLab.hide('banner'); MWLab.advertising(); MWLab.sessionReplay(); MWLab.analytics()">Accept all</button>
+  </div>
+</body>
+</html>

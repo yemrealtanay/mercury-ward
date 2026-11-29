@@ -111,8 +111,8 @@ def _finding_rows(data):
     """Pair each finding's technical and plain texts, grouped by severity."""
     groups = {severity: [] for severity in SEVERITY_ORDER}
     for item in data["findings"]:
-        tech = technical_report._finding(item)
-        plain = business_report._finding(item)
+        tech = technical_report.finding_context(item)
+        plain = business_report.finding_context(item)
         groups[tech["severity"]].append({"tech": tech, "plain": plain})
     return [{"severity": s, "label": SEVERITY_LABELS[s], "items": groups[s]}
             for s in SEVERITY_ORDER if groups[s]]
@@ -136,7 +136,7 @@ def scan_detail(request, scan_id):
     coverage = data.get("coverage") or {}
     checks_run = [redact_text(str(c)) for c in coverage.get("checks_run") or []]
     skipped_raw = coverage.get("checks_skipped") or []
-    skipped = [technical_report._skipped(item) for item in skipped_raw]
+    skipped = [technical_report.skipped_context(item) for item in skipped_raw]
     finished = scan.status in (Scan.Status.SUCCEEDED, Scan.Status.FAILED)
     succeeded = scan.status == Scan.Status.SUCCEEDED
     groups = _finding_rows(data) if succeeded else []

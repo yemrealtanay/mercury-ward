@@ -143,7 +143,7 @@ def _coverage_gaps(capture: browser.PageCapture, catalogue: TrackerCatalogue) ->
     skipped = [
         _skip("consent-banner-interaction",
               "no button is clicked in this scan (first load only); what happens after a "
-              "visitor accepts or rejects is not checked"),
+              "visitor accepts or rejects is checked by the privacy-consent scanner"),
         _skip("other-pages", "only the given page is loaded, not the rest of the website"),
     ]
     if catalogue.seed_data:

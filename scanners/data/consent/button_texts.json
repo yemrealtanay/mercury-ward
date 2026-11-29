@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-11-29",
+  "note": "English labels of consent banner buttons. A label must equal one of these after normalisation (lower case, spaces collapsed, punctuation at both ends removed); partial matches do not count. Labels are checked only on buttons inside a banner-like container whose text contains one of the banner_keywords, or inside a container from cmps.json.",
+  "banner_keywords": ["cookie", "cookies", "consent", "privacy", "personal data", "tracking"],
+  "buttons": {
+    "reject": [
+      "reject", "reject all", "reject all cookies", "reject cookies", "reject optional cookies",
+      "reject non-essential cookies", "reject additional cookies", "reject analytics cookies",
+      "decline", "decline all", "decline cookies", "decline all cookies", "decline optional cookies",
+      "deny", "deny all", "refuse", "refuse all", "disagree", "no thanks", "no, thanks",
+      "do not consent", "i do not accept",
+      "only necessary", "necessary only", "only necessary cookies", "necessary cookies only",
+      "use necessary cookies only", "accept only necessary", "accept necessary cookies only",
+      "allow necessary cookies only", "allow only necessary cookies", "accept only essential cookies",
+      "only essential", "essential only", "essential cookies only", "only essential cookies",
+      "use essential cookies only", "continue without accepting", "strictly necessary only"
+    ],
+    "accept": [
+      "accept", "accept all", "accept all cookies", "accept cookies", "accept additional cookies",
+      "accept analytics cookies", "accept and close", "accept and continue", "allow", "allow all",
+      "allow all cookies", "allow cookies", "agree", "i agree", "agree and close",
+      "agree and continue", "i accept", "yes, i agree", "ok", "okay", "got it", "i understand",
+      "consent"
+    ],
+    "settings": [
+      "manage", "manage cookies", "manage settings", "manage preferences", "manage options",
+      "manage choices", "manage my preferences", "settings", "cookie settings", "cookies settings",
+      "preferences", "cookie preferences", "customise", "customize", "customise cookies",
+      "customize cookies", "customise settings", "customize settings", "more options",
+      "show purposes", "options", "set preferences", "change preferences", "change settings"
+    ],
+    "save": [
+      "save", "save choices", "save my choices", "save preferences", "save my preferences",
+      "save settings", "save and close", "save and exit", "confirm choices", "confirm my choices",
+      "confirm my selection", "confirm selection", "allow selection", "submit preferences",
+      "accept selected", "allow selected"
+    ]
+  }
+}

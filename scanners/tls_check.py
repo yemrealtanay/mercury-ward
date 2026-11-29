@@ -15,6 +15,9 @@ Rules this module keeps:
   connects to nothing else. The hostname is the URI (``<host>:443``), so SNI
   and the certificate name check use the verified host. A result line for
   another address or port is ignored (``metadata["ignored_results"]``).
+  The host must be a plain hostname (letters, digits, inner hyphens) or an
+  IP address, and ``--`` ends the options before the URI, so a target can
+  never be read as a testssl.sh option (``--proxy=...``, ``--file=...``).
 * **No third parties.** No ``--phone-out`` (no CRL, OCSP or pwnedkeys
   requests; ``PHONE_OUT=false`` in the tool's environment as well), no
   ``--add-ca``/``--proxy``; testssl.sh 3.2.5 has no update check of its own.
@@ -171,8 +174,38 @@ FINDING_CODES = sorted(f"{SLUG}.{name}" for name in (
 # Command line
 # --------------------------------------------------------------------------
 
+#: One DNS label: letters, digits, inner hyphens; never a leading "-".
+_LABEL_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
+
+
+def host_problem(host: str) -> Optional[str]:
+    """Why ``host`` may not go on the testssl.sh command line; None if it may.
+
+    Only an IP address or a plain hostname (LDH labels, IDNs in punycode) is
+    allowed. Anything else (a leading ``-``, ``*``, ``=``, ``/``, ...) could
+    be read by testssl.sh as an option or a file name.
+    """
+    if not host:
+        return "the target has no host"
+    try:
+        ipaddress.ip_address(host)
+        return None
+    except ValueError:
+        pass
+    labels = host.split(".")
+    if len(host) > 253 or not all(_LABEL_RE.match(label) for label in labels):
+        return f"{host!r} is not a plain hostname"
+    return None
+
+
+def _check_host(host: str) -> None:
+    problem = host_problem(host)
+    if problem:
+        raise ScannerValidationError(f"Target refused for tls-check: {problem}.")
+
+
 def build_args(*, host: str, ip: str, json_path: str, user_agent: str) -> List[str]:
-    """testssl.sh arguments; the URI (``<host>:443``) is last, as it requires."""
+    """testssl.sh arguments; ``--`` and then the URI (``<host>:443``) come last."""
     args = [
         "--quiet", "--color", "0", "--warnings", "off", "--disable-rating",
         "--nodns", "none", "--ip", ip,
@@ -184,7 +217,8 @@ def build_args(*, host: str, ip: str, json_path: str, user_agent: str) -> List[s
     ]
     if ipaddress.ip_address(ip).version == 6:
         args.append("-6")
-    args.append(f"{host}:{PORT}")
+    # "--" ends testssl.sh's options: the URI is never parsed as one.
+    args.extend(["--", f"{host}:{PORT}"])
     return args
 
 
@@ -192,11 +226,16 @@ def command_problems(args: Sequence[str], *, host: str, ip: str) -> List[str]:
     """Reasons the command line may NOT be run; ``[]`` if it may."""
     problems: List[str] = []
     args = list(args)
-    if not args or args[-1] != f"{host}:{PORT}":
+    problem = host_problem(host)
+    if problem:
+        problems.append(problem)
+    if not args or args[-1] != f"{host}:{PORT}" or args[-1].startswith("-"):
         problems.append(f"the last argument must be the target {host}:{PORT}")
+    if len(args) < 2 or args[-2] != "--":
+        problems.append('"--" must come right before the target')
     seen_ip = seen_nodns = seen_json = False
     i = 0
-    body = args[:-1]
+    body = args[:-2]
     while i < len(body):
         arg = body[i]
         name, eq, inline = arg.partition("=")
@@ -589,12 +628,15 @@ class TlsCheckScanner(BaseScanner):
         if not value or any(ch.isspace() for ch in value):
             raise ScannerValidationError("Target value is empty or contains whitespace.")
         _target_port_ok(value)
-        netguard.assert_public_host(scan_target_host(target))
+        host = scan_target_host(target)
+        _check_host(host)
+        netguard.assert_public_host(host)
 
     def run(self, target, *, scan=None) -> ScanResult:
         value = getattr(target, "value", target)
         _target_port_ok(str(value))
         host = scan_target_host(target)
+        _check_host(host)
         # Resolve once through netguard (scope: only the verified host).
         ip = netguard.connect_order(netguard.public_addresses(host))[0]
         user_agent = getattr(settings, "SCANNER_USER_AGENT", "Mercuryward/0.1")

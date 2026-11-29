@@ -13,7 +13,11 @@ proof of ownership:
 - **one** `GET` of the URL the user gave (plus up to 5 redirects), headers only,
 - loading that **one** page in a browser as a first-time visitor would
   (privacy-trackers): the page and the resources it asks for itself, `GET`
-  only, no extra paths, no clicks.
+  only, no extra paths, no clicks;
+- answering its cookie banner as a visitor would (privacy-consent): the same
+  page loaded up to three times in fresh browser contexts, clicking **only
+  cookie consent buttons** (reject, settings then reject/save, accept), at
+  most two clicks per load, never a link, a form or a new page.
 
 Everything else is **active** and needs verified ownership of the exact host
 **and** `ACTIVE_SCANS_ENABLED=true`: requesting extra paths (`/.env`, `/.git/`),
@@ -217,6 +221,28 @@ includes, runs inside our worker. It is treated as hostile.
 | Downloads, permissions, dialogs | Downloads off, service workers blocked, no permission granted (location, camera, microphone, notifications denied), dialogs dismissed. |
 | Storing what the page contained | No response body is stored. A request is kept as URL **without query values** (parameter names only; no fragment, no user info), method, type, host, outcome. A cookie is kept as name, domain, path, lifetime and flags; its value is never copied into our data. Findings carry vendor, category, up to 5 hosts, cookie names and counts; no URL or HTML. The worker's redaction still runs on everything. |
 | Lab scans reaching real trackers (the worker has internet access) | With `SCAN_ALLOW_PRIVATE_TARGETS` on (local lab only) the scanner passes `allowed_hosts={<lab host>}`: every request to another host, redirect hops included, is recorded and aborted. Tested with a real local server. |
+
+**Consent clicks (S4-02).** The browser clicks for the first time. A click
+lets the page's own JavaScript run code it would not run on a plain load, so
+the clicks are limited to what answers the consent question, and every S4-01
+rule above still applies to whatever the click triggers (all requests routed
+and fetched by `safe_get`, `GET` only, lab mode).
+
+| Risk | Measure |
+| --- | --- |
+| Clicking something with side effects (a purchase, a form, a login, "delete") | Only elements that are consent buttons: a selector of a known consent tool's banner, or a `button`/`role=button` with an exact English consent label inside a visible dialog/fixed/sticky container that mentions cookies or consent. Links, elements inside or around links, form submit/reset buttons, disabled and hidden elements are never candidates; Playwright's hit-target check means an overlay is never clicked instead. No typing, no ticking boxes, no scrolling. |
+| Endless interaction | At most 2 clicks per run (`MAX_CLICKS`, enforced in code), 3 runs, 120 s for all runs together, a hard stop after that. |
+| The click leads somewhere else (another page, another site, a download) | After the first click a top-level navigation is recorded and **aborted**, never fetched, and the run stops (`consent-check-incomplete`). Popups are closed and their documents never loaded (in every capture). Downloads stay off; non-GET requests stay aborted. |
+| State leaking between runs | Each run is a new non-persistent browser context: no cookies, storage or cache from the previous run (tested). |
+| Evidence containing page content | Only fixed role names, button labels (≤ 60 characters, ≤ 5 per layer), the consent tool's name, vendors and cookie **names**. No HTML, no screenshots, no cookie values; the worker's redaction still runs. |
+
+The consent data files (`scanners/data/consent/`) are untrusted input:
+selectors are restricted to simple CSS (no script can be injected through
+them), labels must be normalised and unique, sizes are capped; a broken file
+fails the scan before any request.
+
+`cookie-flags` (S4-02) uses no browser: one `GET` per redirect hop through
+`safe_get` with `max_bytes=0`; cookie values are discarded by the parser.
 
 Open points: Railway may not allow a custom seccomp profile; until that is
 checked the privacy scanners must be treated as unavailable there (they fail
