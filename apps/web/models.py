@@ -8,6 +8,7 @@ Domain row grants nothing on its own.
 
 from django.conf import settings
 from django.db import models
+from django.utils import timezone
 
 
 class Domain(models.Model):
@@ -34,7 +35,8 @@ class ReportFile(models.Model):
     PDFs can take many seconds (WeasyPrint), so they are made by a Celery
     task and kept here; HTML reports are fast and rendered on request. A
     scan's results do not change once it has succeeded, so one file per
-    (scan, kind) is enough. Deleted with its scan.
+    (scan, kind) is enough. Deleted with its scan, and in any case after
+    ``SCAN_RETENTION_DAYS`` (:mod:`apps.scans.maintenance`).
     """
 
     class Status(models.TextChoices):
@@ -50,6 +52,9 @@ class ReportFile(models.Model):
     content = models.BinaryField(null=True, blank=True, editable=False)
     size = models.PositiveIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
+    #: When the PDF was last asked for (first request or a retry after a
+    #: failure); the maintenance task fails rows pending for too long (W-05).
+    requested_at = models.DateTimeField(default=timezone.now)
     finished_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:

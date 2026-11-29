@@ -1,4 +1,5 @@
 import os
+import sys
 from pathlib import Path
 
 import dj_database_url
@@ -36,6 +37,39 @@ DATABASES = {
 }
 
 CELERY_BROKER_URL = os.environ.get('REDIS_URL', 'redis://localhost:6379/0')
+
+
+def _cache_url(broker_url: str) -> str:
+    """Redis URL for the cache: WEB_CACHE_URL, else the broker's server, database 1.
+
+    The cache gets its own Redis database so that clearing it (``cache.clear()``
+    is FLUSHDB) can never drop queued Celery tasks in database 0.
+    """
+    explicit = os.environ.get('WEB_CACHE_URL', '').strip()
+    if explicit:
+        return explicit
+    from urllib.parse import urlsplit, urlunsplit
+    parts = urlsplit(broker_url)
+    return urlunsplit((parts.scheme, parts.netloc, '/1', parts.query, ''))
+
+
+# Rate-limit and login-failure counters (W-05) are shared by every web and
+# worker process through Redis. The test runner uses a local-memory cache, so
+# tests never need Redis and never clear a real one.
+TESTING = len(sys.argv) > 1 and sys.argv[1] == 'test'
+if TESTING:
+    CACHES = {'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
+                          'LOCATION': 'mercuryward-tests'}}
+else:
+    CACHES = {
+        'default': {
+            'BACKEND': 'django.core.cache.backends.redis.RedisCache',
+            'LOCATION': _cache_url(CELERY_BROKER_URL),
+            'KEY_PREFIX': 'mw',
+            'TIMEOUT': 300,
+            'OPTIONS': {'socket_connect_timeout': 2, 'socket_timeout': 2},
+        }
+    }
 CELERY_RESULT_BACKEND = CELERY_BROKER_URL
 CELERY_ACCEPT_CONTENT = ['json']
 CELERY_TASK_SERIALIZER = 'json'
@@ -45,6 +79,26 @@ CELERY_TIMEZONE = 'UTC'
 # failure; hard limit -> the worker process is killed and replaced.
 CELERY_TASK_SOFT_TIME_LIMIT = int(os.environ.get('SCAN_SOFT_TIME_LIMIT', '300'))
 CELERY_TASK_TIME_LIMIT = int(os.environ.get('SCAN_HARD_TIME_LIMIT', '360'))
+
+# Housekeeping (W-05, apps/scans/maintenance.py): run by `celery beat` (the
+# "beat" service in docker-compose.yml) and by `manage.py cleanup`.
+CELERY_BEAT_SCHEDULE = {
+    'maintenance': {
+        'task': 'apps.scans.tasks.run_maintenance',
+        'schedule': 15 * 60,
+    },
+}
+# Scans, findings, discovered assets and PDF reports are deleted after this
+# many days; the audit log keeps its own (longer) period.
+SCAN_RETENTION_DAYS = int(os.environ.get('SCAN_RETENTION_DAYS', '90'))
+# A scan still queued / running after this long is marked failed.
+SCAN_STUCK_QUEUED_MINUTES = int(os.environ.get('SCAN_STUCK_QUEUED_MINUTES', '60'))
+SCAN_STUCK_RUNNING_MINUTES = int(os.environ.get('SCAN_STUCK_RUNNING_MINUTES', '30'))
+# A PDF report still being prepared after this long is marked failed.
+REPORT_STUCK_MINUTES = int(os.environ.get('REPORT_STUCK_MINUTES', '30'))
+if SCAN_STUCK_RUNNING_MINUTES * 60 <= CELERY_TASK_TIME_LIMIT:
+    raise ImproperlyConfigured(
+        'SCAN_STUCK_RUNNING_MINUTES must be longer than the Celery hard time limit')
 
 INSTALLED_APPS = [
     'django.contrib.admin',
@@ -209,9 +263,29 @@ SESSION_COOKIE_SAMESITE = 'Lax'
 CSRF_COOKIE_SAMESITE = 'Lax'
 SESSION_COOKIE_AGE = 12 * 60 * 60
 
-# Failed-login limit per username (apps/web/throttle.py).
+# Failed-login limits for the web and the admin login (apps/web/throttle.py):
+# per username, and per client IP address.
 WEB_LOGIN_MAX_FAILURES = int(os.environ.get('WEB_LOGIN_MAX_FAILURES', '5'))
+WEB_LOGIN_MAX_FAILURES_PER_IP = int(os.environ.get('WEB_LOGIN_MAX_FAILURES_PER_IP', '30'))
 WEB_LOGIN_LOCKOUT_SECONDS = int(os.environ.get('WEB_LOGIN_LOCKOUT_SECONDS', '900'))
+
+# Number of our own proxies in front of the app that append the client address
+# to X-Forwarded-For (apps/core/clientip.py). 0 = use REMOTE_ADDR only. Set to 1
+# on Railway only after checking that its edge appends to the header.
+WEB_TRUSTED_PROXY_HOPS = int(os.environ.get('WEB_TRUSTED_PROXY_HOPS', '0'))
+
+# Scans started per hour (web interface and API, apps/core/ratelimit.py):
+# per account, per target hostname (all accounts together) and per client IP.
+# The test runner's cache lives as long as the process, across tests, so the
+# defaults there are high; the tests of these limits set their own values.
+_SCAN_LIMIT_SCALE = 1000 if TESTING else 1
+SCAN_LIMIT_PER_USER = int(os.environ.get('SCAN_LIMIT_PER_USER', 120 * _SCAN_LIMIT_SCALE))
+SCAN_LIMIT_PER_TARGET = int(os.environ.get('SCAN_LIMIT_PER_TARGET', 60 * _SCAN_LIMIT_SCALE))
+SCAN_LIMIT_PER_IP = int(os.environ.get('SCAN_LIMIT_PER_IP', 240 * _SCAN_LIMIT_SCALE))
+
+# "Send to my web person" e-mails per recipient address a day, all accounts
+# together (W-05); per account the limits are 5 a day and 3 per domain.
+WEB_MAIL_LIMIT_PER_RECIPIENT = int(os.environ.get('WEB_MAIL_LIMIT_PER_RECIPIENT', '3'))
 
 # E-mail (W-02 "send to my web person"; later W-06/W-07 notifications).
 # In DEBUG mails go to files in WEB_EMAIL_FILE_PATH, not to the console, so a

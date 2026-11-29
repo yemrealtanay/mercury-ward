@@ -205,6 +205,25 @@ class CaptureTests(BrowserTestCase):
         limited = [r for r in capture.requests if r.reason == browser.REASON_REQUEST_LIMIT]
         self.assertEqual(len(limited), 21)
 
+    def test_per_site_limit_through_the_browser(self):
+        # W-05: one image host gets at most MAX_REQUESTS_PER_HOST requests;
+        # the page itself and other hosts are counted separately.
+        images = "".join(f'<img src="http://img.test/{i}.gif">' for i in range(12))
+        pages = {"http://site.test/": (200, HTML, f"<html><body>{images}"
+                                                  '<img src="http://cdn.test/x.gif">'
+                                                  "</body></html>".encode()),
+                 "http://cdn.test/x.gif": (200, GIF, PIXEL)}
+        pages.update({f"http://img.test/{i}.gif": (200, GIF, PIXEL) for i in range(12)})
+        site = FakeSite(pages)
+        with mock.patch.object(browser, "MAX_REQUESTS_PER_HOST", 5):
+            capture = self.capture("http://site.test/", site)
+        self.assertEqual(len([u for u in site.calls if "img.test" in u]), 5)
+        self.assertIn("http://cdn.test/x.gif", site.calls)
+        self.assertIn(browser.LIMIT_HOST_REQUESTS, capture.limits_hit)
+        limited = [r for r in capture.requests if r.reason == browser.REASON_HOST_LIMIT]
+        self.assertEqual({r.host for r in limited}, {"img.test"})
+        self.assertEqual(len(limited), 7)
+
     def test_time_limit(self):
         images = "".join(f'<img src="http://slow.test/{i}.gif">' for i in range(30))
         pages = {"http://site.test/": (200, HTML, f"<html><body>{images}</body></html>".encode())}

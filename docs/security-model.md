@@ -282,6 +282,68 @@ insecure-forms) are not affected: they need no seccomp profile and run in
 any container, so a Railway deployment keeps part of the privacy check even
 without the browser.
 
+## Request limits, login limits and retention (W-05) — Done
+
+**Shared counters.** All limits are fixed-window counters in Redis
+(`apps/core/ratelimit.py`, Django cache on database 1 of the broker's
+server, or `WEB_CACHE_URL`), so every web process and worker shares one
+count. Counting is atomic (`SET NX` + `INCRBY`). Keys are SHA-256 digests
+of their parts: no user name, e-mail address, IP address or hostname is
+stored in Redis. If Redis cannot be reached, limited actions and logins are
+**refused** (fail closed) and a warning is logged. The test runner uses a
+local-memory cache and never needs Redis.
+
+**Client address.** `apps/core/clientip.py` uses `REMOTE_ADDR`, or, only when
+`WEB_TRUSTED_PROXY_HOPS` is set, the entry that many places from the right of
+`X-Forwarded-For` (the part our own proxies wrote). Entries further left are
+chosen by the client and ignored; invalid values fall back to `REMOTE_ADDR`.
+IPv6 is counted per /64.
+
+| Limit | Default | Where |
+| --- | --- | --- |
+| Scans per account | 120 / hour (`SCAN_LIMIT_PER_USER`) | web start, quick check (counts every scan), API |
+| Scans per target hostname, all accounts together | 60 / hour (`SCAN_LIMIT_PER_TARGET`) | same |
+| Scans per client IP | 240 / hour (`SCAN_LIMIT_PER_IP`) | same |
+| Failed logins per username (web **and** `/admin/login/`, one shared counter) | 5 / 15 min | lock even for the right password |
+| Failed logins per client IP | 30 / 15 min (`WEB_LOGIN_MAX_FAILURES_PER_IP`) | any username |
+| E-mails to one recipient address, all accounts together | 3 / day (`WEB_MAIL_LIMIT_PER_RECIPIENT`) | "send to my web person"; same message as the per-account limit |
+| Per-user cool-downs (one check per host and kind, quick check, DNS check, e-mails, PDFs) | as in W-02–W-04 | unchanged, now shared |
+
+The API answers 429 (503 if Redis is down) and writes a `scan_rejected` audit
+entry. The scan limits are checked all-or-nothing: a refused request uses
+up none of the other limits. A locked login never reaches `authenticate`.
+`/admin/login/` is replaced by `apps.web.views.AdminLoginView` (mounted
+before `admin.site.urls`), which keeps the admin form (staff only), template
+and redirect.
+
+**Per site in the browser.** Inside one page load the browser layer sends no
+host more than 100 requests, at most 2 at a time and at most one every
+0.1 s (redirect hops included). Over the count, requests are recorded and
+aborted (`per-site request limit reached`) and listed in the scanner's
+coverage. Together with the per-target scan limit this keeps a site from
+being hammered by its own page or by many accounts.
+
+**Retention and stuck work** (`apps/scans/maintenance.py`, every 15 minutes
+via `celery beat`, or `manage.py cleanup`):
+
+- After `SCAN_RETENTION_DAYS` (90) a scan is deleted with its findings,
+  discovered assets and **PDF reports**; PDF rows older than that are
+  deleted on their own as well, and targets nothing points to any more.
+  Audit entries stay (their own 24-month period, task D2) and keep target,
+  check, operator and outcome.
+- A scan still queued after 60 minutes or running after 30 minutes (the
+  Celery hard limit is 6) is marked failed with a plain reason and a
+  `scan_failed` audit entry; the update is conditional on the old status,
+  and the worker never runs a scan failed this way. A PDF pending 30 minutes
+  after it was asked for is marked failed so it can be asked for again.
+
+The audit log page (`/audit/`) shows each user their own entries only.
+
+Open points: exactly one `celery beat` must run in production (on Railway a
+separate service or `celery worker -B` on a single worker, or a cron job
+running `manage.py cleanup`); `WEB_TRUSTED_PROXY_HOPS=1` must be checked
+against Railway's edge before it is set.
+
 ## Planned (tracked in the project plan)
 
-- Per-user and per-target rate limits.
+- Audit log retention (24 months, D2).

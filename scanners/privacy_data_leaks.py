@@ -599,6 +599,10 @@ def analyse(*, personal_hits: Iterable[PersonalHit], leak_hits: Iterable[LeakHit
             skipped.append(_skip(f"all-requests:{name}",
                                  f"the page made more than {browser.MAX_REQUESTS} requests; the "
                                  "rest were not looked at"))
+        if browser.LIMIT_HOST_REQUESTS in capture.limits_hit:
+            skipped.append(_skip(f"all-requests:per-site:{name}",
+                                 f"more than {browser.MAX_REQUESTS_PER_HOST} requests went to one "
+                                 "site; the rest to that site were not looked at"))
 
     order = {code: i for i, code in enumerate(FINDING_CODES)}
     findings.sort(key=lambda f: order.get(f.code, 99))

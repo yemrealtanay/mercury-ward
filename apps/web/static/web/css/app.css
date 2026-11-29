@@ -305,3 +305,13 @@ a.link-btn:hover { color: var(--text); }
   .report-rows li { flex-direction: column; align-items: flex-start; }
   .report-actions { justify-content: flex-start; }
 }
+
+/* ───────── W-05: audit log ───────── */
+.audit-table td { vertical-align: top; }
+.audit-table td:first-child { white-space: nowrap; }
+.audit-detail { font-size: 13px; color: var(--muted); word-break: break-word; }
+.pager { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; }
+.pager a { color: var(--pink); }
+@media (max-width: 640px) {
+  .audit-table th:nth-child(5), .audit-table td:nth-child(5) { display: none; }
+}

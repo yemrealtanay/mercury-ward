@@ -17,7 +17,9 @@ Rules kept here:
 * The web-person e-mail goes only to the address typed in the form, is
   rate-limited and states who asked and what the record allows.
 * All state changes are POST with CSRF; the DNS check, the e-mail and the
-  quick check are rate-limited (W-05 replaces these with shared limits).
+  quick check are rate-limited. Since W-05 the counters are shared by all
+  processes (Redis), and every scan also counts against the per-user,
+  per-target and per-IP limits of :mod:`apps.core.ratelimit`.
 """
 
 from __future__ import annotations
@@ -25,6 +27,7 @@ from __future__ import annotations
 import logging
 
 from django import forms
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import IntegrityError
@@ -33,12 +36,14 @@ from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
+from apps.core import ratelimit
+from apps.core.clientip import client_ip
 from apps.scans import verification
 from apps.scans.models import DomainVerification, Scan, Target
 from scanners.registry import scanners
 
 from . import domains as dom
-from . import ratelimit, views_scans
+from . import views_scans
 from .models import Domain
 
 logger = logging.getLogger("apps.web.domains")
@@ -189,6 +194,14 @@ def quick_check(request, hostname):
         _rate_limited(request, "A quick check for this domain was started recently. "
                                "Please wait a few minutes before starting another.")
         return redirect(_detail_url(domain))
+    wanted = [slug for slug in dom.passive_domain_scanners()
+              if slug not in dom._busy_scanners(request.user, domain.hostname)]
+    if wanted:
+        refused = ratelimit.allow_scans(user_id=request.user.pk, hostname=domain.hostname,
+                                        ip=client_ip(request), amount=len(wanted))
+        if refused:
+            _rate_limited(request, ratelimit.SCAN_LIMIT_MESSAGES[refused])
+            return redirect(_detail_url(domain))
     result = dom.start_quick_check(request.user, domain.hostname)
     if result.started:
         messages.success(request, f"Quick check started: {len(result.started)} checks are "
@@ -254,15 +267,24 @@ def send_web_person(request, hostname):
     if not form.is_valid():
         messages.error(request, "Please enter a valid e-mail address.")
         return redirect(_detail_url(domain) + "#verify")
-    if not (ratelimit.hit("mail-user", request.user.pk, limit=5, window=86400)
-            and ratelimit.hit("mail-host", request.user.pk, domain.hostname, limit=3,
-                              window=86400)):
+    recipient = form.cleaned_data["email"]
+    # Per account, per account and domain, and per recipient address across
+    # all accounts (W-05), so one mailbox cannot be flooded by many accounts.
+    # One message for every case: it must not reveal whether others have
+    # written to that address.
+    refused = ratelimit.consume([
+        ratelimit.Rule("mail-user", (request.user.pk,), 5, 86400),
+        ratelimit.Rule("mail-host", (request.user.pk, domain.hostname), 3, 86400),
+        ratelimit.Rule("mail-recipient", (recipient,),
+                       int(getattr(settings, "WEB_MAIL_LIMIT_PER_RECIPIENT", 3)), 86400),
+    ])
+    if refused:
         _rate_limited(request, "You have sent the maximum number of e-mails for today.")
         return redirect(_detail_url(domain) + "#verify")
     zone = dom.detect_provider(domain.hostname).zone
     try:
         dom.send_web_person_email(user=request.user, hostname=domain.hostname, token=row.token,
-                                  recipient=form.cleaned_data["email"], zone=zone)
+                                  recipient=recipient, zone=zone)
     except Exception as exc:  # SMTP down, bad configuration, ...
         logger.warning("web-person e-mail for %s failed: %s", domain.hostname,
                        type(exc).__name__)

@@ -32,6 +32,14 @@ JavaScript runs on our server, so the browser is treated as hostile:
 * Limits: total time (:data:`MAX_TOTAL_SECONDS`), number of requests
   (:data:`MAX_REQUESTS`), bytes per resource and in total, a short settle
   wait after ``load`` until the network is idle.
+* **Per-site limits (W-05).** No single host gets more than
+  :data:`MAX_REQUESTS_PER_HOST` requests in one page load, more than
+  :data:`MAX_CONCURRENT_PER_HOST` at the same time, or more than one every
+  :data:`MIN_INTERVAL_PER_HOST` seconds (redirect hops count as requests).
+  The scanned site and every third-party host it pulls in are counted
+  separately, so a page with hundreds of images cannot make us hammer one
+  server. Requests over the count are recorded and aborted with
+  :data:`REASON_HOST_LIMIT` and reported in the scanner's coverage.
 * **No bodies and no cookie values are kept.** A request is recorded as its
   URL without query values (parameter names only, no fragment, no user
   info), method, resource type, host and outcome. A cookie is recorded as its
@@ -88,6 +96,7 @@ role with the ``fetcher`` argument to serve local pages without a network.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import re
 import time
@@ -109,6 +118,10 @@ MAX_RESOURCE_BYTES = 3_000_000
 MAX_TOTAL_BYTES = 30_000_000
 MAX_REDIRECTS = 5
 MAX_CONCURRENT_FETCHES = 6
+# Per site (exact hostname), within one page load (W-05).
+MAX_REQUESTS_PER_HOST = 100
+MAX_CONCURRENT_PER_HOST = 2
+MIN_INTERVAL_PER_HOST = 0.1
 REQUEST_TIMEOUT_SECONDS = 10.0
 LAUNCH_TIMEOUT_SECONDS = 20.0
 MAX_COOKIES = 300
@@ -174,6 +187,7 @@ REASON_NOT_PUBLIC = "blocked: host is internal, not public or cannot be resolved
 REASON_FAILED = "request failed or timed out"
 REASON_TOO_LARGE = "response larger than the size limit"
 REASON_REQUEST_LIMIT = "request limit reached"
+REASON_HOST_LIMIT = "per-site request limit reached"
 REASON_BYTES_LIMIT = "total size limit reached"
 REASON_TIME_LIMIT = "time limit reached"
 REASON_REDIRECTS = "too many redirects"
@@ -184,6 +198,7 @@ REASON_WITHHELD = "not sent: it contained the scanner's test values"
 
 LIMIT_TIME = "time-limit"
 LIMIT_REQUESTS = "request-limit"
+LIMIT_HOST_REQUESTS = "site-request-limit"
 LIMIT_BYTES = "size-limit"
 
 
@@ -438,6 +453,9 @@ class _Session:
         self.max_requests = max_requests
         self.allowed_hosts = allowed_hosts
         self.request_count = 0
+        self.host_counts: Dict[str, int] = {}
+        self.host_semaphores: Dict[str, asyncio.Semaphore] = {}
+        self.host_next_start: Dict[str, float] = {}
         self.total_bytes = 0
         self.header_cookies: set = set()
         self.semaphore = asyncio.Semaphore(MAX_CONCURRENT_FETCHES)
@@ -495,10 +513,32 @@ class _Session:
         if self.request_count >= self.max_requests:
             self.limit(LIMIT_REQUESTS)
             return REASON_REQUEST_LIMIT
+        if self.host_counts.get(url_host(url), 0) >= MAX_REQUESTS_PER_HOST:
+            self.limit(LIMIT_HOST_REQUESTS)
+            return REASON_HOST_LIMIT
         if self.total_bytes >= MAX_TOTAL_BYTES:
             self.limit(LIMIT_BYTES)
             return REASON_BYTES_LIMIT
         return None
+
+    @contextlib.asynccontextmanager
+    async def host_slot(self, host: str):
+        """At most MAX_CONCURRENT_PER_HOST requests to ``host`` at a time, paced.
+
+        Starts to one host are spaced MIN_INTERVAL_PER_HOST apart; the wait
+        never runs past the deadline (the caller re-checks it afterwards).
+        """
+        semaphore = self.host_semaphores.get(host)
+        if semaphore is None:
+            semaphore = self.host_semaphores[host] = asyncio.Semaphore(MAX_CONCURRENT_PER_HOST)
+        async with semaphore:
+            now = time.monotonic()
+            start = max(now, self.host_next_start.get(host, now))
+            self.host_next_start[host] = start + MIN_INTERVAL_PER_HOST
+            wait = min(start - now, max(self.remaining(), 0))
+            if wait > 0:
+                await asyncio.sleep(wait)
+            yield
 
     async def fetch(self, url: str, method: str, resource_type: str, frame: str
                     ) -> Tuple[Optional[FetchedResource], str]:
@@ -510,8 +550,10 @@ class _Session:
                 self.record(current, method, resource_type, frame, "aborted", reason)
                 return None, current
             self.request_count += 1
+            host = url_host(current)
+            self.host_counts[host] = self.host_counts.get(host, 0) + 1
             try:
-                async with self.semaphore:
+                async with self.host_slot(host), self.semaphore:
                     # The deadline may have passed while waiting for a slot.
                     if self.remaining() <= 0 or self.closed:
                         self.limit(LIMIT_TIME)

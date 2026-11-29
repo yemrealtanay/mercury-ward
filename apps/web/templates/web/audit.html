@@ -1,0 +1,38 @@
+{% extends "web/base.html" %}
+{% block title %}Audit log · Mercuryward{% endblock %}
+{% block content %}
+<span class="eyebrow">Audit log</span>
+<h1>Your <em>audit log</em></h1>
+<p class="lead">Every check you requested (also the refused ones), when it started and how it ended, and every step of your ownership verifications. Newest first.</p>
+
+{% if rows %}
+<div class="panel">
+  <table class="table audit-table">
+    <thead><tr><th scope="col">Time (UTC)</th><th scope="col">Event</th><th scope="col">Website</th><th scope="col">Check</th><th scope="col">Details</th></tr></thead>
+    <tbody>
+      {% for row in rows %}
+      <tr>
+        <td>{{ row.entry.created_at|date:"j M Y, H:i:s" }}</td>
+        <td><span class="chip chip-status-{{ row.tone }}">{{ row.label }}</span>{% if row.via_cli %} <span class="hint">command line</span>{% endif %}</td>
+        <td>{{ row.entry.target_value|default:"–" }}</td>
+        <td>{% if row.scan %}<a href="{% url 'web:scan-detail' row.scan.id %}">{{ row.check|default:"–" }}</a>{% else %}{{ row.check|default:"–" }}{% endif %}</td>
+        <td class="audit-detail">{{ row.detail|default:"" }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% if page.paginator.num_pages > 1 %}
+  <nav class="pager" aria-label="Audit log pages">
+    {% if page.has_previous %}<a href="?page={{ page.previous_page_number }}">← Newer</a>{% endif %}
+    <span class="hint">Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+    {% if page.has_next %}<a href="?page={{ page.next_page_number }}">Older →</a>{% endif %}
+  </nav>
+  {% endif %}
+  <p class="hint">Scan results are deleted after {{ retention_days }} days; these entries stay.</p>
+</div>
+{% else %}
+<div class="panel empty">
+  <p>Nothing recorded yet. Entries appear here as soon as you <a href="{% url 'web:domains' %}">check a website</a> or verify one.</p>
+</div>
+{% endif %}
+{% endblock %}
