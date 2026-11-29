@@ -1,8 +1,8 @@
 """W-01 skeleton views: login/logout, the dashboard and the menu pages.
 
-Domains are in :mod:`views_domains` (W-02). Scans (W-03) and Reports (W-04)
-get their content in their own tasks; for now each page explains what will
-appear there. Every page except
+Domains are in :mod:`views_domains` (W-02), scans in :mod:`views_scans`
+(W-03). Reports (W-04) and the audit log get their content in their own
+tasks; for now each page explains what will appear there. Every page except
 the login page needs a logged-in user.
 """
 
@@ -76,11 +76,6 @@ def home(request):
 
 
 _PAGES = {
-    "scans": {
-        "title": "Scans",
-        "lead": "Start a check and follow it while it runs.",
-        "body": "Starting and viewing scans from this page arrives in an upcoming update.",
-    },
     "reports": {
         "title": "Reports",
         "lead": "A plain-language report for owners and a technical one for your web team.",
@@ -105,6 +100,5 @@ def _page_view(name: str):
     return view
 
 
-scans = _page_view("scans")
 reports = _page_view("reports")
 audit = _page_view("audit")

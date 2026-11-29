@@ -1,0 +1,107 @@
+{% extends "web/base.html" %}
+{% block title %}{{ scanner_name }} · {{ target }} · Mercuryward{% endblock %}
+{% block head %}{% if refresh_seconds %}<meta http-equiv="refresh" content="{{ refresh_seconds }}">{% endif %}{% endblock %}
+{% block content %}
+{% if domain_url %}<a class="back" href="{{ domain_url }}">&larr; {{ target }}</a>
+{% else %}<a class="back" href="{% url 'web:scans' %}">&larr; All scans</a>{% endif %}
+<span class="eyebrow">{% if scanner_is_active %}Deeper check{% else %}Check{% endif %}</span>
+<h1>{{ scanner_name }}</h1>
+<p class="lead">{{ target }} · started {{ scan.created_at|date:"j M Y, H:i" }}
+  <span class="chip chip-status-{{ scan.status }}">{{ scan.get_status_display }}</span></p>
+
+{% if not finished %}
+<div class="panel" role="status">
+  <p>{% if scan.status == "queued" %}Waiting for a free worker.{% else %}The check is running.{% endif %} This page updates by itself every few seconds.</p>
+</div>
+
+{% elif not succeeded %}
+<div class="panel">
+  <h2>This check could not be completed</h2>
+  <p>Nothing on this page says anything about the website: the check did not finish, so its results are unknown. You can run it again from the website's page.</p>
+  {% if error %}
+  <details class="tech">
+    <summary>Technical details</summary>
+    <pre>{{ error }}</pre>
+  </details>
+  {% endif %}
+</div>
+
+{% else %}
+  {% if summary %}
+  <div class="panel summary light-{{ summary.light }}">
+    <h2>{{ summary.headline }}</h2>
+    <p>{{ summary.text }}</p>
+    {% if summary.top_actions %}
+    <h3>First steps</h3>
+    <ol>
+      {% for action in summary.top_actions %}
+      <li><strong>{{ action.title }}</strong> <span class="hint">{{ action.priority_label }} · {{ action.who_fixes }}</span></li>
+      {% endfor %}
+    </ol>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  {% if verdict == "none-found" %}
+  <div class="panel">
+    <p><span class="chip chip-pass">No issues found</span> in the {{ checks_run|length }} check{{ checks_run|length|pluralize }} that ran.{% if checks_skipped %} {{ checks_skipped|length }} check{{ checks_skipped|length|pluralize }} could not run (listed below), so this says nothing about {{ checks_skipped|length|pluralize:"it,them" }}.{% endif %}</p>
+  </div>
+  {% elif verdict == "no-checks" %}
+  <div class="panel">
+    <p>This check reported no results, so we cannot say anything about the website from it.</p>
+  </div>
+  {% endif %}
+
+  {% for group in groups %}
+  <section class="findings">
+    <h2><span class="chip chip-{{ group.severity }}">{{ group.label }}</span> {{ group.items|length }} finding{{ group.items|length|pluralize }}</h2>
+    {% for row in group.items %}
+    <article class="panel finding">
+      <h3>{{ row.plain.title }}</h3>
+      <p>{{ row.plain.impact }}</p>
+      <p class="hint">{{ row.plain.priority_label }} · Who fixes it: {{ row.plain.who_fixes }}</p>
+      <details class="tech">
+        <summary>For your web developer: {{ row.tech.title }}</summary>
+        <dl class="tech-list">
+          <dt>Finding code</dt><dd><code>{{ row.tech.code }}</code></dd>
+          {% if row.tech.location %}<dt>Where</dt><dd><code>{{ row.tech.location }}</code></dd>{% endif %}
+          <dt>What we saw</dt><dd>{{ row.tech.technical }}</dd>
+          {% if row.tech.description %}<dt>Details</dt><dd>{{ row.tech.description }}</dd>{% endif %}
+          <dt>Why it matters</dt><dd>{{ row.tech.why_it_matters }}</dd>
+          <dt>How to fix it</dt><dd>{{ row.tech.fix }}</dd>
+          {% if row.tech.evidence %}
+          <dt>Evidence</dt>
+          <dd>{% for e in row.tech.evidence %}<div class="evidence"><span>{{ e.key }}</span><pre>{{ e.value }}</pre></div>{% endfor %}</dd>
+          {% endif %}
+          {% if row.tech.references %}
+          <dt>Read more</dt>
+          <dd><ul class="refs">{% for ref in row.tech.references %}<li><a href="{{ ref }}" rel="noopener noreferrer" target="_blank">{{ ref }}</a></li>{% endfor %}</ul></dd>
+          {% endif %}
+        </dl>
+      </details>
+    </article>
+    {% endfor %}
+  </section>
+  {% endfor %}
+{% endif %}
+
+{% if finished %}
+<section class="panel coverage">
+  <h2>What was checked</h2>
+  {% if checks_run or checks_skipped %}
+  <p>{{ checks_run|length }} check{{ checks_run|length|pluralize }} ran{% if checks_skipped %}, {{ checks_skipped|length }} could not run{% endif %}.</p>
+  {% if skip_reasons %}
+  <ul>{% for r in skip_reasons %}<li>{{ r.reason }}{% if r.count > 1 %} ({{ r.count }} checks){% endif %}</li>{% endfor %}</ul>
+  {% endif %}
+  <details class="tech">
+    <summary>Full list</summary>
+    {% if checks_run %}<h3>Ran</h3><ul class="mono-list">{% for c in checks_run %}<li>{{ c }}</li>{% endfor %}</ul>{% endif %}
+    {% if checks_skipped %}<h3>Not run</h3><ul class="mono-list">{% for s in checks_skipped %}<li><code>{{ s.check }}</code>: {{ s.reason }}</li>{% endfor %}</ul>{% endif %}
+  </details>
+  {% else %}
+  <p>This check did not report which tests it ran, so nothing here should be read as "all clear".</p>
+  {% endif %}
+  <p class="hint disclaimer">{{ disclaimer }}</p>
+</section>
+{% endif %}
+{% endblock %}

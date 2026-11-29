@@ -105,7 +105,10 @@ class NoInlineCodeTests(WebTestCase):
     STYLE_ATTR = re.compile(r"\sstyle\s*=", re.I)
     STYLE_TAG = re.compile(r"<style\b", re.I)
     HANDLER_ATTR = re.compile(r"\son[a-z]+\s*=", re.I)
-    EXTERNAL = re.compile(r"""(?:src|href)\s*=\s*["'](?:https?:)?//""", re.I)
+    # Resources only (src=, <link href=); a plain <a href> to a reference page is fine.
+    EXTERNAL = re.compile(
+        r"""(?:\bsrc\s*=\s*["'](?:https?:)?//|<link\b[^>]*\bhref\s*=\s*["'](?:https?:)?//)""",
+        re.I)
 
     def check_page(self, html, name):
         self.assertIsNone(self.INLINE_SCRIPT.search(html), name)

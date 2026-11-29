@@ -1,0 +1,34 @@
+{% extends "web/base.html" %}
+{% block title %}Scans · Mercuryward{% endblock %}
+{% block content %}
+<span class="eyebrow">Scans</span>
+<h1>Your <em>checks</em></h1>
+<p class="lead">Every check you started, newest first. Start new checks from a website's page.</p>
+
+{% if scans %}
+<div class="panel">
+  <table class="table">
+    <thead><tr><th scope="col">Website</th><th scope="col">Check</th><th scope="col">Status</th><th scope="col">Started</th></tr></thead>
+    <tbody>
+      {% for scan in scans %}
+      <tr>
+        <td>{{ scan.target.value }}</td>
+        <td><a href="{% url 'web:scan-detail' scan.id %}">{{ scan.display_name }}</a></td>
+        <td><span class="chip chip-status-{{ scan.status }}">{{ scan.get_status_display }}</span></td>
+        <td>{{ scan.created_at|date:"j M Y, H:i" }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% if scans|length >= max_listed %}<p class="hint">Showing the latest {{ max_listed }}.</p>{% endif %}
+</div>
+{% else %}
+<div class="panel empty">
+  {% if has_domains %}
+  <p>No checks yet. Open one of your <a href="{% url 'web:domains' %}">websites</a> and run a quick check.</p>
+  {% else %}
+  <p>No checks yet. <a href="{% url 'web:domains' %}">Add your website</a> to start.</p>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}
