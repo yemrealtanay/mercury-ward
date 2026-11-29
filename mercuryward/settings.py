@@ -178,7 +178,12 @@ LOGOUT_REDIRECT_URL = 'web:login'
 
 # Our own pages must pass our own http-headers checks. HSTS is sent on HTTPS
 # responses only; it is off in DEBUG so a local browser never pins localhost.
-SECURE_HSTS_SECONDS = int(os.environ.get('WEB_HSTS_SECONDS', '0' if DEBUG else '31536000'))
+def _hsts_default(debug):
+    """HSTS max-age when WEB_HSTS_SECONDS is not set: off in DEBUG, one year otherwise."""
+    return 0 if debug else 31536000
+
+
+SECURE_HSTS_SECONDS = int(os.environ.get('WEB_HSTS_SECONDS', _hsts_default(DEBUG)))
 SECURE_HSTS_INCLUDE_SUBDOMAINS = _env_bool('WEB_HSTS_INCLUDE_SUBDOMAINS', False)
 SECURE_CONTENT_TYPE_NOSNIFF = True
 SECURE_REFERRER_POLICY = 'same-origin'
