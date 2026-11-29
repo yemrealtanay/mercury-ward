@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Privacy lab: leaky page</title>
+  <!-- LOCAL LAB PAGE ONLY (S4-03). A Meta-style pixel sends the full page
+       address, and a TikTok-style beacon POSTs the SHA-256 of the e-mail
+       address in the page address. Expected (privacy-data-leaks):
+       page-url-sent-to-third-party and hashed-data-sent-to-third-party. In
+       lab mode no request leaves privacy-lab. -->
+  <script src="/leaky/leaky-lab.js"></script>
+</head>
+<body>
+  <h1>Leaky page</h1>
+  <p>Search results and newsletter sign-up. This page shares its address with
+     an advertising pixel and sends a hashed e-mail address for matching.</p>
+  <p><a href="/has-policy/privacy.html">Privacy policy</a> ·
+     <a href="mailto:hello@privacy-lab.invalid">Contact us</a></p>
+  <script>MWLeaky.pixel(); MWLeaky.matchingBeacon();</script>
+</body>
+</html>

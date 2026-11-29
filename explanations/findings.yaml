@@ -2048,8 +2048,8 @@ privacy-trackers.analytics-before-consent:
   business_title: >-
     A visitor statistics tool starts before visitors make a cookie choice
   business_impact: >-
-    This can be allowed under the 2026 UK rules for statistics tools, but
-    only under conditions. Ask your privacy adviser to confirm that your
+    This can be allowed under UK rules that changed in 2026 for statistics
+    tools, but only under conditions. Ask your privacy adviser to confirm that your
     set-up and privacy notice meet them.
   priority: good_to_fix
   who_fixes: >-
@@ -2281,8 +2281,8 @@ privacy-consent.analytics-after-reject:
     clicks, vendors, hosts and cookie names (no values).
   plain: >-
     After a visitor clicks Reject, your website still starts a visitor
-    statistics tool. This can be allowed under the 2026 rules, but only under
-    conditions, and visitors may not expect it after saying no.
+    statistics tool. This can be allowed under UK rules that changed in 2026,
+    but only under conditions, and visitors may not expect it after saying no.
   why_it_matters: >-
     The statistics exception needs clear information and an easy way to
     object; ignoring a refusal may also contradict what your banner and
@@ -2298,8 +2298,8 @@ privacy-consent.analytics-after-reject:
   business_title: >-
     A visitor statistics tool still starts after visitors click Reject
   business_impact: >-
-    This can be allowed for statistics under the 2026 UK rules, but only
-    under conditions. Ask your privacy adviser to confirm your set-up and
+    This can be allowed for statistics under UK rules that changed in 2026,
+    but only under conditions. Ask your privacy adviser to confirm your set-up and
     cookie banner wording.
   priority: good_to_fix
   who_fixes: >-
@@ -2502,3 +2502,338 @@ cookie-flags.missing-samesite:
   priority: good_to_fix
   who_fixes: >-
     Your web developer
+
+# --------------------------------------------------------------------------
+# privacy-data-leaks (S4-03). Two page loads, no click, no typing. Made-up
+# test values ("canary") in the page address; values are never stored.
+# Not legal advice: "check with your privacy adviser".
+# --------------------------------------------------------------------------
+
+privacy-data-leaks.page-url-sent-to-third-party:
+  title: The full page address, with visitor details in it, is sent to a third party
+  technical: >-
+    The page was opened a second time with made-up test values in its query
+    string (an e-mail address at example.invalid, a made-up name and a phone
+    number from Ofcom's drama range; new random values per scan). A request
+    the page then made to another company's host contained these values,
+    plainly, URL-encoded or base64-encoded, usually because a pixel or
+    analytics tag sends the full page URL (location.href). Anything in a
+    visitor's URL, such as search terms or GET form values, is shared the
+    same way. The request was withheld by the scanner. The evidence gives the
+    host, vendor and category from Mercuryward's tracker list, the parameter
+    name, the format and which test field was found; never the values.
+  plain: >-
+    When someone opens a page of your website, the page passes its full web
+    address to another company. If that address contains personal details,
+    for example from a search box or a form, they are shared too.
+  why_it_matters: >-
+    Sharing personal data with advertising or analytics companies needs a
+    lawful basis and usually consent under UK GDPR and PECR, and visitors do
+    not expect details they typed to reach other companies.
+  fix: >-
+    Keep personal data out of page addresses (use POST for forms, not GET),
+    and configure the tag to strip query strings or send only the page path
+    (most tools have a setting for this, or the tag manager can clean the
+    URL). Load such tags only after consent and review with your privacy
+    adviser.
+  references:
+    - https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/guide-to-pecr/cookies-and-similar-technologies/
+    - https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/data-sharing/
+  business_title: >-
+    Your website passes visitors' details on to another company
+  business_impact: >-
+    Details a visitor enters can end up with an advertising or statistics
+    company, which may need their consent under UK rules. Ask your web
+    developer to stop this, and check with your privacy adviser.
+  priority: fix_now
+  who_fixes: >-
+    Your web developer, or whoever manages your website's tracking tools
+
+privacy-data-leaks.hashed-data-sent-to-third-party:
+  title: Visitor details are hashed and sent to a third party
+  technical: >-
+    With made-up test values in the page URL, the page computed a SHA-256 or
+    MD5 hash of one of them (e-mail lower-cased, name, or phone as written,
+    +44 or 44 digits) and sent it to another company's host, in the URL or in
+    a POST/beacon body (the request was withheld by the scanner; POST bodies
+    are never sent). This is typical of "advanced matching" or "enhanced
+    conversions" features that match visitors with the vendor's own user
+    data. The evidence gives the host, vendor, category, parameter name, hash
+    format and test field; never the values or hashes.
+  plain: >-
+    Your website turns visitors' details, such as an e-mail address, into a
+    code and sends it to another company so it can recognise them. Even in
+    this form the details still count as personal data.
+  why_it_matters: >-
+    A hashed e-mail address or phone number is still personal data under UK
+    GDPR because it is used to identify people; such matching normally needs
+    consent and must be explained in your privacy notice.
+  fix: >-
+    Turn off automatic matching features (for example "automatic advanced
+    matching" or "enhanced conversions") unless you have consent, start them
+    only after consent, and mention them in your privacy notice. Review with
+    your privacy adviser.
+  references:
+    - https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/data-protection-principles/a-guide-to-the-data-protection-principles/
+    - https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/guide-to-pecr/cookies-and-similar-technologies/
+  business_title: >-
+    Your website sends visitors' details to another company in disguised form
+  business_impact: >-
+    This is used to recognise your customers on other platforms and usually
+    needs their consent. Ask your web developer to switch it off or start it
+    only after consent, and check with your privacy adviser.
+  priority: fix_now
+  who_fixes: >-
+    Your web developer, or whoever manages your website's tracking tools
+
+privacy-data-leaks.personal-data-in-third-party-request:
+  title: A third-party request URL contains an e-mail address or phone number
+  technical: >-
+    On a normal load of the page, without test values and without
+    interaction, a request to another company's host had a query parameter
+    whose value looks like an e-mail address, or a phone number in a
+    parameter named like one (phone, tel, mobile). The value was not stored;
+    the evidence gives the host, vendor, category, the kind (email/phone) and
+    the parameter name. It may be a contact address on the page sent with an
+    event, or data from the page address.
+  plain: >-
+    When someone opens your website, it sends what looks like an e-mail
+    address or phone number to another company. It may be a business contact
+    detail, but it is worth checking.
+  why_it_matters: >-
+    Personal data sent to third parties needs a lawful basis and must be
+    mentioned in your privacy notice; data in URLs also ends up in the other
+    company's logs.
+  fix: >-
+    Find the tag or script that builds this request (the parameter name in
+    the evidence helps), remove the personal data from it, or make sure
+    sharing it is necessary, explained and, where needed, agreed to.
+  references:
+    - https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/data-sharing/
+  business_title: >-
+    Your website may send an e-mail address or phone number to another company
+  business_impact: >-
+    It could be a business contact detail, but if it belongs to a customer it
+    may need their agreement. Ask your web developer to check where it comes
+    from.
+  priority: fix_soon
+  who_fixes: >-
+    Your web developer
+
+# --------------------------------------------------------------------------
+# privacy-notice (S4-03). No browser: the page and at most two same-site
+# policy pages. Word signals only; "we could not find", not legal advice.
+# --------------------------------------------------------------------------
+
+privacy-notice.privacy-policy-not-found:
+  title: No link to a privacy policy was found on the page
+  technical: >-
+    The page's HTML has no link whose text or path matches the privacy
+    policy words in scanners/data/privacy/notice.json ("privacy", "privacy
+    notice", "data protection", ...) and no link rel="privacy-policy". If the
+    page is built by JavaScript this check is skipped instead, because links
+    may not be in the HTML. English words only.
+  plain: >-
+    We could not find a link to a privacy policy on your website's page.
+    Visitors should be able to find out easily how you use their personal
+    data.
+  why_it_matters: >-
+    UK GDPR (articles 13 and 14) requires clear information about how
+    personal data is used, given when it is collected; a privacy notice that
+    visitors cannot find does not do that.
+  fix: >-
+    Publish a privacy notice and link to it from every page, usually in the
+    footer with the words "Privacy policy" or "Privacy notice". The ICO has a
+    template for small organisations. Check it with your privacy adviser.
+  references:
+    - https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/individual-rights/the-right-to-be-informed/
+    - https://ico.org.uk/for-organisations/advice-for-small-organisations/make-your-own-privacy-notice/
+  business_title: >-
+    We could not find a privacy notice on your website
+  business_impact: >-
+    People expect to be able to read how you use their details, and UK rules
+    require you to tell them. Ask your web developer to add a link to your
+    privacy notice, and check its content with your privacy adviser.
+  priority: fix_soon
+  who_fixes: >-
+    Your web developer, with your privacy adviser for the text
+
+privacy-notice.privacy-policy-unreachable:
+  title: The privacy policy link does not open
+  technical: >-
+    The page links to a privacy policy on the same host, but fetching it
+    (once, same-host redirects only) gave an HTTP 4xx/5xx answer or the
+    request failed or timed out. The evidence gives the linked page as host
+    and path, the status code and the problem.
+  plain: >-
+    Your website links to a privacy policy, but the link leads to an error
+    page. Visitors who want to read it cannot.
+  why_it_matters: >-
+    A broken privacy policy link means visitors are not told how their data
+    is used, and it looks careless to customers and regulators.
+  fix: >-
+    Fix the link or restore the page, and check that it opens for a visitor
+    who is not logged in.
+  references:
+    - https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/individual-rights/the-right-to-be-informed/
+  business_title: >-
+    The link to your privacy notice is broken
+  business_impact: >-
+    Visitors who look for it get an error instead. Ask your web developer to
+    fix the link.
+  priority: fix_soon
+  who_fixes: >-
+    Your web developer
+
+privacy-notice.cookie-information-not-found:
+  title: No cookie information was found
+  technical: >-
+    No link matching the cookie policy words was found on the page, and the
+    privacy policy that was read does not contain the word "cookie(s)" (or no
+    policy page could be read and no policy link exists). Word check only:
+    the cookie banner itself is checked by privacy-consent.
+  plain: >-
+    We could not find a cookie policy, and your privacy notice does not seem
+    to mention cookies. Visitors should be told which cookies your website
+    uses and why.
+  why_it_matters: >-
+    PECR requires clear information about cookies and similar technologies,
+    including for cookies that need no consent.
+  fix: >-
+    Add a cookie policy (or a cookie section in the privacy notice) that
+    lists the cookies and tools used, what they do and how long they last,
+    and link to it from the cookie banner and the footer.
+  references:
+    - https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/guide-to-pecr/cookies-and-similar-technologies/
+  business_title: >-
+    We could not find information about the cookies your website uses
+  business_impact: >-
+    Visitors should be able to read which cookies you use and why. Ask whoever
+    writes your privacy notice to add a cookie section.
+  priority: good_to_fix
+  who_fixes: >-
+    Whoever writes your privacy notice, with your web developer
+
+privacy-notice.contact-details-not-found:
+  title: No contact details were found
+  technical: >-
+    The page has no mailto: or tel: link, no e-mail address or UK-style
+    phone number in its text and no link matching the contact page words,
+    and the policy pages read (if any) have no e-mail address or phone number
+    either. Values are never stored. Skipped if the page is built by
+    JavaScript.
+  plain: >-
+    We could not find an e-mail address, phone number or contact page link
+    on your website's page. People who have a question about their data need
+    a way to reach you.
+  why_it_matters: >-
+    UK GDPR requires a privacy notice to give your identity and contact
+    details, and visitors need them to use their data rights.
+  fix: >-
+    Show a contact e-mail address or a link to a contact page on every page,
+    and put your contact details in the privacy notice.
+  references:
+    - https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/individual-rights/the-right-to-be-informed/
+  business_title: >-
+    We could not find your contact details on your website
+  business_impact: >-
+    Customers with a question about their details need a way to reach you.
+    Ask your web developer to add a contact link or e-mail address.
+  priority: good_to_fix
+  who_fixes: >-
+    Your web developer
+
+privacy-notice.rights-or-ico-not-mentioned:
+  title: The privacy policy may not mention people's rights or the ICO
+  technical: >-
+    In the visible text of the privacy policy page that was read, the words
+    for people's rights ("your rights", "right of access", "right to
+    erasure", ...) or for the regulator ("ICO", "Information Commissioner")
+    were not found. Word check only; the evidence lists what was not found.
+  plain: >-
+    Your privacy notice may not explain people's rights over their data or
+    that they can complain to the regulator. This is a simple word check, so
+    please look at the text yourself.
+  why_it_matters: >-
+    UK GDPR requires a privacy notice to explain people's rights and their
+    right to complain to the ICO.
+  fix: >-
+    Add a short section on people's rights (access, correction, deletion,
+    objection) and on how to complain to the ICO, or use the ICO's privacy
+    notice template. Check it with your privacy adviser.
+  references:
+    - https://ico.org.uk/for-organisations/advice-for-small-organisations/make-your-own-privacy-notice/
+  business_title: >-
+    Your privacy notice may not explain people's rights
+  business_impact: >-
+    A privacy notice should tell people what they can ask for and where they
+    can complain. Ask your privacy adviser to check the text.
+  priority: good_to_fix
+  who_fixes: >-
+    Whoever writes your privacy notice, with your privacy adviser
+
+# --------------------------------------------------------------------------
+# insecure-forms (S4-03). No browser: the forms in one page's HTML. Nothing
+# is filled in or submitted. Field types only, never names or values.
+# --------------------------------------------------------------------------
+
+insecure-forms.form-sends-over-http:
+  title: A form sends its data to an http:// address
+  technical: >-
+    A form's action (resolved against the page) uses http://, while the page
+    itself is HTTPS, or the action is written as an absolute http:// URL.
+    What is typed is sent without TLS and can be read or changed on the way;
+    browsers also warn about such forms. Severity is high when the form has a
+    password, email, tel or name field, otherwise medium. The evidence gives
+    the action as host and path (no query), the method and the field types.
+  plain: >-
+    A form on your website sends what visitors type without encryption.
+    Anyone on the same network, for example public Wi-Fi, could read it.
+  why_it_matters: >-
+    Passwords and personal details sent without encryption can be stolen or
+    changed on the way, and UK GDPR requires appropriate security for
+    personal data.
+  fix: >-
+    Change the form's action to https:// (or a relative address), make sure
+    the receiving page works over HTTPS, and redirect HTTP to HTTPS.
+  references:
+    - https://developer.mozilla.org/en-US/docs/Web/Security/Mixed_content
+    - https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/security/a-guide-to-data-security/
+  business_title: >-
+    A form on your website sends visitors' details without protection
+  business_impact: >-
+    What customers type, such as a password or e-mail address, could be read
+    by others on the way. Ask your web developer to fix the form's address.
+  priority: fix_now
+  who_fixes: >-
+    Your web developer
+
+insecure-forms.form-page-over-http:
+  title: A page with a form is served over http://
+  technical: >-
+    The page that contains the form was loaded over plain http:// (no TLS),
+    so the form can be altered in transit and what is typed is not
+    protected, whatever the action says. Severity is high when the form has
+    a password, email, tel or name field, otherwise medium. The evidence
+    gives the action as host and path, the method and the field types.
+  plain: >-
+    A page of your website with a form on it opens without the padlock, so
+    the form and what visitors type into it are not protected.
+  why_it_matters: >-
+    Without encryption the page can be changed on the way (for example to
+    send the form somewhere else), and personal details can be read.
+  fix: >-
+    Serve the whole website over HTTPS, redirect HTTP to HTTPS and turn on
+    HSTS; check that every form's action is https:// or relative.
+  references:
+    - https://developer.mozilla.org/en-US/docs/Web/Security/Mixed_content
+    - https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/security/a-guide-to-data-security/
+  business_title: >-
+    A page of your website with a form is not protected
+  business_impact: >-
+    Details customers type into it could be read or the page changed by
+    others. Ask your web developer or hosting provider to make the whole
+    website use a secure connection.
+  priority: fix_now
+  who_fixes: >-
+    Your web developer or hosting provider
