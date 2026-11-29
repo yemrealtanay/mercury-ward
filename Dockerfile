@@ -54,6 +54,32 @@ RUN set -eu; \
     fetch dnsx      "$DNSX_VERSION"      "$DNSX_SHA256_AMD64"      "$DNSX_SHA256_ARM64"; \
     fetch subfinder "$SUBFINDER_VERSION" "$SUBFINDER_SHA256_AMD64" "$SUBFINDER_SHA256_ARM64"
 
+# Chrome Headless Shell for the privacy scanners (S4-01, scanners/browser.py),
+# from Google's official Chrome for Testing bucket. It is the exact build that
+# Playwright $PLAYWRIGHT_VERSION (requirements.txt) expects as revision
+# $PLAYWRIGHT_CHROMIUM_REVISION, so "playwright install" (which would download
+# without a checksum) is never run. To upgrade: bump playwright in
+# requirements.txt, then copy the version and revision from
+# "playwright install --dry-run --only-shell chromium" and recompute the
+# SHA-256. amd64 only: Chrome for Testing has no linux arm64 build; on arm64
+# the directory stays empty and the privacy scanners fail safely.
+ARG CHROME_HEADLESS_SHELL_VERSION=159.0.8154.6
+ARG CHROME_HEADLESS_SHELL_SHA256_AMD64=77a6442fd3c8acd3bef9e1067fc26f5ef464277d22f0e8cb58dc3e4077a3e458
+ARG PLAYWRIGHT_CHROMIUM_REVISION=1255
+
+RUN set -eu; \
+    dir="/out/ms-playwright/chromium_headless_shell-${PLAYWRIGHT_CHROMIUM_REVISION}"; \
+    mkdir -p /out/ms-playwright; \
+    if [ "$TARGETARCH" = "amd64" ]; then \
+        curl -fsSL --proto '=https' --tlsv1.2 -o shell.zip \
+            "https://storage.googleapis.com/chrome-for-testing-public/${CHROME_HEADLESS_SHELL_VERSION}/linux64/chrome-headless-shell-linux64.zip"; \
+        echo "${CHROME_HEADLESS_SHELL_SHA256_AMD64}  shell.zip" | sha256sum -c -; \
+        mkdir -p "$dir"; \
+        unzip -q shell.zip -d "$dir"; \
+        rm shell.zip "$dir"/chrome-headless-shell-linux64/*.deps; \
+        touch "$dir/INSTALLATION_COMPLETE" "$dir/DEPENDENCIES_VALIDATED"; \
+    fi
+
 RUN set -eu; \
     git clone --quiet --depth 1 --branch "$TESTSSL_TAG" \
         https://github.com/testssl/testssl.sh.git /out/testssl; \
@@ -74,16 +100,26 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     # nuclei: never download the public template set. It runs only the
     # selected templates in scanners/nuclei_templates/ (S2-05);
     # scanners/tools.py also passes -duc.
-    DISABLE_NUCLEI_TEMPLATES_PUBLIC_DOWNLOAD=true
+    DISABLE_NUCLEI_TEMPLATES_PUBLIC_DOWNLOAD=true \
+    # Playwright (S4-01): use the checksum-verified browser below, never
+    # download one at run time.
+    PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright \
+    PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
 
 # testssl.sh runtime: bash, openssl, dig/host, hexdump, ps.
 # WeasyPrint (PDF reports, S2-06): Pango, HarfBuzz subsetting and local fonts
 # (reports never load fonts from the network).
+# Chrome Headless Shell (S4-01): the shared libraries it links against, plus
+# Liberation fonts so pages lay out as in a normal browser.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         bind9-dnsutils bsdextrautils openssl procps \
         libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 \
         fonts-dejavu-core \
+        libnss3 libnspr4 libatk1.0-0t64 libatk-bridge2.0-0t64 libatspi2.0-0t64 \
+        libcups2t64 libdbus-1-3 libdrm2 libgbm1 libxkbcommon0 libasound2t64 \
+        libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libxext6 libx11-6 libxcb1 \
+        libcairo2 libexpat1 libudev1 fonts-liberation \
     && rm -rf /var/lib/apt/lists/*
 
 # Own directory, not /usr/local/bin: pip installs Python console scripts
@@ -93,6 +129,7 @@ RUN apt-get update \
 COPY --from=tools /out/bin/ /opt/mercuryward-tools/bin/
 COPY --from=tools /out/testssl/ /opt/testssl/
 RUN ln -s /opt/testssl/testssl.sh /opt/mercuryward-tools/bin/testssl.sh
+COPY --from=tools /out/ms-playwright/ /opt/ms-playwright/
 
 WORKDIR /app
 

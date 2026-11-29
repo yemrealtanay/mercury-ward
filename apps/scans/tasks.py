@@ -14,7 +14,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from scanners import ScannerValidationError
-from scanners.redact import redact_scan_result, redact_text
+from scanners.redact import redact_scan_result, redact_text, redact_value
 from scanners.registry import scanners
 
 from .models import AuditLog, DiscoveredAsset, Finding, Scan
@@ -154,6 +154,12 @@ def run_scan(scan_id: str) -> dict:
 
     except Exception as exc:  # noqa: BLE001 - we record any failure on the scan
         logger.exception("run_scan: scan %s failed", scan_id)
+        skipped = getattr(exc, "checks_skipped", None)
+        if skipped:
+            # The scanner said which checks did not run and why (e.g. the
+            # browser sandbox is unavailable): keep that as the coverage.
+            scan.coverage = redact_value({"checks_run": [], "checks_skipped": list(skipped)})
+            scan.save(update_fields=["coverage"])
         _fail(scan, f"{type(exc).__name__}: {exc}")
         return {
             "scan_id": str(scan.id),

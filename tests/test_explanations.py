@@ -16,6 +16,7 @@ from scanners import (
     exposed_files,
     http_headers,
     nuclei_checks,
+    privacy_trackers,
     software_versions,
     tls_certificate,
     tls_check,
@@ -37,6 +38,7 @@ SCANNER_MODULES = {
     "nuclei-checks": nuclei_checks,
     "tls-check": tls_check,
     "software-versions": software_versions,
+    "privacy-trackers": privacy_trackers,
 }
 ALL_CODES = [code for module in SCANNER_MODULES.values() for code in module.FINDING_CODES]
 
@@ -154,6 +156,14 @@ def _emitted_software_versions_codes():
     return {f.code for f in outcome["findings"]}
 
 
+def _emitted_privacy_trackers_codes():
+    from tests.test_scanner_privacy_trackers import SITE, full_capture
+
+    outcome = privacy_trackers.analyse(full_capture(), privacy_trackers.load_tracker_data(),
+                                       site_host=SITE)
+    return {f.code for f in outcome["findings"]}
+
+
 class FindingCodeTests(SimpleTestCase):
     def test_codes_are_unique_well_formed_and_prefixed_with_slug(self):
         self.assertEqual(len(ALL_CODES), len(set(ALL_CODES)))
@@ -173,6 +183,7 @@ class FindingCodeTests(SimpleTestCase):
             "nuclei-checks": _emitted_nuclei_codes(),
             "tls-check": _emitted_tls_check_codes(),
             "software-versions": _emitted_software_versions_codes(),
+            "privacy-trackers": _emitted_privacy_trackers_codes(),
         }
         for slug, codes in emitted.items():
             self.assertNotIn("", codes, f"{slug} emitted a finding without a code")

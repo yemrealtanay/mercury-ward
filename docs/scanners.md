@@ -10,6 +10,7 @@
 | `exposed-files` | **Active** (verified host only) | `/` (directory listing), `/.env`, `/.git/HEAD`, `/.git/config`, `/.svn/entries`, `/.DS_Store`, `/backup.zip`, `/backup.sql`, `/db.sql`, `/wp-config.php.bak`, `/config.php.bak`, `/.htpasswd`, `/server-status`, `/ftp/` | a path whose request failed or was refused (e.g. redirect to another host), answered 429/5xx, or did not fit the request/time budget; `soft-404-reference` if the random-path request failed |
 | `nuclei-checks` | **Active** (verified host only) | the 13 nuclei templates listed below (one check per template id) | a template whose request failed, that got no result (host skipped after errors, time limit) or whose result was not on the pinned address |
 | `software-versions` | Passive | server-header, x-powered-by-header, html-meta-generator, html-script-and-link-names, known-vulnerabilities (local data), unsupported-versions | html checks when the page is not a 2xx HTML page; `known-vulnerabilities:<product>` when no version (or only a major version) is shown or there is no local data; `known-vulnerabilities:complete-data` while only seed data is installed |
+| `privacy-trackers` | Passive (browser) | first-load-without-interaction, tracker-requests, tracker-cookies, third-party-cookies | always: consent-banner-interaction (S4-02), other-pages; `tracker-catalogue:complete-data` while only seed data is installed; requests-not-sent, complete-page-load, all-requests, late-requests when they apply; every check when the browser sandbox is unavailable |
 
 Notes:
 
@@ -370,6 +371,110 @@ docker compose --profile lab up -d juice-shop
 docker compose run --rm -T -e SCAN_ALLOW_PRIVATE_TARGETS=True -e LAB_TARGETS=juice-shop web python manage.py scan http://juice-shop/ --scanner software-versions --user <lab-user>
 docker compose stop juice-shop
 ```
+
+## `privacy-trackers` (S4-01): trackers before any consent choice
+
+Passive (`is_active = False`): it does what a first-time visitor's browser
+does, once, without clicking anything. Context: UK GDPR + PECR; the Data
+(Use and Access) Act 2025 cookie changes (in force since 5 February 2026)
+allow some statistics / analytics cookies without consent under conditions.
+Findings are worded "this may need consent, check with your privacy
+adviser"; they are not legal advice.
+
+**Browser layer** (`scanners/browser.py`, shared with S4-02/S4-03): one
+`capture_page(url)` call returns a `PageCapture` (requests, cookies,
+final_url, timing, limits hit, aborted requests).
+
+- Playwright 1.65.2 with Chrome Headless Shell 159.0.8154.6 (Playwright
+  revision 1255), downloaded at a fixed URL and checked by SHA-256 in the
+  `Dockerfile`; Playwright never downloads a browser itself.
+- Chromium makes **no network request of its own**: `context.route` catches
+  every request (page, iframes, workers, popups) and we fetch it with
+  `netguard.safe_get` (public addresses, ports 80/443, DNS pinned). Redirects
+  are followed by us hop by hop; the browser only gets final answers.
+  Escape guards: `--host-resolver-rules=MAP * ~NOTFOUND`, a dead proxy,
+  WebRTC UDP off, WebSockets never opened. Details and reasons:
+  `docs/security-model.md`.
+- Only `GET` is sent; other methods (beacons, form posts) are recorded and
+  aborted. Only http/https are fetched.
+- Sandbox on; fresh non-persistent context; downloads off; service workers
+  blocked; permissions denied; dialogs dismissed; User-Agent is
+  `SCANNER_USER_AGENT`, locale en-GB, time zone Europe/London.
+- Limits: 45 s, 300 requests, 3 MB per response, 30 MB total, 5 s settle
+  (network idle) after `load`.
+- Stored: request URL without query values (names only), method, type,
+  host, outcome, fixed reason; cookie name, domain, path, lifetime, flags and
+  whether a header or a script set it. **Never** bodies or cookie values.
+- Lab mode (`SCAN_ALLOW_PRIVATE_TARGETS` on): only the target host is
+  contacted; every other request is recorded and aborted.
+
+**Tracker catalogue**: `scanners/data/trackers/trackers.json`, validated by
+`scanners/tracker_data.py`, hand-written from vendors' own documentation
+(README in that folder; DuckDuckGo Tracker Radar and Disconnect are not
+used: CC BY-NC-SA). Seed data: 28 entries (Google Analytics, Tag Manager,
+gtag.js, Google Ads/DoubleClick, Meta Pixel, Facebook plugins, Microsoft
+Clarity, Microsoft Advertising, Hotjar, FullStory, Mouseflow, LinkedIn
+Insight and plugins, TikTok Pixel, X Pixel and embeds, YouTube embeds,
+Pinterest, Snap, HubSpot, Matomo, Plausible, Fathom, Mixpanel, Segment,
+Cookiebot, OneTrust, CookieYes). A host rule matches the host and its
+subdomains only (`google-analytics-fan.example` does not match); a cookie
+rule is an exact name or a prefix with `*`. Self-hosted Matomo is recognised
+by its cookies only.
+
+Findings (`privacy-trackers.<code>`; one finding per vendor):
+
+| Code | Severity | Evidence |
+| --- | --- | --- |
+| `advertising-before-consent` | high | vendor, category, hosts (≤ 5), cookie names, request count, requests not sent, vendor documentation |
+| `session-replay-before-consent` | high | as above |
+| `social-before-consent` | medium | as above |
+| `analytics-before-consent` | low ("review"; DUAA 2025 note) | as above + note |
+| `tag-manager-loaded` | info (a container is not a tracker on its own) | as above + note |
+| `unknown-third-party-cookies` | low (one finding) | cookie count, domains (≤ 10) |
+
+A request the page made counts even if the scanner did not send it (lab
+mode, non-GET): the page asked for it before any consent choice. First and
+third parties are told apart by registrable domain, approximately (last two
+labels, three for a small list of suffixes such as `co.uk`; no public
+suffix list dependency). Consent-banner tools (`other`) are listed in
+`metadata.detected_trackers` without a finding.
+
+If Chromium cannot start with its sandbox the scan **fails** and every check
+is listed in `checks_skipped` with the reason; it never runs unsandboxed. The
+worker keeps that coverage on the failed scan (`ScannerRunError(...,
+checks_skipped=...)`).
+
+Tests: `tests/test_tracker_data.py` (schema, matching, false positives,
+broken files), `tests/test_scanner_privacy_trackers.py` (analysis,
+severities, coverage, fail-closed, worker coverage on failure; no browser),
+`tests/test_browser.py` (real Chromium: SSRF refusals through the real
+`safe_get` with DNS/HTTP replaced, iframes, redirects, non-GET, schemes,
+WebSockets, request and time limits, no values in any output, browser closed
+after errors, sandbox on, unrouted requests fail, and a lab-mode scan against
+a real local server that contacts only the lab host). The browser tests need
+the sandbox, so they run in the worker container and are skipped elsewhere:
+
+```powershell
+docker compose exec -T worker python manage.py test tests.test_browser
+```
+
+Lab run (`privacy-lab`: nginx 1.28.0 serving `lab/privacy-lab/site/`, a page
+that sets cookies and references Google, Meta, Clarity, Hotjar, LinkedIn and
+YouTube; `--profile lab`, internal network, no host port). Run it in the
+**worker** service (the one with the seccomp profile):
+
+```powershell
+docker compose --profile lab up -d privacy-lab
+docker compose run --rm -T -e SCAN_ALLOW_PRIVATE_TARGETS=True worker python manage.py scan http://privacy-lab/ --scanner privacy-trackers --user <lab-user>
+docker compose stop privacy-lab
+```
+
+Expected: advertising-before-consent for Meta Pixel and LinkedIn Insight Tag
+(high), session-replay-before-consent for Microsoft Clarity and Hotjar
+(high), social-before-consent for YouTube embeds (medium),
+analytics-before-consent for Google Analytics (low, from the `_ga` cookie),
+tag-manager-loaded for Google Tag Manager and gtag.js (info); every
+request to a host other than `privacy-lab` recorded as not sent.
 
 Add a scanner: subclass `scanners.base.BaseScanner`, keep the analysis in a
 pure function, fetch only through `netguard.safe_get`, register it in

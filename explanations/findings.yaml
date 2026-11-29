@@ -1943,3 +1943,211 @@ software-versions.outdated-major:
   priority: fix_soon
   who_fixes: >-
     Your web developer or hosting provider
+
+# --------------------------------------------------------------------------
+# privacy-trackers (S4-01). First page load only, no click on any banner.
+# Not legal advice: "this may need consent", "check with your adviser".
+# --------------------------------------------------------------------------
+
+privacy-trackers.advertising-before-consent:
+  title: Advertising or marketing tracker runs before any consent choice
+  technical: >-
+    When the page was first loaded in a clean browser, with no interaction
+    and no consent choice made, it requested an advertising or marketing tag
+    from Mercuryward's tracker list (for example a conversion pixel or
+    retargeting tag) or such a tag's cookie was set. The evidence gives the
+    vendor, the hosts requested (up to five), the cookie names (never their
+    values) and the number of requests. Requests the scanner did not send
+    (lab mode, non-GET beacons) are counted separately.
+  plain: >-
+    Your website starts an advertising or marketing tool as soon as someone
+    opens it, before they have said yes or no to cookies. Under UK rules this
+    kind of tool usually needs the visitor's agreement first.
+  why_it_matters: >-
+    Under PECR and UK GDPR, cookies and similar technologies used for
+    advertising or marketing generally need prior consent, and visitors
+    notice tracking they did not agree to.
+  fix: >-
+    Load the tag only after the visitor has agreed: block it in your consent
+    tool or tag manager until consent is given (for example with a consent
+    setting or a "consent required" trigger), and check that rejecting really
+    keeps it off. Review the setup with your privacy adviser.
+  references:
+    - https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/guide-to-pecr/cookies-and-similar-technologies/
+    - https://www.legislation.gov.uk/uksi/2003/2426/regulation/6
+  business_title: >-
+    An advertising tool on your website starts before visitors agree to it
+  business_impact: >-
+    This may not meet UK privacy rules, which usually require agreement
+    before advertising tools run. Ask your web developer to start it only after a
+    visitor says yes, and check the setup with your privacy adviser.
+  priority: fix_now
+  who_fixes: >-
+    Your web developer, or whoever manages your website's consent pop-up
+
+privacy-trackers.session-replay-before-consent:
+  title: Session recording tool runs before any consent choice
+  technical: >-
+    On the first page load, with no interaction, the page requested a
+    session recording or heatmap tool from Mercuryward's tracker list (such
+    tools can record clicks, scrolling and typing) or set its cookie. The
+    evidence gives the vendor, the hosts requested (up to five), the cookie
+    names (no values) and the number of requests.
+  plain: >-
+    Your website starts a tool that can record what visitors do on the page,
+    such as where they click and what they type, before they have agreed to
+    it. This kind of tool usually needs the visitor's agreement first.
+  why_it_matters: >-
+    Session recording captures detailed behaviour and can pick up personal
+    data typed into forms. It is not strictly necessary, so it may need
+    consent under PECR, and it brings extra UK GDPR duties such as masking
+    form fields.
+  fix: >-
+    Start the recording tool only after consent, mask all form fields and
+    personal data in its settings, and record only the pages you need. Review
+    the setup with your privacy adviser.
+  references:
+    - https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/guide-to-pecr/cookies-and-similar-technologies/
+  business_title: >-
+    A tool that records what visitors do starts before they agree to it
+  business_impact: >-
+    It can capture what your customers click and type, and it may need their
+    agreement under UK rules. Ask your web developer to start it only after
+    consent and to hide form fields, then check with your privacy adviser.
+  priority: fix_now
+  who_fixes: >-
+    Your web developer, or whoever manages your website's consent pop-up
+
+privacy-trackers.analytics-before-consent:
+  title: Analytics runs before any consent choice (review)
+  technical: >-
+    On the first page load, with no interaction, the page requested an
+    analytics tool from Mercuryward's tracker list or set its cookie. Since
+    5 February 2026 the Data (Use and Access) Act 2025 allows some cookies
+    used only for statistics about a website to be set without consent, if
+    conditions are met (among them clear information and a simple way to
+    object), so this is reported for review, not as a breach. The evidence
+    gives the vendor, hosts, cookie names (no values) and request count.
+  plain: >-
+    Your website starts a visitor statistics tool before visitors make a
+    cookie choice. UK rules now allow this for some statistics tools, if
+    visitors are told about it and can easily say no.
+  why_it_matters: >-
+    The exception covers statistics used to improve your own website. It may
+    not cover tools that share data for advertising or build profiles, and it
+    still needs clear information and an easy way to object.
+  fix: >-
+    Check whether this tool is used only for statistics about your website,
+    whether its data-sharing and advertising features are off, and whether
+    your cookie notice explains it and lets visitors object. If any of this
+    is not true, load it only after consent. Review with your privacy
+    adviser.
+  references:
+    - https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/guide-to-pecr/cookies-and-similar-technologies/
+    - https://www.legislation.gov.uk/ukpga/2025/18/contents
+  business_title: >-
+    A visitor statistics tool starts before visitors make a privacy choice
+  business_impact: >-
+    This can be allowed under the 2026 UK rules for statistics tools, but
+    only under conditions. Ask your privacy adviser to confirm that your
+    set-up and privacy notice meet them.
+  priority: good_to_fix
+  who_fixes: >-
+    Whoever manages your website's consent pop-up, with your privacy adviser
+
+privacy-trackers.social-before-consent:
+  title: Social media plugin or embed runs before any consent choice
+  technical: >-
+    On the first page load, with no interaction, the page requested a social
+    media plugin or embed from Mercuryward's tracker list (for example a like
+    button, share widget, embedded post or video player) or such a service's
+    cookie was set. These services can recognise their own users across
+    websites. The evidence gives the vendor, hosts, cookie names (no values)
+    and request count.
+  plain: >-
+    Your website loads a social media button or embedded content from
+    another company as soon as it opens. That company may learn who visited,
+    which may need the visitor's agreement first.
+  why_it_matters: >-
+    Social plugins and embeds can set or read cookies for the social network
+    before the visitor has chosen anything, which may need consent under
+    PECR.
+  fix: >-
+    Use a "click to load" version of the embed or button, or the provider's
+    privacy-enhanced mode, so nothing loads until the visitor agrees or
+    clicks. Review with your privacy adviser.
+  references:
+    - https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/guide-to-pecr/cookies-and-similar-technologies/
+  business_title: >-
+    Social media content on your website loads before visitors agree to it
+  business_impact: >-
+    The social network may learn who visited your website before they have
+    made a choice. Ask your web developer to load it only after a click or
+    consent.
+  priority: fix_soon
+  who_fixes: >-
+    Your web developer
+
+privacy-trackers.tag-manager-loaded:
+  title: Tag manager is loaded on the first visit
+  technical: >-
+    The page requested a tag manager or tag loader from Mercuryward's tracker
+    list on the first load, before any consent choice. A tag manager is a
+    container: on its own it is not a tracker, and whether there is a problem
+    depends on which tags it fires and when. Tags it loaded that are in the
+    tracker list are reported as separate findings. The evidence gives the
+    vendor, hosts and request count.
+  plain: >-
+    Your website uses a tool that loads other tools, such as statistics or
+    advertising tags. This is not a problem by itself, but its settings
+    decide what runs before visitors agree.
+  why_it_matters: >-
+    Most tracking set-ups are controlled from the tag manager, so its consent
+    settings decide whether other tags wait for the visitor's choice.
+  fix: >-
+    Check in the tag manager that tags which need consent fire only after
+    consent (consent settings or triggers), and remove tags you no longer use.
+  references:
+    - https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/guide-to-pecr/cookies-and-similar-technologies/
+  business_title: >-
+    Your website uses a tool that controls other tracking tools
+  business_impact: >-
+    Nothing is wrong on its own, but it decides which tools start before
+    visitors agree. Ask whoever manages it to check its consent settings.
+  priority: good_to_fix
+  who_fixes: >-
+    Whoever manages your website's tag manager or marketing tools
+
+privacy-trackers.unknown-third-party-cookies:
+  title: Third-party cookies not in the tracker list are set on the first visit
+  technical: >-
+    On the first page load, with no interaction, cookies were set for other
+    companies' domains that do not match any entry in Mercuryward's tracker
+    list, so their purpose is unknown to the scanner. The evidence gives only
+    the number of cookies and their domains (up to ten), never names or
+    values. First and third parties are told apart by registrable domain,
+    approximately (no full public suffix list).
+  plain: >-
+    When someone opens your website, other companies' cookies are stored in
+    their browser before they make any choice. We could not tell what these
+    cookies are for.
+  why_it_matters: >-
+    Cookies that are not strictly necessary may need consent under PECR, and
+    you need to know which companies receive your visitors' data to describe
+    it in your privacy notice.
+  fix: >-
+    Find out which part of your website sets each domain's cookies (an
+    embed, a plugin, a tag), what they are for, and whether they should wait
+    for consent. Add them to your cookie notice. Review with your privacy
+    adviser.
+  references:
+    - https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/guide-to-pecr/cookies-and-similar-technologies/
+  business_title: >-
+    Other companies store tracking files on visitors' devices before they
+    make a choice
+  business_impact: >-
+    We could not tell what they are for. Ask your web developer to find out
+    where they come from and whether they should wait for consent.
+  priority: good_to_fix
+  who_fixes: >-
+    Your web developer

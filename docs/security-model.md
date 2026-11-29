@@ -10,7 +10,10 @@ proof of ownership:
 
 - DNS lookups (A/AAAA, MX, TXT, CAA, CT log search via public APIs),
 - **one** TLS handshake on port 443,
-- **one** `GET` of the URL the user gave (plus up to 5 redirects), headers only.
+- **one** `GET` of the URL the user gave (plus up to 5 redirects), headers only,
+- loading that **one** page in a browser as a first-time visitor would
+  (privacy-trackers): the page and the resources it asks for itself, `GET`
+  only, no extra paths, no clicks.
 
 Everything else is **active** and needs verified ownership of the exact host
 **and** `ACTIVE_SCANS_ENABLED=true`: requesting extra paths (`/.env`, `/.git/`),
@@ -194,6 +197,31 @@ texts pass unchanged (`tests/test_redact.py`), and the outputs of the existing
 scanners are unchanged, except for e-mail addresses, which are redacted by
 design. A new pattern needs a test for what it must catch and for the normal
 values it must not touch.
+
+## The scanned site's JavaScript runs on our server (S4-01)
+
+The privacy scanners load the target page in a real browser
+(`scanners/browser.py`, Playwright + Chrome Headless Shell). That means code
+written by whoever controls the scanned site, and by every third party it
+includes, runs inside our worker. It is treated as hostile.
+
+| Risk | Measure |
+| --- | --- |
+| SSRF: the page asks for `http://10.0.0.1/`, `http://169.254.169.254/`, `http://localhost:6379/`, another port, an iframe of an internal app | **Chromium has no network of its own.** Every request of the page, every iframe, worker and popup is caught with `context.route("**/*")` and fetched by us through `netguard.safe_get` (public addresses only, ports 80/443, size cap, deadline), then handed back with `route.fulfill`. Refused requests are aborted and recorded with a fixed reason. |
+| DNS rebinding (public answer to our check, internal answer to the browser) | Not possible: Chromium never resolves a name, so there is no second lookup. `safe_get` resolves once and connects to that IP. |
+| A request escaping the route (redirect, prefetch, unknown browser feature) | Redirects are never handed to the browser: a 3xx given to `route.fulfill` makes Chromium send the next hop itself, outside the route (tested). We follow them ourselves, each hop checked and recorded. Defence in depth: `--host-resolver-rules=MAP * ~NOTFOUND` (no name or IP literal resolves) and a proxy on a closed local port (no direct connection); WebRTC may not use UDP outside the proxy; DNS prefetch and DNS-over-HTTPS off. `tests/test_browser.py` checks that an unrouted request fails. |
+| Data leaving the server | Only `GET` is sent. `POST` beacons, form posts and other methods are recorded and aborted. WebSockets are caught with `route_web_socket` and never opened. No cookies or `Referer` are sent by `safe_get`. |
+| Local files and other schemes | Only http/https are fetched; `file:`, `ftp:` and the rest are refused, and the start URL must pass the same checks before the browser starts. `data:` / `blob:` stay inside the browser. |
+| Browser exploit | Chromium's sandbox stays **on** (`chromium_sandbox=True`). Docker's default seccomp profile blocks the user namespaces it needs, so the **worker** runs with `docker/chromium-seccomp.json`: Docker's default profile (moby/profiles `seccomp/v0.3.0`) plus `clone`/`unshare`/`setns`. If the sandbox cannot start, the scan fails with the reason in `checks_skipped`; it never runs with `--no-sandbox`. The browser runs as the unprivileged `appuser`, in a fresh non-persistent context per scan, closed in every case (errors and time-outs included). |
+| Resource exhaustion | 45 s per page, 300 requests, 3 MB per response, 30 MB in total, 6 fetches at a time, 5 s settle wait; a hard stop kills the browser after that. Celery's time limits still apply. |
+| Downloads, permissions, dialogs | Downloads off, service workers blocked, no permission granted (location, camera, microphone, notifications denied), dialogs dismissed. |
+| Storing what the page contained | No response body is stored. A request is kept as URL **without query values** (parameter names only; no fragment, no user info), method, type, host, outcome. A cookie is kept as name, domain, path, lifetime and flags; its value is never copied into our data. Findings carry vendor, category, up to 5 hosts, cookie names and counts; no URL or HTML. The worker's redaction still runs on everything. |
+| Lab scans reaching real trackers (the worker has internet access) | With `SCAN_ALLOW_PRIVATE_TARGETS` on (local lab only) the scanner passes `allowed_hosts={<lab host>}`: every request to another host, redirect hops included, is recorded and aborted. Tested with a real local server. |
+
+Open points: Railway may not allow a custom seccomp profile; until that is
+checked the privacy scanners must be treated as unavailable there (they fail
+safely, see above). There is no linux/arm64 Chrome for Testing build, so on
+arm64 images the browser is not installed and the scanners fail the same way.
 
 ## Planned (tracked in the project plan)
 

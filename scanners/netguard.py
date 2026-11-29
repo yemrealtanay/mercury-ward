@@ -182,6 +182,9 @@ class SafeResponse:
     ip: str = ""
     truncated: bool = False
     history: List[str] = field(default_factory=list)
+    #: Every header line in order, duplicates kept (several ``Set-Cookie``
+    #: lines collapse to the last one in ``headers``). Read-only extra.
+    header_items: List[Tuple[str, str]] = field(default_factory=list)
 
     @property
     def is_redirect(self) -> bool:
@@ -364,6 +367,7 @@ def safe_get(url: str, *, timeout: float = REQUEST_TIMEOUT_SECONDS,
             )
         try:
             status = raw.status
+            header_items = [(str(k), str(v)) for k, v in raw.headers.items()]
             headers = dict(raw.headers.items())
             location = next((v for k, v in headers.items() if k.lower() == "location"), None)
             if follow_redirects and status in (301, 302, 303, 307, 308) and location:
@@ -375,7 +379,7 @@ def safe_get(url: str, *, timeout: float = REQUEST_TIMEOUT_SECONDS,
             raw.release_conn()
             return SafeResponse(url=current, status_code=status, headers=headers,
                                 content=content, ip=ip, truncated=truncated,
-                                history=history)
+                                history=history, header_items=header_items)
         except (urllib3.exceptions.HTTPError, OSError) as exc:
             raise ScannerRunError(f"HTTP request to {current} failed: {exc}") from exc
         finally:
