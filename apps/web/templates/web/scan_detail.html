@@ -85,6 +85,13 @@
   {% endfor %}
 {% endif %}
 
+{% if report_rows %}
+<section class="panel" id="reports">
+  <h2>Reports</h2>
+  {% include "web/_report_rows.html" with scan=scan rows=report_rows %}
+</section>
+{% endif %}
+
 {% if finished %}
 <section class="panel coverage">
   <h2>What was checked</h2>

@@ -288,3 +288,20 @@ details.tech pre, .evidence pre { margin: 6px 0 0; padding: 10px 12px; border-ra
   .tech-list dd { margin-bottom: 8px; }
   .table th:nth-child(4), .table td:nth-child(4) { display: none; }
 }
+
+/* ───────── W-04: reports ───────── */
+.report-scan h2 { margin-bottom: 4px; }
+.report-rows { list-style: none; margin: 16px 0 0; padding: 0; }
+.report-rows li { display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 14px 0; border-bottom: 1px solid var(--line); }
+.report-rows li:last-child { border-bottom: 0; }
+.report-rows li > div:first-child { display: grid; gap: 2px; }
+.report-rows .hint { margin: 0; }
+.report-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; }
+.report-actions form { margin: 0; }
+.panel a.link-btn, a.link-btn { display: inline-flex; align-items: center; color: var(--muted); text-decoration: none; }
+a.link-btn:hover { color: var(--text); }
+@media (max-width: 640px) {
+  .report-rows li { flex-direction: column; align-items: flex-start; }
+  .report-actions { justify-content: flex-start; }
+}

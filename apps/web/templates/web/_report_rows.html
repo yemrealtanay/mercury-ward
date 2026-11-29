@@ -1,0 +1,29 @@
+<ul class="report-rows">
+  {% for row in rows %}
+  <li>
+    <div>
+      <span class="check-name">{{ row.label }}</span>
+      <span class="hint">{{ row.blurb }}</span>
+    </div>
+    <div class="report-actions">
+      {% if not row.html and not row.pdf %}
+      <span class="chip chip-info">Coming soon</span>
+      {% else %}
+        {% if row.html %}<a class="btn-ghost link-btn" href="{% url 'web:report-html' scan.pk row.kind %}" target="_blank" rel="noopener">Open</a>{% endif %}
+        {% if row.pdf %}
+          {% if row.pdf_status == "ready" %}
+          <a class="btn-ghost link-btn" href="{% url 'web:report-pdf' scan.pk row.kind %}">Download PDF</a>
+          {% elif row.pdf_status == "pending" %}
+          <span class="chip chip-status-running" role="status">Preparing PDF…</span>
+          {% else %}
+          <form method="post" action="{% url 'web:report-pdf-prepare' scan.pk row.kind %}">
+            {% csrf_token %}
+            <button type="submit" class="btn-ghost">{% if row.pdf_status == "failed" %}Try PDF again{% else %}Prepare PDF{% endif %}</button>
+          </form>
+          {% endif %}
+        {% endif %}
+      {% endif %}
+    </div>
+  </li>
+  {% endfor %}
+</ul>
