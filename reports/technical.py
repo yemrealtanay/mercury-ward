@@ -54,7 +54,7 @@ def render_technical_html(scan) -> str:
 
 def build_context(scan) -> Dict[str, Any]:
     data = serialize_scan(scan)
-    findings = [_finding(item) for item in data["findings"]]
+    findings = [finding_context(item) for item in data["findings"]]
     counts = {severity: 0 for severity in SEVERITY_ORDER}
     for finding in findings:
         if finding["severity"] in counts:
@@ -78,7 +78,7 @@ def build_context(scan) -> Dict[str, Any]:
         "total_findings": len(findings),
         "findings": findings,
         "checks_run": [redact_text(str(check)) for check in coverage.get("checks_run") or []],
-        "checks_skipped": [_skipped(item) for item in coverage.get("checks_skipped") or []],
+        "checks_skipped": [skipped_context(item) for item in coverage.get("checks_skipped") or []],
         "coverage_reported": bool(coverage.get("checks_run") or coverage.get("checks_skipped")),
         "disclaimer": DISCLAIMER,
         # S3-04 rule-based summary ("summary" above is the severity table).
@@ -111,7 +111,15 @@ def _target(target: Dict[str, Any]) -> Dict[str, Any]:
     return masked
 
 
-def _finding(item: Dict[str, Any]) -> Dict[str, Any]:
+def finding_context(item: Dict[str, Any]) -> Dict[str, Any]:
+    """Template row for one finding of the technical report.
+
+    ``item`` is one element of ``serialize_scan(scan)["findings"]``. Title,
+    location, description and evidence are passed through ``scanners.redact``;
+    the explanation texts come from ``explanations/findings.yaml``. Ownership
+    is not checked here: the caller only passes findings of a scan the user
+    may see.
+    """
     explanation = get_explanation(item["code"])
     severity = item["severity"] if item["severity"] in SEVERITY_ORDER else "info"
     return {
@@ -144,13 +152,19 @@ def _text(value: Any) -> str:
     return json.dumps(value, indent=2, ensure_ascii=False, sort_keys=True, default=str)
 
 
-def _skipped(item: Any) -> Dict[str, str]:
+def skipped_context(item: Any) -> Dict[str, str]:
+    """``{"check", "reason"}`` row for one ``coverage["checks_skipped"]`` entry, redacted."""
     if isinstance(item, dict):
         check = item.get("check") or "(unnamed check)"
         reason = item.get("reason") or "No reason recorded."
     else:
         check, reason = item, "No reason recorded."
     return {"check": redact_text(str(check)), "reason": redact_text(str(reason))}
+
+
+# Deprecated: use finding_context / skipped_context. Kept for open branches.
+_finding = finding_context
+_skipped = skipped_context
 
 
 def _scanner_info(slug: str) -> Dict[str, Any]:
