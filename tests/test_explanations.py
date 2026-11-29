@@ -16,8 +16,11 @@ from scanners import (
     email_security,
     exposed_files,
     http_headers,
+    insecure_forms,
     nuclei_checks,
     privacy_consent,
+    privacy_data_leaks,
+    privacy_notice,
     privacy_trackers,
     software_versions,
     tls_certificate,
@@ -29,6 +32,7 @@ from scanners.base import (
     FindingData,
     ScanResult,
 )
+from scanners import page_html
 from scanners.registry import scanners
 
 SCANNER_MODULES = {
@@ -43,6 +47,9 @@ SCANNER_MODULES = {
     "privacy-trackers": privacy_trackers,
     "privacy-consent": privacy_consent,
     "cookie-flags": cookie_flags,
+    "privacy-data-leaks": privacy_data_leaks,
+    "privacy-notice": privacy_notice,
+    "insecure-forms": insecure_forms,
 }
 ALL_CODES = [code for module in SCANNER_MODULES.values() for code in module.FINDING_CODES]
 
@@ -185,6 +192,40 @@ def _emitted_cookie_flags_codes():
     return {f.code for f in outcome["findings"]}
 
 
+def _emitted_privacy_data_leaks_codes():
+    from tests.test_scanner_privacy_data_leaks import AnalysisTests
+
+    case = AnalysisTests()
+    from tests.test_scanner_privacy_data_leaks import CANARY, PAGE, quote, sha256
+    outcome = case.outcome([
+        ("https://www.facebook.com/tr?dl=" + quote(CANARY.url(PAGE), safe=""), "GET", None),
+        ("https://analytics.tiktok.com/p?em=" + sha256(CANARY.email.lower()), "GET", None),
+    ], natural_requests=["https://www.facebook.com/tr?em=jane%40mail.example"])
+    return {f.code for f in outcome["findings"]}
+
+
+def _emitted_privacy_notice_codes():
+    from tests.test_scanner_privacy_notice import GOOD_POLICY, HTML, SITE, page, scan
+
+    found = set()
+    for pages in (
+        {SITE + "/": (200, HTML, page("<p>nothing</p>"))},
+        {SITE + "/": (200, HTML, page('<a href="/privacy">Privacy</a>')),
+         SITE + "/privacy": (404, HTML, b"")},
+        {SITE + "/": (200, HTML, page('<a href="/privacy">Privacy</a>')),
+         SITE + "/privacy": (200, HTML, page("<p>Personal data.</p>"))},
+    ):
+        found |= {f.code for f in scan(pages)[0].findings}
+    return found
+
+
+def _emitted_insecure_forms_codes():
+    form = '<form action="http://x.example.net/f"><input type="password"></form>'
+    page = page_html.parse(form)
+    return ({f.code for f in insecure_forms.analyse("http://x.test/", page)["findings"]}
+            | {f.code for f in insecure_forms.analyse("https://x.test/", page)["findings"]})
+
+
 class FindingCodeTests(SimpleTestCase):
     def test_codes_are_unique_well_formed_and_prefixed_with_slug(self):
         self.assertEqual(len(ALL_CODES), len(set(ALL_CODES)))
@@ -207,6 +248,9 @@ class FindingCodeTests(SimpleTestCase):
             "privacy-trackers": _emitted_privacy_trackers_codes(),
             "privacy-consent": _emitted_privacy_consent_codes(),
             "cookie-flags": _emitted_cookie_flags_codes(),
+            "privacy-data-leaks": _emitted_privacy_data_leaks_codes(),
+            "privacy-notice": _emitted_privacy_notice_codes(),
+            "insecure-forms": _emitted_insecure_forms_codes(),
         }
         for slug, codes in emitted.items():
             self.assertNotIn("", codes, f"{slug} emitted a finding without a code")

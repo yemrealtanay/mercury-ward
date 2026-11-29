@@ -17,7 +17,12 @@ proof of ownership:
 - answering its cookie banner as a visitor would (privacy-consent): the same
   page loaded up to three times in fresh browser contexts, clicking **only
   cookie consent buttons** (reject, settings then reject/save, accept), at
-  most two clicks per load, never a link, a form or a new page.
+  most two clicks per load, never a link, a form or a new page;
+- loading that page once more with made-up test values in its address
+  (privacy-data-leaks), no clicks, to see whether the page passes them on;
+- reading the page's HTML without a browser (privacy-notice,
+  insecure-forms), plus at most two policy pages it links to on the same
+  host (privacy-notice), each fetched once.
 
 Everything else is **active** and needs verified ownership of the exact host
 **and** `ACTIVE_SCANS_ENABLED=true`: requesting extra paths (`/.env`, `/.git/`),
@@ -244,10 +249,38 @@ fails the scan before any request.
 `cookie-flags` (S4-02) uses no browser: one `GET` per redirect hop through
 `safe_get` with `max_bytes=0`; cookie values are discarded by the parser.
 
+**Canary values (S4-03, privacy-data-leaks).** To see whether a page hands
+what is in its address to other companies, the scanner opens it once more
+with made-up test values (`?email=mw-canary-<random>@example.invalid&name=
+MWCanary<random>&phone=07700900<nnn>`). No click, no typing; every S4-01
+rule above applies.
+
+| Risk | Measure |
+| --- | --- |
+| Using real personal data | None is used: `example.invalid` can never be a mailbox (RFC 2606/6761), 07700 900000–900999 is Ofcom's drama range, the random part is new per scan (`secrets`). |
+| Sending the test values to real trackers | The inspector sees each request **before** it is sent; a third-party request that contains a test value in any form is **withheld** (recorded and aborted, never fetched), outside the lab too. Only the target site receives the test values. Non-GET bodies were never sent anyway. In lab mode no other host is contacted at all. |
+| Query values and bodies are now visible to code | Only to the inspector callback, in memory, for that one request: `browser.py` keeps nothing it hands over (the capture still stores sanitised URLs only), and the inspector keeps only host, vendor, parameter **name**, format and test field. Bodies are capped at 64 KB. An exception in the inspector is logged by type only. |
+| Test values in reports, metadata or logs | Findings and metadata say `canary`, never a value. `scrub()` removes every form (plain, encoded, base64, hash, the random part alone) from findings, metadata, coverage and errors before `run()` returns. While the scan runs, the log record factory is wrapped so no record contains them (urllib3 logs request URLs at DEBUG, and URL-encoded e-mails are not caught by `redact.py`). The worker's redaction still runs afterwards. Tested through the worker into the database and with a DEBUG log capture. |
+| Personal data on the normal visit | Only the kind (email/phone), parameter name and host of a match are kept; the value never leaves the inspector. |
+
+**Browser-free page reads (S4-03).** `privacy-notice` and `insecure-forms`
+read HTML with the standard library's `HTMLParser` (no script runs). Every
+request goes through `safe_get` (512 KB cap, deadline, public addresses).
+`privacy-notice` fetches at most two policy pages, only on the page's own
+host, with redirects followed by us on that host only (at most two hops);
+links to other hosts are recorded, not fetched. `insecure-forms` never
+submits a form. Neither stores field names, values, e-mail addresses or
+phone numbers: only that they exist, field types and host/path.
+
 Open points: Railway may not allow a custom seccomp profile; until that is
-checked the privacy scanners must be treated as unavailable there (they fail
-safely, see above). There is no linux/arm64 Chrome for Testing build, so on
-arm64 images the browser is not installed and the scanners fail the same way.
+checked the browser-based privacy scanners (privacy-trackers,
+privacy-consent, privacy-data-leaks) must be treated as unavailable there
+(they fail safely, see above). There is no linux/arm64 Chrome for Testing
+build, so on arm64 images the browser is not installed and they fail the same
+way. The browser-free privacy scanners (cookie-flags, privacy-notice,
+insecure-forms) are not affected: they need no seccomp profile and run in
+any container, so a Railway deployment keeps part of the privacy check even
+without the browser.
 
 ## Planned (tracked in the project plan)
 
