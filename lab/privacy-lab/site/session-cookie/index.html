@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Consent lab: cookie flags</title></head>
+<body>
+  <!-- LOCAL LAB PAGE ONLY (S4-02). nginx sets the cookies (default.conf):
+       PHPSESSID without HttpOnly or SameSite, lab_widget with SameSite=None
+       but no Secure, lab_ok correct. Expected (cookie-flags, plain HTTP):
+       session-cookie-without-httponly, samesite-none-without-secure,
+       missing-samesite. -->
+  <h1>Cookie flags</h1>
+</body>
+</html>

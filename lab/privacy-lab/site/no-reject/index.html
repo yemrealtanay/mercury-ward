@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Consent lab: no reject on the first layer</title>
+  <!-- LOCAL LAB PAGE ONLY (S4-02). First layer: Accept all + Cookie
+       settings. The settings offer only "Save choices" (boxes unticked).
+       Expected: privacy-consent.no-reject-first-layer. -->
+  <script src="/consent-lab.js"></script>
+  <style>
+    #banner, #settings { position: fixed; bottom: 0; left: 0; right: 0; padding: 16px; background: #eee; }
+    #settings { display: none; }
+  </style>
+</head>
+<body>
+  <h1>No reject button</h1>
+  <div id="banner" role="dialog" aria-label="Cookie consent">
+    <p>This website uses cookies for statistics and advertising.</p>
+    <button type="button" onclick="MWLab.remember('accepted'); MWLab.hide('banner'); MWLab.advertising()">Accept all</button>
+    <button type="button" onclick="MWLab.hide('banner'); document.getElementById('settings').style.display = 'block'">Cookie settings</button>
+  </div>
+  <div id="settings" role="dialog" aria-label="Cookie settings">
+    <p>Choose which cookies you allow.</p>
+    <label><input type="checkbox" id="stats"> Statistics cookies</label>
+    <label><input type="checkbox" id="ads"> Advertising cookies</label>
+    <button type="button" onclick="MWLab.remember('custom'); MWLab.hide('settings'); if (document.getElementById('ads').checked) { MWLab.advertising(); }">Save choices</button>
+  </div>
+</body>
+</html>

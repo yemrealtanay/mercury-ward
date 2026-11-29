@@ -10,7 +10,9 @@
 | `exposed-files` | **Active** (verified host only) | `/` (directory listing), `/.env`, `/.git/HEAD`, `/.git/config`, `/.svn/entries`, `/.DS_Store`, `/backup.zip`, `/backup.sql`, `/db.sql`, `/wp-config.php.bak`, `/config.php.bak`, `/.htpasswd`, `/server-status`, `/ftp/` | a path whose request failed or was refused (e.g. redirect to another host), answered 429/5xx, or did not fit the request/time budget; `soft-404-reference` if the random-path request failed |
 | `nuclei-checks` | **Active** (verified host only) | the 13 nuclei templates listed below (one check per template id) | a template whose request failed, that got no result (host skipped after errors, time limit) or whose result was not on the pinned address |
 | `software-versions` | Passive | server-header, x-powered-by-header, html-meta-generator, html-script-and-link-names, known-vulnerabilities (local data), unsupported-versions | html checks when the page is not a 2xx HTML page; `known-vulnerabilities:<product>` when no version (or only a major version) is shown or there is no local data; `known-vulnerabilities:complete-data` while only seed data is installed |
-| `privacy-trackers` | Passive (browser) | first-load-without-interaction, tracker-requests, tracker-cookies, third-party-cookies | always: consent-banner-interaction (S4-02), other-pages; `tracker-catalogue:complete-data` while only seed data is installed; requests-not-sent, complete-page-load, all-requests, late-requests when they apply; every check when the browser sandbox is unavailable |
+| `privacy-trackers` | Passive (browser) | first-load-without-interaction, tracker-requests, tracker-cookies, third-party-cookies | always: consent-banner-interaction (done by `privacy-consent`), other-pages; `tracker-catalogue:complete-data` while only seed data is installed; requests-not-sent, complete-page-load, all-requests, late-requests when they apply; every check when the browser sandbox is unavailable |
+| `privacy-consent` | Passive (browser, consent clicks only) | first-visit, banner-detection, reject-on-first-layer, after-reject, after-accept, session-replay-tools | always: other-pages, banner-detection:limits; `consent-catalogue:complete-data` / `tracker-catalogue:complete-data` while seed data is installed; reject-on-first-layer, after-reject, after-accept when no banner was found or a run gave no result (reason given); second-layer-choices when the settings were saved; every check when the browser sandbox is unavailable |
+| `cookie-flags` | Passive (no browser) | set-cookie-headers, secure-flag (HTTPS sites), httponly-on-session-cookies, samesite-none-with-secure, samesite-attribute | always: cookies-set-by-scripts; secure-flag when the page is not reached over HTTPS |
 
 Notes:
 
@@ -475,6 +477,163 @@ Expected: advertising-before-consent for Meta Pixel and LinkedIn Insight Tag
 analytics-before-consent for Google Analytics (low, from the `_ga` cookie),
 tag-manager-loaded for Google Tag Manager and gtag.js (info); every
 request to a host other than `privacy-lab` recorded as not sent.
+
+## `privacy-consent` (S4-02): does the cookie banner work?
+
+Passive (`is_active = False`): it does what a visitor does with a cookie
+banner, in three separate visits. Same context as `privacy-trackers` (UK GDPR
++ PECR, Data (Use and Access) Act 2025). The ICO expects "Reject" to be as
+easy as "Accept" (same layer) and trackers that need consent not to load
+after a visitor rejects. Findings say "this may", "we could not find",
+"check with your privacy adviser"; they are not legal advice.
+
+**Relation to `privacy-trackers`.** `privacy-trackers` answers "what runs on
+the first visit, before any choice?". `privacy-consent` answers "do the
+consent buttons do what they say?". Trackers seen on the first visit are
+reported by `privacy-trackers` only; `privacy-consent` uses them only for
+`trackers-without-banner` (when no banner was found). Run both for the full
+picture.
+
+Runs (`browser.capture_consent_runs`, one browser, a **fresh context per
+run**: no cookie or storage carried over; S4-01 network rules unchanged):
+
+| Run | What is clicked | Used for |
+| --- | --- | --- |
+| A `first_visit` | nothing | banner and first-layer buttons |
+| B `after_reject` | "Reject" on the first layer; if there is none but "Settings"/"Manage", that, then "Reject all" or "Save" in the second layer **without ticking anything** (at most 2 clicks) | requests and new cookies after the decisive click |
+| C `after_accept` | "Accept" | inventory only (`metadata.runs.after_accept`) |
+
+B and C are not made (no page load) when A found no banner. All runs share
+120 s; one run gets at most 40 s. After the decisive click: 1.5 s wait, then
+up to 5 s for the network to go idle. Requests are tagged with the number of
+clicks made before them (`phase`), so "after reject" means requests the page
+made after that click; cookies after the click are the ones not present
+right before it.
+
+**Click rules** (`scanners/browser.py`; why: the only reason to click is to
+answer the consent question, so nothing else may be touched):
+
+- Only cookie consent buttons: an element matching a selector of the
+  banner's consent tool in `scanners/data/consent/cmps.json`, or a visible
+  `button` / `input type=button` / `role=button` inside a visible
+  banner-like container (`role=dialog`/`alertdialog`, `aria-modal=true`,
+  `position: fixed/sticky`) whose text contains a word from
+  `banner_keywords` (cookie, consent, privacy, ...), with a label **equal**
+  (after normalising case, spaces and edge punctuation) to an English label
+  in `scanners/data/consent/button_texts.json`. "Reject all shoes" is not
+  "Reject all"; a "Reject" product button outside the banner is never a
+  candidate.
+- Never: links (`a[href]` other than `#`/`javascript:`) or elements that
+  contain or sit inside one, form submit/reset buttons, disabled or hidden
+  elements, anything outside a banner, typing, scrolling, ticking boxes.
+  Playwright's click checks that the element itself receives the click, so
+  an overlay is never clicked instead.
+- At most 2 clicks per run (`MAX_CLICKS`, enforced in code).
+- After a click, a new top-level document is **not loaded**: the navigation
+  request is recorded and aborted and the run stops (`stopped:
+  navigation`, `consent-check-incomplete`). Popups are closed and never
+  loaded. Non-GET requests are aborted as before.
+
+**Limits of the heuristic.** A banner can be missed: other languages (only
+the CMP selectors work regardless of language), closed shadow roots,
+banners drawn on a canvas or without buttons, banners that appear only after
+scrolling or after more than about 3 s, CMPs not in the seed list. That is
+why the texts say "we could not find a banner" and never "there is no
+banner", and why a consent tool's script seen without its banner gives
+`consent-check-incomplete`, not `trackers-without-banner`. A site can also
+behave differently for a headless browser. Only the given page is checked.
+
+Local data (validated before any request; a broken file fails the scan):
+`scanners/data/consent/cmps.json` (seed: OneTrust, Cookiebot, CookieYes,
+Didomi, Quantcast Choice, TrustArc, Usercentrics, Complianz, Termly, Osano,
+iubenda; containers, button selectors and script hosts from the vendors'
+documentation and default markup; to be checked against current vendor docs
+before release) and `button_texts.json` (labels per role: reject, accept,
+settings, save; unique across roles). Validator: `scanners/consent_data.py`.
+Selectors are limited to simple CSS.
+
+Findings (`privacy-consent.<code>`):
+
+| Code | Severity | When | Evidence |
+| --- | --- | --- | --- |
+| `trackers-without-banner` | high | advertising, session recording or social tools on the first visit and no banner found (and no consent tool's script seen) | vendors/categories/hosts, cookie names, heuristic note |
+| `no-reject-first-layer` | medium | first layer has Accept but no Reject | consent tool, first-layer labels (≤ 5, ≤ 60 chars), whether reject appeared in the settings |
+| `trackers-after-reject` | high | advertising, session recording or social tools requested / cookies set after the decisive reject click | clicks, vendors, hosts, cookie names after reject |
+| `analytics-after-reject` | low ("review", DUAA note) | analytics after reject | clicks, vendors, note |
+| `session-replay-in-use` | info | a session recording / heatmap tool in any run | vendors, runs, hosts, cookie names; "make sure your privacy notice mentions it" |
+| `consent-check-incomplete` | info | banner (or consent tool) found but a run gave no result: click failed, navigation, no matching button, time limit | reasons (also in `checks_skipped`) |
+
+Never stored: HTML, screenshots, cookie values; labels are capped at 60
+characters and 5 per layer. `metadata.runs.<run>` keeps per run the banner,
+clicks, stop reason, vendors/categories and cookie names.
+
+## `cookie-flags` (S4-02): security flags of first-party cookies
+
+Passive, **no browser** (so it also runs where the Chromium seccomp profile
+is not available, e.g. the web container). One normal visit: `GET` of the
+given page through `netguard.safe_get` with `max_bytes=0`, redirects
+followed hop by hop by the scanner (at most 5, each hop checked by
+netguard), and every `Set-Cookie` line of every hop read from
+`header_items`.
+
+- First party only: set by a response from the target's registrable domain
+  (same approximation as `privacy-trackers`), with a `Domain` attribute the
+  browser would accept. Third-party hops and foreign `Domain` values are
+  counted in `metadata.ignored` only. Deleting cookies (`Max-Age<=0`, past
+  `Expires`) are ignored; a later line replaces an earlier one.
+- Attribute names and values are compared case-insensitively.
+- Session-like names: `scanners/data/cookies/session_cookies.json` (exact,
+  `prefix*`, `*suffix`, case-insensitive; PHPSESSID, JSESSIONID, sessionid,
+  ASP.NET_SessionId, connect.sid, laravel_session, wordpress_logged_in_*,
+  `*_session`, ...). A broken file fails the scan before any request.
+- **Values are never stored**: the parser drops the value at once; evidence
+  is the cookie name, the missing flag and the host that set it.
+- `http-headers` has no cookie check, so nothing is duplicated.
+- Cookies set by scripts are not seen here (`cookies-set-by-scripts` always
+  in `checks_skipped`); `privacy-trackers` lists their names and flags.
+
+| Code | Severity | When |
+| --- | --- | --- |
+| `missing-secure` | medium | HTTPS site, cookie without `Secure` |
+| `session-cookie-without-httponly` | medium | session-like name without `HttpOnly` |
+| `samesite-none-without-secure` | medium | `SameSite=None` without `Secure` |
+| `missing-samesite` | low | no (or an invalid) `SameSite` |
+
+Tests: `tests/test_scanner_privacy_consent.py` (analysis, coverage, broken
+data, fail-closed; no browser), `tests/test_scanner_cookie_flags.py`
+(parsing, multiple lines, case, first/third party, no values anywhere,
+redirect hops; HTTP mocked), `tests/test_consent_browser.py` (real
+Chromium: only banner consent buttons clicked, never links, form submits,
+disabled/hidden buttons or decoys outside the banner; a dialog without
+cookie words is no banner; CMP selectors without English labels; at most 2
+clicks; navigation stops the run and the page is not loaded; popups never
+loaded; separate contexts; shared time budget; no values; and every lab
+scenario through a real local server serving `lab/privacy-lab/site`, which
+contacts only the lab host). Browser tests run in the worker:
+
+```powershell
+docker compose exec -T worker python manage.py test tests.test_consent_browser tests.test_browser
+```
+
+Lab scenarios (`privacy-lab`, files in `lab/privacy-lab/site/`, no compose
+change; in lab mode only `privacy-lab` is contacted, no real CMP or tracker
+server):
+
+| Page | Banner | Expected |
+| --- | --- | --- |
+| `/good/` | Reject + Accept on the first layer; trackers only after Accept; decoy "Reject"/"Accept all" product buttons outside the banner | no `privacy-consent` finding; Meta Pixel and Google Analytics in `after_accept` |
+| `/no-reject/` | Accept + Cookie settings; settings offer only "Save choices" | `no-reject-first-layer` |
+| `/ignores-reject/` | Reject + Accept; Meta Pixel, Hotjar and Google Analytics load after Reject | `trackers-after-reject`, `analytics-after-reject`, `session-replay-in-use` |
+| `/no-banner/` | none; Meta Pixel on load | `trackers-without-banner` |
+| `/navigates/` | Reject opens another page | `consent-check-incomplete` (the other page is never loaded) |
+| `/session-cookie/` | none; nginx sets `PHPSESSID` without HttpOnly/SameSite, `lab_widget` with SameSite=None without Secure | `cookie-flags`: `session-cookie-without-httponly`, `samesite-none-without-secure`, `missing-samesite` |
+
+```powershell
+docker compose --profile lab up -d privacy-lab
+docker compose run --rm -T -e SCAN_ALLOW_PRIVATE_TARGETS=True worker python manage.py scan http://privacy-lab/ignores-reject/ --scanner privacy-consent --user <lab-user>
+docker compose run --rm -T -e SCAN_ALLOW_PRIVATE_TARGETS=True web python manage.py scan http://privacy-lab/session-cookie/ --scanner cookie-flags --user <lab-user>
+docker compose stop privacy-lab
+```
 
 Add a scanner: subclass `scanners.base.BaseScanner`, keep the analysis in a
 pure function, fetch only through `netguard.safe_get`, register it in
