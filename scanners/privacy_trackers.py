@@ -159,6 +159,12 @@ def _coverage_gaps(capture: browser.PageCapture, catalogue: TrackerCatalogue) ->
         skipped.append(_skip("all-requests",
                              f"the page made more than {browser.MAX_REQUESTS} requests; the "
                              "rest were not sent"))
+    if browser.LIMIT_HOST_REQUESTS in capture.limits_hit:
+        hosts = sorted({r.host for r in capture.aborted if r.reason == browser.REASON_HOST_LIMIT})
+        skipped.append(_skip("all-requests:per-site",
+                             f"more than {browser.MAX_REQUESTS_PER_HOST} requests went to one "
+                             f"site ({', '.join(hosts[:5])}); the rest to that site were not "
+                             "sent"))
     if browser.LIMIT_BYTES in capture.limits_hit:
         skipped.append(_skip("all-requests:size",
                              "the size limit for all downloads was reached; the rest were "
@@ -169,7 +175,7 @@ def _coverage_gaps(capture: browser.PageCapture, catalogue: TrackerCatalogue) ->
                              "it opened; requests made later were not seen"))
     reasons = Counter(r.reason for r in capture.aborted
                       if r.reason not in (browser.REASON_REQUEST_LIMIT, browser.REASON_TIME_LIMIT,
-                                          browser.REASON_BYTES_LIMIT))
+                                          browser.REASON_BYTES_LIMIT, browser.REASON_HOST_LIMIT))
     if reasons:
         detail = "; ".join(f"{count} x {reason}" for reason, count in sorted(reasons.items()))
         skipped.append(_skip("requests-not-sent",
