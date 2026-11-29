@@ -283,6 +283,10 @@ SCAN_LIMIT_PER_USER = int(os.environ.get('SCAN_LIMIT_PER_USER', 120 * _SCAN_LIMI
 SCAN_LIMIT_PER_TARGET = int(os.environ.get('SCAN_LIMIT_PER_TARGET', 60 * _SCAN_LIMIT_SCALE))
 SCAN_LIMIT_PER_IP = int(os.environ.get('SCAN_LIMIT_PER_IP', 240 * _SCAN_LIMIT_SCALE))
 
+# "Send to my web person" e-mails per recipient address a day, all accounts
+# together (W-05); per account the limits are 5 a day and 3 per domain.
+WEB_MAIL_LIMIT_PER_RECIPIENT = int(os.environ.get('WEB_MAIL_LIMIT_PER_RECIPIENT', '3'))
+
 # E-mail (W-02 "send to my web person"; later W-06/W-07 notifications).
 # In DEBUG mails go to files in WEB_EMAIL_FILE_PATH, not to the console, so a
 # verification token in a mail never lands in the logs.

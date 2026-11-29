@@ -363,6 +363,25 @@ class WebPersonEmailTests(DomainTestCase):
             self.send()
         self.assertEqual(len(mail.outbox), 3)  # 3 per domain per day
 
+    def test_same_recipient_is_limited_across_accounts(self):
+        # W-05: three e-mails a day to one address, whoever sends them.
+        for _ in range(2):
+            self.send("Web@Agency.example")
+        bob = Client()
+        bob.force_login(self.bob)
+        bob.post(reverse("web:domains"), {"hostname": "other.example"})
+        bob.post(self.url("web:domain-verify", "other.example"))
+        send = lambda: bob.post(self.url("web:domain-verify-send", "other.example"),
+                                {"email": "web@agency.example"}, follow=True)
+        send()
+        response = send()
+        self.assertEqual(len(mail.outbox), 3)
+        # Same text as the per-account limit: no hint that others wrote to it.
+        self.assertContains(response, "maximum number of e-mails for today")
+        bob.post(self.url("web:domain-verify-send", "other.example"),
+                 {"email": "someone.else@agency.example"})
+        self.assertEqual(len(mail.outbox), 4)
+
     def test_needs_a_started_verification(self):
         self.row.delete()
         self.send()

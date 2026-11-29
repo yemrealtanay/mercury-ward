@@ -306,6 +306,7 @@ IPv6 is counted per /64.
 | Scans per client IP | 240 / hour (`SCAN_LIMIT_PER_IP`) | same |
 | Failed logins per username (web **and** `/admin/login/`, one shared counter) | 5 / 15 min | lock even for the right password |
 | Failed logins per client IP | 30 / 15 min (`WEB_LOGIN_MAX_FAILURES_PER_IP`) | any username |
+| E-mails to one recipient address, all accounts together | 3 / day (`WEB_MAIL_LIMIT_PER_RECIPIENT`) | "send to my web person"; same message as the per-account limit |
 | Per-user cool-downs (one check per host and kind, quick check, DNS check, e-mails, PDFs) | as in W-02–W-04 | unchanged, now shared |
 
 The API answers 429 (503 if Redis is down) and writes a `scan_rejected` audit
