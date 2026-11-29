@@ -1,0 +1,124 @@
+# Runs the full test suite in the worker image on every pull request and on
+# every push to main. No secrets are used; the job only reads the repository.
+#
+# Network: the image build and the image pulls for db/redis need the internet.
+# Before the tests run, the "Block internet" step drops every connection from
+# the containers to a non-private address and the job fails if any test tried
+# one (the suite mocks DNS, HTTP and sockets).
+name: tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# A newer push to the same PR / branch cancels the run that is still going.
+concurrency:
+  group: tests-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  COMPOSE_PROJECT_NAME: mercuryward
+  # Image name docker compose uses for the worker service of this project.
+  WORKER_IMAGE: mercuryward-worker:latest
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # Same Dockerfile as local development: the SHA-256 and commit checks of
+      # the tools stage run unchanged (a mismatch fails the build).
+      - name: Build image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          load: true
+          push: false
+          tags: ${{ env.WORKER_IMAGE }}
+          cache-from: type=gha,scope=mercuryward-image
+          cache-to: type=gha,scope=mercuryward-image,mode=max
+
+      - name: Start db and redis
+        run: |
+          mkdir -p ci-output
+          docker image inspect "$WORKER_IMAGE" --format 'worker image {{.Id}}'
+          docker compose up -d --wait db redis
+
+      - name: Block internet for containers
+        run: |
+          set -eu
+          sudo iptables -N MW-NO-INTERNET
+          for net in 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 127.0.0.0/8; do
+            sudo iptables -A MW-NO-INTERNET -d "$net" -j RETURN
+          done
+          sudo iptables -A MW-NO-INTERNET -j LOG --log-prefix "MW-EGRESS "
+          sudo iptables -A MW-NO-INTERNET -j REJECT
+          sudo iptables -I DOCKER-USER 1 -i docker0 -j MW-NO-INTERNET
+          sudo iptables -I DOCKER-USER 1 -i br-+ -j MW-NO-INTERNET
+          # Control: an outbound connection from the worker must now fail.
+          if docker compose run --rm -T --no-deps worker python -c \
+              "import socket; socket.create_connection(('1.1.1.1', 443), timeout=5)"; then
+            echo "::error::internet still reachable from the worker container"; exit 1
+          fi
+          echo "Outbound connection from the worker is blocked."
+          sudo iptables -Z MW-NO-INTERNET
+
+      - name: Check for missing migrations
+        run: |
+          set -o pipefail
+          docker compose run --rm -T --no-deps worker \
+            python manage.py makemigrations --check --dry-run 2>&1 | tee ci-output/makemigrations.txt
+
+      # Runs in the worker service, so the Chromium seccomp profile from
+      # docker-compose.yml applies and the browser tests run with the sandbox.
+      - name: Run tests
+        run: |
+          set -o pipefail
+          docker compose run --rm -T --no-deps worker \
+            python manage.py test --noinput -v 2 2>&1 | tee ci-output/tests.txt
+          if grep -Eq '^(OK|FAILED) \(.*skipped=' ci-output/tests.txt; then
+            echo "::error::tests were skipped; every test must run in CI"
+            grep -E "skipped '" ci-output/tests.txt || true
+            exit 1
+          fi
+
+      - name: Check that no test reached the internet
+        run: |
+          set -eu
+          sudo iptables -L MW-NO-INTERNET -v -n -x | tee ci-output/egress.txt
+          blocked=$(sudo iptables -L MW-NO-INTERNET -v -n -x | awk '$3 == "REJECT" {print $1}')
+          if [ "$blocked" != "0" ]; then
+            sudo dmesg | grep 'MW-EGRESS' | tail -n 50 || true
+            echo "::error::$blocked outbound packet(s) to the internet during the tests"
+            exit 1
+          fi
+          echo "No connection to the internet during the tests."
+
+      - name: Collect service logs
+        if: failure()
+        run: docker compose logs --no-color > ci-output/compose.txt 2>&1 || true
+
+      # Test output only; scanner output and logs are redacted by the app.
+      - name: Upload test output
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-output
+          path: ci-output/
+          retention-days: 14
+
+      - name: Stop services
+        if: always()
+        run: docker compose down -v
