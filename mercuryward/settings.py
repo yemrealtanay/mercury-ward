@@ -80,6 +80,26 @@ CELERY_TIMEZONE = 'UTC'
 CELERY_TASK_SOFT_TIME_LIMIT = int(os.environ.get('SCAN_SOFT_TIME_LIMIT', '300'))
 CELERY_TASK_TIME_LIMIT = int(os.environ.get('SCAN_HARD_TIME_LIMIT', '360'))
 
+# Housekeeping (W-05, apps/scans/maintenance.py): run by `celery beat` (the
+# "beat" service in docker-compose.yml) and by `manage.py cleanup`.
+CELERY_BEAT_SCHEDULE = {
+    'maintenance': {
+        'task': 'apps.scans.tasks.run_maintenance',
+        'schedule': 15 * 60,
+    },
+}
+# Scans, findings, discovered assets and PDF reports are deleted after this
+# many days; the audit log keeps its own (longer) period.
+SCAN_RETENTION_DAYS = int(os.environ.get('SCAN_RETENTION_DAYS', '90'))
+# A scan still queued / running after this long is marked failed.
+SCAN_STUCK_QUEUED_MINUTES = int(os.environ.get('SCAN_STUCK_QUEUED_MINUTES', '60'))
+SCAN_STUCK_RUNNING_MINUTES = int(os.environ.get('SCAN_STUCK_RUNNING_MINUTES', '30'))
+# A PDF report still being prepared after this long is marked failed.
+REPORT_STUCK_MINUTES = int(os.environ.get('REPORT_STUCK_MINUTES', '30'))
+if SCAN_STUCK_RUNNING_MINUTES * 60 <= CELERY_TASK_TIME_LIMIT:
+    raise ImproperlyConfigured(
+        'SCAN_STUCK_RUNNING_MINUTES must be longer than the Celery hard time limit')
+
 INSTALLED_APPS = [
     'django.contrib.admin',
     'django.contrib.auth',

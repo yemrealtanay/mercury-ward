@@ -74,6 +74,25 @@ services:
       db:
         condition: service_healthy
 
+  # Housekeeping schedule (W-05): every 15 minutes the worker runs
+  # apps.scans.tasks.run_maintenance (stuck scans, 90-day retention incl. PDFs).
+  # Exactly one beat process may run; it sends tasks, it runs no scanner.
+  beat:
+    build: .
+    command: celery -A mercuryward beat --loglevel=info --schedule /tmp/celerybeat-schedule
+    volumes:
+      - .:/app
+    environment:
+      DATABASE_URL: postgres://mercuryward:mercuryward@db:5432/mercuryward
+      REDIS_URL: redis://redis:6379/0
+      SECRET_KEY: dev-secret-key-change-me-in-production
+      DEBUG: "True"
+    depends_on:
+      redis:
+        condition: service_healthy
+      db:
+        condition: service_healthy
+
   # OWASP Juice Shop: a deliberately vulnerable app, the only target active
   # tools may be tried against until the RoE is signed. Started only with
   # `docker compose --profile lab up`. It sits on the internal "lab" network

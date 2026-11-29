@@ -24,6 +24,7 @@ from django.db import IntegrityError
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
@@ -139,6 +140,7 @@ def report_pdf_prepare(request, scan_id, kind):
             return redirect(back)
     else:  # failed before: try again
         ReportFile.objects.filter(pk=row.pk).update(status=ReportFile.Status.PENDING,
+                                                    requested_at=timezone.now(),
                                                     finished_at=None)
     enqueue_report_pdf(row)
     messages.info(request, "Preparing your PDF. This page updates by itself when it is ready.")

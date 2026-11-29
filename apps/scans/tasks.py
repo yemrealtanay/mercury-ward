@@ -198,3 +198,11 @@ def enqueue_scan(scan: Scan) -> None:
             raise
 
     transaction.on_commit(_send)
+
+
+@shared_task
+def run_maintenance() -> dict:
+    """Retention and stuck-scan housekeeping (W-05), see :mod:`apps.scans.maintenance`."""
+    from . import maintenance
+
+    return maintenance.run().as_dict()
