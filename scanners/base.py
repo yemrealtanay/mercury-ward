@@ -27,7 +27,16 @@ class ScannerValidationError(ValueError):
 
 
 class ScannerRunError(RuntimeError):
-    """Raised when a scanner could not complete its run (network, etc.)."""
+    """Raised when a scanner could not complete its run (network, etc.).
+
+    ``checks_skipped`` (optional, same shape as ``ScanResult.checks_skipped``)
+    says which checks did not run and why; the worker stores it as the
+    failed scan's coverage, so the report can say what was not checked.
+    """
+
+    def __init__(self, *args: Any, checks_skipped: Sequence[Mapping[str, str]] = ()) -> None:
+        super().__init__(*args)
+        self.checks_skipped = [dict(item) for item in checks_skipped]
 
 
 @dataclass

@@ -61,6 +61,12 @@ services:
       SCAN_ALLOW_PRIVATE_TARGETS: "False"
       SCAN_API_REQUIRE_AUTH: "False"
       LAB_TARGETS: ""
+    # Chromium's sandbox (privacy scanners, S4-01) needs user namespaces,
+    # which Docker's default seccomp profile blocks. This profile is Docker's
+    # default plus clone/unshare/setns; nothing else changes. Only the worker
+    # runs the browser; the scanner never falls back to --no-sandbox.
+    security_opt:
+      - seccomp=./docker/chromium-seccomp.json
     networks: [default, lab]
     depends_on:
       redis:
@@ -99,6 +105,19 @@ services:
           '  ssl_certificate /tmp/lab.crt;' '  ssl_certificate_key /tmp/lab.key;' \
           '  location / { return 200 "tls-lab\n"; }' '}' > /etc/nginx/conf.d/default.conf
         exec nginx -g 'daemon off;'
+    networks: [lab]
+
+  # Privacy lab page for the privacy-trackers scanner (S4-01): a static page
+  # that sets cookies and references real tracker hosts. Same rules as the
+  # other lab targets: `--profile lab` only, internal "lab" network, no port
+  # on the host; reached as http://privacy-lab/. In lab mode the scanner
+  # contacts only this host, so the tracker hosts are never requested.
+  privacy-lab:
+    image: nginx:1.28.0@sha256:552e7481ca93ffccd046aa658dbbed22caefbc09c66fa7cd247cbb90b8a5c609
+    profiles: [lab]
+    volumes:
+      - ./lab/privacy-lab/site:/usr/share/nginx/html:ro
+      - ./lab/privacy-lab/default.conf:/etc/nginx/conf.d/default.conf:ro
     networks: [lab]
 
 networks:
