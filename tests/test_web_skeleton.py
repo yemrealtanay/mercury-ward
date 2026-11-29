@@ -76,11 +76,13 @@ class OwnHeadersPassOwnScannerTests(WebTestCase):
             response = self.client.get(reverse("web:login"))
         self.assertNotIn("Strict-Transport-Security", response.headers)
 
-    def test_production_default_turns_hsts_on(self):
-        from django.conf import settings
+    def test_hsts_default_is_one_year_outside_debug(self):
+        # Pure function: the test runner forces settings.DEBUG off, but the
+        # setting itself was computed at import time from the DEBUG env var.
+        from mercuryward.settings import _hsts_default
 
-        if not settings.DEBUG:
-            self.assertGreaterEqual(settings.SECURE_HSTS_SECONDS, 31536000)
+        self.assertEqual(_hsts_default(False), 31536000)
+        self.assertEqual(_hsts_default(True), 0)
 
     def test_view_can_keep_its_own_policy(self):
         from django.http import HttpResponse
