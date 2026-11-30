@@ -127,3 +127,174 @@ jobs:
       - name: Stop services
         if: always()
         run: docker compose down -v
+
+  # The browser-free image that Railway builds (docs/deploy-railway.md). It is
+  # built exactly as Railway builds it: the Dockerfile picks the "app" variant
+  # because RAILWAY_ENVIRONMENT_NAME is passed as a build argument. Then:
+  # Django's deploy check with production-like values, a start-up smoke test
+  # of the real processes (predeploy + gunicorn), and the whole test suite.
+  # Only the browser tests may be skipped here, and only with the
+  # browser-free reason; every other test must run and pass.
+  test-browserless:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      APP_IMAGE: mercuryward-app:ci
+      # Throw-away values for this job only; nothing here is a real secret.
+      PROD_ENV: >-
+        -e DEBUG=False
+        -e ALLOWED_HOSTS=app.example.com
+        -e WEB_CSRF_TRUSTED_ORIGINS=https://app.example.com
+        -e WEB_BEHIND_TLS_PROXY=True
+        -e WEB_SSL_REDIRECT=True
+        -e WEB_HSTS_INCLUDE_SUBDOMAINS=True
+        -e REDIS_URL=redis://redis:6379/0
+        -e DATABASE_URL=postgres://mercuryward:mercuryward@db:5432/mwsmoke
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build browser-free image (as Railway does)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          load: true
+          push: false
+          build-args: |
+            RAILWAY_ENVIRONMENT_NAME=production
+          tags: ${{ env.APP_IMAGE }}
+          cache-from: type=gha,scope=mercuryward-app-image
+          cache-to: type=gha,scope=mercuryward-app-image,mode=max
+
+      - name: Check the image has no browser
+        run: |
+          set -eu
+          mkdir -p ci-output
+          docker image inspect "$APP_IMAGE" --format 'app image {{.Id}} {{.Size}} bytes'
+          variant=$(docker run --rm "$APP_IMAGE" sh -c 'echo "$MW_IMAGE_VARIANT"')
+          if [ "$variant" != "app" ]; then
+            echo "::error::MW_IMAGE_VARIANT is '$variant', expected 'app'"; exit 1
+          fi
+          if docker run --rm "$APP_IMAGE" sh -c 'ls /opt/ms-playwright/chromium* >/dev/null 2>&1'; then
+            echo "::error::the browser-free image contains a browser"; exit 1
+          fi
+          echo "Browser-free image confirmed."
+
+      - name: Django deploy check (production-like values)
+        run: |
+          set -o pipefail
+          docker run --rm $PROD_ENV -e SECRET_KEY="$(openssl rand -base64 48)" "$APP_IMAGE" \
+            python manage.py check --deploy --fail-level WARNING 2>&1 | tee ci-output/check-deploy.txt
+
+      - name: Start db and redis
+        run: docker compose up -d --wait db redis
+
+      - name: Smoke test predeploy and gunicorn
+        run: |
+          set -eu
+          net="${COMPOSE_PROJECT_NAME}_default"
+          key="$(openssl rand -base64 48)"
+          docker compose exec -T db psql -U mercuryward -c 'CREATE DATABASE mwsmoke' > /dev/null
+          docker run --rm --network "$net" $PROD_ENV -e SECRET_KEY="$key" "$APP_IMAGE" \
+            sh /app/docker/start.sh predeploy 2>&1 | tail -n 5
+          docker run -d --name mw-web --network "$net" -p 8000:8000 $PROD_ENV \
+            -e SECRET_KEY="$key" -e PORT=8000 "$APP_IMAGE"
+          for i in $(seq 1 30); do
+            curl -fsS -o /dev/null -H 'Host: healthcheck.railway.app' http://127.0.0.1:8000/healthz && break
+            sleep 1
+          done
+          code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
+          expect() { want="$1"; shift; got=$(code "$@"); echo "$got $*";
+                     [ "$got" = "$want" ] || { echo "::error::expected $want, got $got: $*"; exit 1; }; }
+          # Railway's health check: its own host name, plain HTTP, no redirect.
+          expect 200 -H 'Host: healthcheck.railway.app' http://127.0.0.1:8000/healthz
+          # Plain HTTP on the real host goes to HTTPS; an unknown host is refused.
+          expect 301 -H 'Host: app.example.com' http://127.0.0.1:8000/login/
+          expect 400 -H 'Host: evil.example' -H 'X-Forwarded-Proto: https' http://127.0.0.1:8000/login/
+          # Behind the TLS proxy the login page renders and links hashed static files.
+          expect 200 -H 'Host: app.example.com' -H 'X-Forwarded-Proto: https' http://127.0.0.1:8000/login/
+          css=$(curl -fsS -H 'Host: app.example.com' -H 'X-Forwarded-Proto: https' \
+                  http://127.0.0.1:8000/login/ | grep -o '/static/web/css/app\.[0-9a-f]*\.css' | head -n 1)
+          [ -n "$css" ] || { echo "::error::no hashed stylesheet link on the login page"; exit 1; }
+          expect 200 -H 'Host: app.example.com' -H 'X-Forwarded-Proto: https' "http://127.0.0.1:8000$css"
+          curl -fsS -D - -o /dev/null -H 'Host: app.example.com' -H 'X-Forwarded-Proto: https' \
+            "http://127.0.0.1:8000$css" | grep -i '^cache-control: .*max-age=315360000'
+          # The deployment check page is off by default.
+          expect 404 -H 'Host: app.example.com' -H 'X-Forwarded-Proto: https' http://127.0.0.1:8000/ops/client-ip/
+          docker rm -f mw-web > /dev/null
+
+      - name: Block internet for containers
+        run: |
+          set -eu
+          sudo iptables -N MW-NO-INTERNET
+          for net in 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 127.0.0.0/8; do
+            sudo iptables -A MW-NO-INTERNET -d "$net" -j RETURN
+          done
+          sudo iptables -A MW-NO-INTERNET -j LOG --log-prefix "MW-EGRESS "
+          sudo iptables -A MW-NO-INTERNET -j REJECT
+          net_id=$(docker network inspect "${COMPOSE_PROJECT_NAME}_default" --format '{{.Id}}')
+          bridge="br-${net_id:0:12}"
+          ip link show "$bridge" > /dev/null
+          echo "Blocking internet on $bridge"
+          sudo iptables -I DOCKER-USER 1 -i "$bridge" -j MW-NO-INTERNET
+          if docker run --rm --network "${COMPOSE_PROJECT_NAME}_default" "$APP_IMAGE" python -c \
+              "import socket; socket.create_connection(('1.1.1.1', 443), timeout=5)"; then
+            echo "::error::internet still reachable from the app container"; exit 1
+          fi
+          echo "Outbound connection from the app container is blocked."
+          sudo iptables -Z MW-NO-INTERNET
+
+      # Same development values as the worker service in docker-compose.yml.
+      - name: Run tests
+        run: |
+          set -o pipefail
+          docker run --rm --network "${COMPOSE_PROJECT_NAME}_default" \
+            -e DATABASE_URL=postgres://mercuryward:mercuryward@db:5432/mercuryward \
+            -e REDIS_URL=redis://redis:6379/0 \
+            -e SECRET_KEY=dev-secret-key-change-me-in-production \
+            -e DEBUG=True -e ALLOWED_HOSTS='*' -e ACTIVE_SCANS_ENABLED=False \
+            -e SCAN_ALLOW_PRIVATE_TARGETS=False -e SCAN_API_REQUIRE_AUTH=False \
+            "$APP_IMAGE" python manage.py test --noinput -v 2 2>&1 | tee ci-output/tests.txt
+          # Skips are allowed only for the browser tests, with the browser-free reason.
+          if grep -E "skipped '" ci-output/tests.txt \
+              | grep -v "Chromium with sandbox not available here (This server runs without a browser"; then
+            echo "::error::tests were skipped for another reason"; exit 1
+          fi
+          echo "Skipped (browser tests only): $(grep -c "skipped '" ci-output/tests.txt || true)"
+
+      - name: Check that no test reached the internet
+        run: |
+          set -eu
+          sudo iptables -L MW-NO-INTERNET -v -n -x | tee ci-output/egress.txt
+          blocked=$(sudo iptables -L MW-NO-INTERNET -v -n -x | awk '$3 == "REJECT" {print $1}')
+          if [ "$blocked" != "0" ]; then
+            sudo dmesg | grep 'MW-EGRESS' | tail -n 50 || true
+            echo "::error::$blocked outbound packet(s) to the internet during the tests"
+            exit 1
+          fi
+          echo "No connection to the internet during the tests."
+
+      - name: Collect service logs
+        if: failure()
+        run: |
+          docker logs mw-web > ci-output/web.txt 2>&1 || true
+          docker compose logs --no-color > ci-output/compose.txt 2>&1 || true
+
+      - name: Upload test output
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-output-browserless
+          path: ci-output/
+          retention-days: 14
+
+      - name: Stop services
+        if: always()
+        run: |
+          docker rm -f mw-web > /dev/null 2>&1 || true
+          docker compose down -v

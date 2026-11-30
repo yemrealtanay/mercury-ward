@@ -1,0 +1,41 @@
+{% extends "web/base.html" %}
+{% block title %}Deployment check · Mercury Ward{% endblock %}
+{% block content %}
+<span class="eyebrow">Staff only · temporary</span>
+<h1>Deployment <em>check</em></h1>
+<p class="lead">The address headers of your own request as this server received them, and how Mercury Ward reads them. Nothing on this page is logged or stored. Turn this page off (<code>DIAG_CLIENT_IP_ENABLED=False</code>) when the check is done.</p>
+
+<div class="panel">
+  <h2>Your request</h2>
+  <table class="table">
+    <tbody>
+      {% for name, value in headers %}
+      <tr><th scope="row">{{ name }}</th><td><code>{{ value|default:"(not sent)" }}</code></td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="panel">
+  <h2>What the app uses</h2>
+  <table class="table">
+    <tbody>
+      {% for name, value in result %}
+      <tr><th scope="row">{{ name }}</th><td><code>{{ value }}</code></td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <p class="hint">Compare with your real public address (for example your router's page). If <code>client_ip()</code> shows the proxy's address instead of yours, the rate limits count every visitor as one; see docs/deploy-railway.md, step "Client address".</p>
+</div>
+
+<div class="panel">
+  <h2>This deployment</h2>
+  <table class="table">
+    <tbody>
+      {% for name, value in deployment %}
+      <tr><th scope="row">{{ name }}</th><td><code>{{ value }}</code></td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

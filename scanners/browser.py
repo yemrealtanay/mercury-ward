@@ -98,6 +98,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import os
 import re
 import time
 from dataclasses import asdict, dataclass, field
@@ -204,6 +205,19 @@ LIMIT_BYTES = "size-limit"
 
 class BrowserUnavailable(ScannerRunError):
     """Playwright or Chromium is missing, or Chromium (with its sandbox) did not start."""
+
+
+#: Reason given by the browser-free image ("app" variant of the Dockerfile,
+#: used where the host does not allow Chromium's sandbox, e.g. Railway).
+NO_BROWSER_IMAGE_REASON = (
+    "This server runs without a browser (browser-free image), so the page was "
+    "not loaded in a browser. The browser never runs without its sandbox."
+)
+
+
+def image_has_no_browser() -> bool:
+    """True in the browser-free image (``MW_IMAGE_VARIANT=app``, set by the Dockerfile)."""
+    return os.environ.get("MW_IMAGE_VARIANT", "").strip().lower() == "app"
 
 
 @dataclass
@@ -1072,6 +1086,8 @@ async def _capture_runs(url: str, *, fetcher: Fetcher, total_seconds: float, run
                         rules: Optional[Dict],
                         skip_without_banner: bool = False,
                         inspector: Optional[Inspector] = None) -> List[PageCapture]:
+    if image_has_no_browser():
+        raise BrowserUnavailable(NO_BROWSER_IMAGE_REASON)
     try:
         from playwright.async_api import async_playwright
     except ImportError as exc:

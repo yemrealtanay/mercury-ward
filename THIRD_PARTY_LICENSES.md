@@ -11,7 +11,8 @@ Mercury Ward is MIT-licensed. Direct dependencies and how they are used:
 | gunicorn | MIT | WSGI server |
 | python-dotenv | BSD-3-Clause | `.env` loading |
 | dj-database-url | BSD-3-Clause | `DATABASE_URL` parsing |
-| requests | Apache-2.0 | Transitive / legacy imports |
+| requests | Apache-2.0 | SendGrid e-mail backend (`apps/core/sendgrid.py`); transitive / legacy imports |
+| WhiteNoise 6.12.0 | MIT | Serves the collected static files (CSS, fonts, admin) from the app when DEBUG is False |
 | urllib3 | MIT | HTTP client used by `netguard` |
 | certifi | MPL-2.0 | CA bundle, used unmodified |
 | checkdmarc | Apache-2.0 | SPF and DMARC checks |

@@ -272,10 +272,19 @@ links to other hosts are recorded, not fetched. `insecure-forms` never
 submits a form. Neither stores field names, values, e-mail addresses or
 phone numbers: only that they exist, field types and host/path.
 
-Open points: Railway may not allow a custom seccomp profile; until that is
-checked the browser-based privacy scanners (privacy-trackers,
-privacy-consent, privacy-data-leaks) must be treated as unavailable there
-(they fail safely, see above). There is no linux/arm64 Chrome for Testing
+**Hosting without the sandbox profile (Railway).** Railway's standard
+services do not allow a custom seccomp profile, so V1 on Railway runs the
+**browser-free image** (`Dockerfile` variant `app`, docs/deploy-railway.md):
+no Chromium, no browser libraries, `MW_IMAGE_VARIANT=app`. The three
+browser-based privacy scanners (privacy-trackers, privacy-consent,
+privacy-data-leaks) then refuse **before Playwright starts**
+(`browser.image_has_no_browser()`), mark every check as skipped with the
+reason "This server runs without a browser (browser-free image) … The
+browser never runs without its sandbox", and the business report explains
+it in plain words. Chromium is never started with `--no-sandbox`. CI runs
+the whole suite in this image as well (`test-browserless` job).
+
+Open points: There is no linux/arm64 Chrome for Testing
 build, so on arm64 images the browser is not installed and they fail the same
 way. The browser-free privacy scanners (cookie-flags, privacy-notice,
 insecure-forms) are not affected: they need no seccomp profile and run in
@@ -339,10 +348,31 @@ via `celery beat`, or `manage.py cleanup`):
 
 The audit log page (`/audit/`) shows each user their own entries only.
 
-Open points: exactly one `celery beat` must run in production (on Railway a
-separate service or `celery worker -B` on a single worker, or a cron job
-running `manage.py cleanup`); `WEB_TRUSTED_PROXY_HOPS=1` must be checked
-against Railway's edge before it is set.
+Open points: exactly one `celery beat` must run in production (on Railway
+the separate `beat` service with one replica, docs/deploy-railway.md);
+`WEB_TRUSTED_PROXY_HOPS` must be measured against Railway's edge before it
+is set. Railway documents `X-Real-IP` for the client address and does not
+mention `X-Forwarded-For`; the staff-only deployment check page
+(`/ops/client-ip/`, off unless `DIAG_CLIENT_IP_ENABLED`, 404 for non-staff,
+nothing logged or stored) shows both headers and `client_ip()` for that
+measurement. If only `X-Real-IP` carries the address, `clientip.py` needs a
+follow-up change.
+
+## Production settings (Sprint 6)
+
+With `DEBUG=False` the settings refuse to load (so no process starts) when
+`SECRET_KEY` is missing, a repository placeholder or weaker than Django's
+deploy check allows; when `ALLOWED_HOSTS` is empty or contains `*`; or when
+`WEB_CSRF_TRUSTED_ORIGINS` is empty or has a non-`https://` origin. A blank
+variable counts as unset (so an empty `WEB_SECURE_COOKIES` cannot switch
+secure cookies off). `manage.py check --deploy --fail-level WARNING` passes
+with the production values; the one silenced warning is `security.W021`
+(HSTS preload), because a preload entry covers the whole registrable domain
+and is the domain owner's decision. The pre-deploy step runs that check
+before the migrations, so an unsafe configuration never goes live.
+`/healthz` is answered by `HealthzMiddleware` before the host check (Railway
+probes from `healthcheck.railway.app`) but still gets every security header.
+Static files are served by WhiteNoise in production only.
 
 ## Planned (tracked in the project plan)
 

@@ -205,4 +205,21 @@ def run_maintenance() -> dict:
     """Retention and stuck-scan housekeeping (W-05), see :mod:`apps.scans.maintenance`."""
     from . import maintenance
 
-    return maintenance.run().as_dict()
+    outcome = maintenance.run().as_dict()
+    _record_maintenance_heartbeat()
+    return outcome
+
+
+def _record_maintenance_heartbeat() -> None:
+    """Remember when housekeeping last ran (shown on the staff deployment check
+    page, so beat + worker can be checked without the host's logs)."""
+    from django.core.cache import cache
+    from django.utils import timezone
+
+    from apps.core.views import MAINTENANCE_HEARTBEAT_KEY
+
+    try:
+        cache.set(MAINTENANCE_HEARTBEAT_KEY,
+                  timezone.now().strftime("%Y-%m-%d %H:%M UTC"), timeout=7 * 24 * 3600)
+    except Exception:  # the cache is a convenience; housekeeping already ran
+        logger.warning("could not record the housekeeping heartbeat")
