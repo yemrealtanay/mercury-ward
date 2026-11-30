@@ -302,4 +302,4 @@ EMAIL_HOST_USER = os.environ.get('WEB_EMAIL_HOST_USER', '')
 EMAIL_HOST_PASSWORD = os.environ.get('WEB_EMAIL_HOST_PASSWORD', '')
 EMAIL_USE_TLS = _env_bool('WEB_EMAIL_USE_TLS', True)
 EMAIL_TIMEOUT = 10
-DEFAULT_FROM_EMAIL = os.environ.get('WEB_DEFAULT_FROM_EMAIL', 'Mercuryward <no-reply@mercuryward.co.uk>')
+DEFAULT_FROM_EMAIL = os.environ.get('WEB_DEFAULT_FROM_EMAIL', 'Mercury Ward <no-reply@mercuryward.co.uk>')

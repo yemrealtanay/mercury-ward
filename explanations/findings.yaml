@@ -840,7 +840,7 @@ exposed-files.env-file:
   technical: >-
     GET /.env returned 200 with KEY=VALUE lines (environment file format), and
     the response differs from the site's answer for a random missing path.
-    Mercuryward did not store the file's contents.
+    Mercury Ward did not store the file's contents.
   plain: >-
     A settings file that usually holds passwords and access keys can be
     downloaded from your website by anyone who knows its name. Treat every
@@ -1880,7 +1880,7 @@ software-versions.known-vulnerable:
   title: Software version may be affected by known vulnerabilities
   technical: >-
     A product version stated by the site falls inside the affected version
-    range of one or more published CVEs in Mercuryward's local data (NVD
+    range of one or more published CVEs in Mercury Ward's local data (NVD
     ranges, CISA KEV flags). The evidence gives the product, version, where it
     was seen, up to five CVE ids, the highest CVSS base score and whether any
     of them is in the CISA Known Exploited Vulnerabilities catalogue. This is
@@ -1918,7 +1918,7 @@ software-versions.outdated-major:
   title: Software version line no longer receives security updates
   technical: >-
     A product version stated by the site belongs to a release line that its
-    vendor no longer supports (end of life), as marked in Mercuryward's local
+    vendor no longer supports (end of life), as marked in Mercury Ward's local
     data. The evidence gives the product, version, the unsupported line, the
     end-of-support date and the vendor's announcement. Some distributions and
     hosting providers keep patching such lines for longer, which the
@@ -1954,7 +1954,7 @@ privacy-trackers.advertising-before-consent:
   technical: >-
     When the page was first loaded in a clean browser, with no interaction
     and no consent choice made, it requested an advertising or marketing tag
-    from Mercuryward's tracker list (for example a conversion pixel or
+    from Mercury Ward's tracker list (for example a conversion pixel or
     retargeting tag) or such a tag's cookie was set. The evidence gives the
     vendor, the hosts requested (up to five), the cookie names (never their
     values) and the number of requests. Requests the scanner did not send
@@ -1989,7 +1989,7 @@ privacy-trackers.session-replay-before-consent:
   title: Session recording tool runs before any consent choice
   technical: >-
     On the first page load, with no interaction, the page requested a
-    session recording or heatmap tool from Mercuryward's tracker list (such
+    session recording or heatmap tool from Mercury Ward's tracker list (such
     tools can record clicks, scrolling and typing) or set its cookie. The
     evidence gives the vendor, the hosts requested (up to five), the cookie
     names (no values) and the number of requests.
@@ -2022,7 +2022,7 @@ privacy-trackers.analytics-before-consent:
   title: Analytics runs before any consent choice (review)
   technical: >-
     On the first page load, with no interaction, the page requested an
-    analytics tool from Mercuryward's tracker list or set its cookie. Since
+    analytics tool from Mercury Ward's tracker list or set its cookie. Since
     5 February 2026 the Data (Use and Access) Act 2025 allows some cookies
     used only for statistics about a website to be set without consent, if
     conditions are met (among them clear information and a simple way to
@@ -2059,7 +2059,7 @@ privacy-trackers.social-before-consent:
   title: Social media plugin or embed runs before any consent choice
   technical: >-
     On the first page load, with no interaction, the page requested a social
-    media plugin or embed from Mercuryward's tracker list (for example a like
+    media plugin or embed from Mercury Ward's tracker list (for example a like
     button, share widget, embedded post or video player) or such a service's
     cookie was set. These services can recognise their own users across
     websites. The evidence gives the vendor, hosts, cookie names (no values)
@@ -2091,7 +2091,7 @@ privacy-trackers.social-before-consent:
 privacy-trackers.tag-manager-loaded:
   title: Tag manager is loaded on the first visit
   technical: >-
-    The page requested a tag manager or tag loader from Mercuryward's tracker
+    The page requested a tag manager or tag loader from Mercury Ward's tracker
     list on the first load, before any consent choice. A tag manager is a
     container: on its own it is not a tracker, and whether there is a problem
     depends on which tags it fires and when. Tags it loaded that are in the
@@ -2122,7 +2122,7 @@ privacy-trackers.unknown-third-party-cookies:
   title: Third-party cookies not in the tracker list are set on the first visit
   technical: >-
     On the first page load, with no interaction, cookies were set for other
-    companies' domains that do not match any entry in Mercuryward's tracker
+    companies' domains that do not match any entry in Mercury Ward's tracker
     list, so their purpose is unknown to the scanner. The evidence gives only
     the number of cookies and their domains (up to ten), never names or
     values. First and third parties are told apart by registrable domain,
@@ -2163,7 +2163,7 @@ privacy-consent.trackers-without-banner:
   title: Trackers that may need consent load, but no cookie banner was found
   technical: >-
     On the first visit (fresh browser context, no click) the page requested
-    advertising, session recording or social media tools from Mercuryward's
+    advertising, session recording or social media tools from Mercury Ward's
     tracker list, or set their cookies, and the scanner found no cookie
     banner: no container from the local consent-tool list and no banner-like
     element (dialog, fixed or sticky box mentioning cookies or consent) with
@@ -2237,7 +2237,7 @@ privacy-consent.trackers-after-reject:
     (or opened the settings and clicked reject or save without ticking any
     box, at most two clicks) and then recorded the page's requests and new
     cookies. Advertising, session recording or social media tools from
-    Mercuryward's tracker list were requested or set cookies after that
+    Mercury Ward's tracker list were requested or set cookies after that
     click. The evidence lists the clicks, the vendors, hosts and the cookie
     names set after the click (never values). A request the page asked for
     counts even if the scanner did not send it (lab mode).
@@ -2272,7 +2272,7 @@ privacy-consent.analytics-after-reject:
   title: Analytics loads after the visitor rejects cookies (review)
   technical: >-
     After the scanner clicked reject on the banner (fresh browser context), an
-    analytics tool from Mercuryward's tracker list was requested or set
+    analytics tool from Mercury Ward's tracker list was requested or set
     cookies. Since 5 February 2026 the Data (Use and Access) Act 2025 allows
     some cookies used only for statistics about a website without consent, if
     conditions are met (clear information and a simple way to object), so
@@ -2310,7 +2310,7 @@ privacy-consent.session-replay-in-use:
   technical: >-
     In at least one of the three runs (first visit, after reject, after
     accept) the page requested a session recording or heatmap tool from
-    Mercuryward's tracker list or set its cookie. These tools can record
+    Mercury Ward's tracker list or set its cookie. These tools can record
     clicks, scrolling and sometimes typing. The evidence lists the vendors,
     the runs in which they were seen, hosts and cookie names (no values).
     Whether it also loads before consent is reported by privacy-trackers and
@@ -2520,7 +2520,7 @@ privacy-data-leaks.page-url-sent-to-third-party:
     analytics tag sends the full page URL (location.href). Anything in a
     visitor's URL, such as search terms or GET form values, is shared the
     same way. The request was withheld by the scanner. The evidence gives the
-    host, vendor and category from Mercuryward's tracker list, the parameter
+    host, vendor and category from Mercury Ward's tracker list, the parameter
     name, the format and which test field was found; never the values.
   plain: >-
     When someone opens a page of your website, the page passes its full web
