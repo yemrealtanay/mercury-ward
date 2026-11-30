@@ -2837,3 +2837,47 @@ insecure-forms.form-page-over-http:
   priority: fix_now
   who_fixes: >-
     Your web developer or hosting provider
+
+# --------------------------------------------------------------------------
+# privacy-names (ported from Iceberg V1). No browser: the home page and at
+# most four same-site pages about people. Names are counted, never shown.
+# Always info: a name on a website is usually there on purpose.
+# --------------------------------------------------------------------------
+
+privacy-names.names-on-pages:
+  title: People's names appear on the website
+  technical: >-
+    The visible text (no scripts, styles or templates) of the pages read
+    contains pairs of capitalised words where the first is a known first
+    name (scanners/data/privacy/first_names.txt) and the second is not an
+    address, company or common word. The names themselves are not stored;
+    the evidence gives the number of different names found and, per page,
+    the page as host and path (a path segment that looks like a name is
+    shown as "…") with its count. Word-list heuristic, English text only:
+    it can miss names and can mistake other words for names.
+  plain: >-
+    We noticed what look like people's names on your website, for example
+    on a team or contact page. This is often intended. It is worth checking
+    that everyone named is happy to be listed and that the details are
+    still up to date.
+  why_it_matters: >-
+    A person's name is personal data. Staff, former staff, customers or
+    people in reviews may not expect to be named, and out-of-date pages
+    often keep names long after someone has left.
+  fix: >-
+    Review the pages listed. Keep names that are there on purpose and with
+    the person's agreement, remove ones that are not needed (for example
+    former staff or customers' full names), and mention it in your privacy
+    notice if you publish staff details.
+  references:
+    - https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/data-protection-principles/a-guide-to-the-data-protection-principles/
+    - https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/individual-rights/the-right-to-be-informed/
+  business_title: >-
+    Your website names some people
+  business_impact: >-
+    This is usually fine, for example on a team page. Take a moment to check
+    that everyone named is happy to be there and that nobody who has left is
+    still listed.
+  priority: good_to_fix
+  who_fixes: >-
+    You or the person who looks after your website's content

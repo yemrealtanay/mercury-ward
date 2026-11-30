@@ -26,6 +26,7 @@ BASE_ENV = {
     "WEB_EMAIL_BACKEND": "", "SENDGRID_API_KEY": "", "SENDGRID_API_URL": "", "MAIL_FROM": "",
     "WEB_DEFAULT_FROM_EMAIL": "", "DIAG_CLIENT_IP_ENABLED": "", "DATABASE_URL": "",
     "REDIS_URL": "", "WEB_CACHE_URL": "", "MW_IMAGE_VARIANT": "",
+    "PUBLIC_SCAN_REQUIRE_EMAIL_CONFIRMATION": "",
 }
 
 PRODUCTION = {
@@ -177,3 +178,9 @@ class ProductionSettingsTests(SimpleTestCase):
         result = run_python(PRODUCTION, "manage.py", "check", "--deploy", "--fail-level", "WARNING")
         self.assertEqual(result.returncode, 0, result.stdout[-2000:] + result.stderr[-2000:])
         self.assertIn("no issues", result.stdout)
+
+    def test_check_deploy_fails_when_email_confirmation_is_off(self):
+        result = run_python({**PRODUCTION, "PUBLIC_SCAN_REQUIRE_EMAIL_CONFIRMATION": "False"},
+                            "manage.py", "check", "--deploy", "--fail-level", "WARNING")
+        self.assertNotEqual(result.returncode, 0, result.stdout[-2000:])
+        self.assertIn("public.E001", result.stderr)
