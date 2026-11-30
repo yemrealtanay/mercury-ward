@@ -10,21 +10,64 @@ load_dotenv()
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-SECRET_KEY = os.environ.get('SECRET_KEY')
+SECRET_KEY = os.environ.get('SECRET_KEY', '').strip()
 DEBUG = os.environ.get('DEBUG', 'False').lower() in ('true', '1', 'yes', 'on')
 
-if not SECRET_KEY:
-    if not DEBUG:
-        raise ImproperlyConfigured('SECRET_KEY must be set when DEBUG is False')
-    SECRET_KEY = 'insecure-dev-key-do-not-use-in-production'
+# Placeholder and development keys that appear in this repository. The app
+# refuses to start with one of them when DEBUG is False.
+_KNOWN_DEV_SECRET_KEYS = frozenset({
+    'insecure-dev-key-do-not-use-in-production',
+    'dev-secret-key-change-me-in-production',
+    'change-me-to-a-long-random-string',
+    'change-me',
+})
 
-ALLOWED_HOSTS = [
-    h.strip()
-    for h in os.environ.get('ALLOWED_HOSTS', 'localhost,127.0.0.1').split(',')
-    if h.strip()
-]
-if DEBUG and '*' in ALLOWED_HOSTS:
-    ALLOWED_HOSTS = ['*']
+
+def _production_secret_key_problem(key: str):
+    """Why ``key`` must not be used with DEBUG False, or None if it is fine.
+
+    Same rules as Django's deploy check (security.W009): at least 50
+    characters, at least 5 different ones, no ``django-insecure-`` prefix;
+    plus none of the placeholder keys in this repository.
+    """
+    if not key:
+        return 'SECRET_KEY must be set when DEBUG is False'
+    if key in _KNOWN_DEV_SECRET_KEYS:
+        return 'SECRET_KEY is a development placeholder; set a random production key'
+    if len(key) < 50 or len(set(key)) < 5 or key.startswith('django-insecure-'):
+        return ('SECRET_KEY is too weak for production: use at least 50 random '
+                'characters (python -c "import secrets; print(secrets.token_urlsafe(64))")')
+    return None
+
+
+def _csv_env(name: str, default: str = '') -> list:
+    """Comma-separated list from the environment; unset or blank means ``default``."""
+    raw = os.environ.get(name, '').strip() or default
+    return [item.strip() for item in raw.split(',') if item.strip()]
+
+
+if DEBUG:
+    if not SECRET_KEY:
+        SECRET_KEY = 'insecure-dev-key-do-not-use-in-production'
+else:
+    _problem = _production_secret_key_problem(SECRET_KEY)
+    if _problem:
+        raise ImproperlyConfigured(_problem)
+
+if DEBUG:
+    ALLOWED_HOSTS = _csv_env('ALLOWED_HOSTS', 'localhost,127.0.0.1')
+    if '*' in ALLOWED_HOSTS:
+        ALLOWED_HOSTS = ['*']
+else:
+    # Production: the host names must be given explicitly; nothing is assumed.
+    ALLOWED_HOSTS = _csv_env('ALLOWED_HOSTS')
+    if not ALLOWED_HOSTS:
+        raise ImproperlyConfigured(
+            'ALLOWED_HOSTS must be set when DEBUG is False (comma-separated host '
+            'names, e.g. "app.example.com")')
+    if any('*' in host for host in ALLOWED_HOSTS):
+        raise ImproperlyConfigured(
+            'ALLOWED_HOSTS must not contain "*" when DEBUG is False; list the host names')
 
 DATABASES = {
     'default': dj_database_url.config(
@@ -154,7 +197,26 @@ USE_I18N = True
 USE_TZ = True
 
 STATIC_URL = 'static/'
+# collectstatic writes here (the Docker image runs it at build time).
+STATIC_ROOT = BASE_DIR / 'staticfiles'
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+# Production (DEBUG False): gunicorn serves no files, so WhiteNoise serves
+# STATIC_ROOT from the app, with hashed file names (cached for a year) and
+# compressed copies. Development and the test runner keep Django's default
+# storage and runserver's static view, so nothing changes there.
+if not DEBUG and not TESTING:
+    MIDDLEWARE.insert(MIDDLEWARE.index('django.middleware.security.SecurityMiddleware') + 1,
+                      'whitenoise.middleware.WhiteNoiseMiddleware')
+    STORAGES = {
+        'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+        'staticfiles': {'BACKEND': 'whitenoise.storage.CompressedManifestStaticFilesStorage'},
+    }
+
+# /healthz answers before any other middleware: Railway's health check
+# comes from its own host name (healthcheck.railway.app), which is not in
+# ALLOWED_HOSTS, over plain HTTP (no SSL redirect). See apps/core/middleware.py.
+MIDDLEWARE.insert(0, 'apps.core.middleware.HealthzMiddleware')
 
 # Logs go to the console (Docker / Railway collect stdout). Secrets and
 # personal data are redacted in every record (S2-04): ``apps.scans`` installs
@@ -185,7 +247,9 @@ LOGGING = {
 
 def _env_bool(name: str, default: bool) -> bool:
     value = os.environ.get(name)
-    if value is None:
+    # Unset or blank (a variable created empty in a hosting panel) means the
+    # default, so an empty WEB_SECURE_COOKIES cannot turn secure cookies off.
+    if value is None or not value.strip():
         return default
     return value.strip().lower() in ('true', '1', 'yes', 'on')
 
@@ -250,9 +314,26 @@ if _env_bool('WEB_BEHIND_TLS_PROXY', False):
     SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 SECURE_SSL_REDIRECT = _env_bool('WEB_SSL_REDIRECT', False)
 SECURE_REDIRECT_EXEMPT = [r'^healthz$']
-CSRF_TRUSTED_ORIGINS = [
-    o.strip() for o in os.environ.get('WEB_CSRF_TRUSTED_ORIGINS', '').split(',') if o.strip()
-]
+CSRF_TRUSTED_ORIGINS = _csv_env('WEB_CSRF_TRUSTED_ORIGINS')
+if not DEBUG:
+    # Production: the HTTPS origins the site is reached on must be listed
+    # (the same host names as ALLOWED_HOSTS, with https://).
+    if not CSRF_TRUSTED_ORIGINS:
+        raise ImproperlyConfigured(
+            'WEB_CSRF_TRUSTED_ORIGINS must be set when DEBUG is False '
+            '(comma-separated, e.g. "https://app.example.com")')
+    _bad_origins = [o for o in CSRF_TRUSTED_ORIGINS if not o.startswith('https://') or '*' in o]
+    if _bad_origins:
+        raise ImproperlyConfigured(
+            'WEB_CSRF_TRUSTED_ORIGINS entries must start with https:// and contain no "*": '
+            + ', '.join(_bad_origins))
+
+# HSTS preload (security.W021) is deliberately not set: a preload entry is
+# made for a whole registrable domain (mercuryward.co.uk and every
+# subdomain), is hard to undo, and is the domain owner's decision, not this
+# app's. Everything else `check --deploy` asks for is met in production.
+SECURE_HSTS_PRELOAD = False
+SILENCED_SYSTEM_CHECKS = ['security.W021']
 
 # Cookies: HttpOnly, SameSite=Lax, Secure outside DEBUG; sessions last 12 hours.
 SESSION_COOKIE_SECURE = _env_bool('WEB_SECURE_COOKIES', not DEBUG)
@@ -289,11 +370,20 @@ WEB_MAIL_LIMIT_PER_RECIPIENT = int(os.environ.get('WEB_MAIL_LIMIT_PER_RECIPIENT'
 
 # E-mail (W-02 "send to my web person"; later W-06/W-07 notifications).
 # In DEBUG mails go to files in WEB_EMAIL_FILE_PATH, not to the console, so a
-# verification token in a mail never lands in the logs.
-EMAIL_BACKEND = os.environ.get(
-    'WEB_EMAIL_BACKEND',
+# verification token in a mail never lands in the logs. Outside DEBUG:
+# SendGrid's HTTP API when SENDGRID_API_KEY is set (Railway blocks SMTP on
+# its Free, Trial and Hobby plans), otherwise SMTP with the WEB_EMAIL_*
+# settings below. WEB_EMAIL_BACKEND overrides the choice.
+SENDGRID_API_KEY = os.environ.get('SENDGRID_API_KEY', '').strip()
+# https://api.eu.sendgrid.com/v3/mail/send for an EU regional subuser.
+SENDGRID_API_URL = (os.environ.get('SENDGRID_API_URL', '').strip()
+                    or 'https://api.sendgrid.com/v3/mail/send')
+if not SENDGRID_API_URL.startswith('https://'):
+    raise ImproperlyConfigured('SENDGRID_API_URL must start with https://')
+EMAIL_BACKEND = os.environ.get('WEB_EMAIL_BACKEND', '').strip() or (
     'django.core.mail.backends.filebased.EmailBackend' if DEBUG
-    else 'django.core.mail.backends.smtp.EmailBackend',
+    else 'apps.core.sendgrid.SendGridBackend' if SENDGRID_API_KEY
+    else 'django.core.mail.backends.smtp.EmailBackend'
 )
 EMAIL_FILE_PATH = os.environ.get('WEB_EMAIL_FILE_PATH', '/tmp/mercuryward-mail')
 EMAIL_HOST = os.environ.get('WEB_EMAIL_HOST', 'localhost')
@@ -302,4 +392,15 @@ EMAIL_HOST_USER = os.environ.get('WEB_EMAIL_HOST_USER', '')
 EMAIL_HOST_PASSWORD = os.environ.get('WEB_EMAIL_HOST_PASSWORD', '')
 EMAIL_USE_TLS = _env_bool('WEB_EMAIL_USE_TLS', True)
 EMAIL_TIMEOUT = 10
-DEFAULT_FROM_EMAIL = os.environ.get('WEB_DEFAULT_FROM_EMAIL', 'Mercuryward <no-reply@mercuryward.co.uk>')
+# MAIL_FROM (same name as Iceberg's V1) wins: with SendGrid it must be a
+# verified sender. "Name <address>" or a bare address.
+DEFAULT_FROM_EMAIL = (os.environ.get('MAIL_FROM', '').strip()
+                      or os.environ.get('WEB_DEFAULT_FROM_EMAIL',
+                                        'Mercuryward <no-reply@mercuryward.co.uk>'))
+
+# Temporary deployment check page (/ops/client-ip/, apps/core/views.py):
+# shows a staff user the address headers of their own request and how the
+# app reads them, so WEB_TRUSTED_PROXY_HOPS can be set from evidence. Off by
+# default; 404 for everyone while off and for non-staff while on. Nothing on
+# it is logged or stored. Turn it off again after the measurement.
+DIAG_CLIENT_IP_ENABLED = _env_bool('DIAG_CLIENT_IP_ENABLED', False)

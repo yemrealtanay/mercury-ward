@@ -93,7 +93,10 @@ docker compose exec -T web python manage.py test     # must pass, needs no inter
 ## Status
 - Sprint 4 (privacy / GDPR): Done.
 - Sprint 5 (web UI, Nuri): In progress – W-01 to W-04 done; W-05, W-06, W-07 next.
-- Sprint 6 (CI + Railway): In progress – step 1 GitHub Actions CI (`tests.yml`).
+- Sprint 6 (CI + Railway): In progress – step 1 GitHub Actions CI (`tests.yml`) done; step 2
+  Railway preparation (browser-free image, production settings, SendGrid HTTP backend, staff
+  deployment check page, `docs/deploy-railway.md`). Railway is run by Iceberg from
+  `yemrealtanay/mercury-ward` (we push our `main` there as `develop`; Iceberg merges to `main`).
 - Next tasks: to be decided by Göktuğ.
 
 ## Follow-up (open)
@@ -102,9 +105,14 @@ docker compose exec -T web python manage.py test     # must pass, needs no inter
 - The server version shows up in both an http-headers and a software-versions finding; merge
   them in the report.
 - Before release: real data with `update_cve_data`, and check the seed end-of-life dates.
-- Railway may not support the custom seccomp profile; the browser scanners then fail safely
-  there. Option: move the browser into a separate service (Sprint 6).
-- The image is 1.83 GB (Chromium); watch the Railway build time.
+- Railway: V1 runs the browser-free image (`Dockerfile` variant `app`); the three browser
+  scanners refuse there with a reason. Chromium is never run with `--no-sandbox`. Option for
+  later: the browser in a separate service on a host that allows the seccomp profile.
+- Railway stops reading `railway.json` on 2027-01-01 (config as code is deprecated, new
+  services cannot use it). Iceberg enters the values in the service settings; optional
+  follow-up: `.railway/railway.ts` (Railway's Infrastructure as Code).
+- Client address on Railway: measure with `/ops/client-ip/` (DIAG_CLIENT_IP_ENABLED), then set
+  `WEB_TRUSTED_PROXY_HOPS`; Railway documents only `X-Real-IP`, so `clientip.py` may need it.
 - CMP selectors, the tracker catalogue and the session-cookie list are seed data; check them
   against vendor documentation before release.
 - Parallel test runs clash when they share the same test database; in CI and parallel sessions
