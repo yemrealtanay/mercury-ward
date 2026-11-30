@@ -57,6 +57,37 @@
   </ul>
 </section>
 
+<section class="panel" id="monitoring">
+  <h2>Monitoring</h2>
+  <p>Repeat the quick check automatically and get a short summary by e-mail: what is new and what has been fixed since the last time. Only checks that any visitor could do are repeated; deeper checks are never scheduled.</p>
+  <form method="post" action="{% url 'web:domain-monitor' domain.hostname %}" class="form-inline">
+    {% csrf_token %}
+    <div class="field">
+      <label for="{{ monitor_form.frequency.id_for_label }}">{{ monitor_form.frequency.label }}</label>
+      {{ monitor_form.frequency }}
+    </div>
+    <button type="submit" class="btn-ghost btn-tall">Save</button>
+  </form>
+  {% if monitor and monitor.frequency != "off" %}
+  <p class="hint">Next check: {{ monitor.next_run_at|date:"j M Y, H:i" }} (UTC).
+    {% if user.email %}Summaries go to {{ user.email }}.{% else %}Your account has no e-mail address, so summaries are shown here only.{% endif %}</p>
+  {% endif %}
+  {% if monitor_runs %}
+  <table class="table">
+    <thead><tr><th scope="col">Run</th><th scope="col">Result</th><th scope="col">Summary</th></tr></thead>
+    <tbody>
+      {% for run in monitor_runs %}
+      <tr>
+        <td>{{ run.started_at|date:"j M Y, H:i" }}</td>
+        <td>{% if run.light %}<span class="chip chip-light-{{ run.light }}">{{ run.light_headline }}</span>{% else %}–{% endif %}</td>
+        <td>{{ run.get_status_display }}{% if run.note %} <span class="hint">{{ run.note }}</span>{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</section>
+
 <section class="panel" id="verify">
   <h2>Deeper checks</h2>
   {% if verification.is_verified %}

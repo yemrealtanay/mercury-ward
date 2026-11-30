@@ -223,6 +223,7 @@ def passive_domain_scanners() -> List[str]:
 @dataclass
 class QuickCheckResult:
     started: List[str] = field(default_factory=list)
+    scans: List[Scan] = field(default_factory=list)
     already_running: List[str] = field(default_factory=list)
     refused: List[Tuple[str, str]] = field(default_factory=list)
 
@@ -238,15 +239,18 @@ def _busy_scanners(user, hostname: str) -> set:
     ).values_list("scanner", flat=True))
 
 
-def start_scan(user, hostname: str, slug: str) -> Scan:
+def start_scan(user, hostname: str, slug: str, *, operator: Optional[str] = None) -> Scan:
     """Start one scanner on one domain, with the same steps as the scan API.
 
     The scanner validates the target, ``assert_scan_allowed`` decides
     (re-checking the TXT record for an active scanner), the request is
     audit-logged (``scan_requested`` or ``scan_rejected``) and the scan is
     queued after commit. Raises :class:`StartRefused` otherwise.
+
+    ``operator`` is what the audit log records as the requester: the login
+    name by default, ``monitor:<name>`` for scheduled monitoring (W-06).
     """
-    operator = user.get_username()
+    operator = operator or user.get_username()
     if not scanners.has(slug):
         raise StartRefused("Unknown check.")
     scanner = scanners.get(slug)()
@@ -280,7 +284,8 @@ def start_scan(user, hostname: str, slug: str) -> Scan:
     return scan
 
 
-def start_quick_check(user, hostname: str) -> QuickCheckResult:
+def start_quick_check(user, hostname: str, *, operator: Optional[str] = None
+                      ) -> QuickCheckResult:
     """Start every passive domain scanner on ``hostname`` (see :func:`start_scan`).
 
     A scanner that already has a queued or running scan by this user for this
@@ -293,11 +298,12 @@ def start_quick_check(user, hostname: str) -> QuickCheckResult:
             result.already_running.append(slug)
             continue
         try:
-            start_scan(user, hostname, slug)
+            scan = start_scan(user, hostname, slug, operator=operator)
         except StartRefused as exc:
             result.refused.append((slug, str(exc)))
             continue
         result.started.append(slug)
+        result.scans.append(scan)
     return result
 
 

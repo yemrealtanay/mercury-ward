@@ -142,7 +142,7 @@ def _setting(name: str, default: int) -> int:
     return int(getattr(settings, name, default))
 
 
-def scan_rules(*, user_id, hostname: str, ip: str) -> Sequence[Rule]:
+def scan_rules(*, user_id, hostname: str, ip: Optional[str]) -> Sequence[Rule]:
     """The three limits every scan request passes (web interface and API).
 
     * per user: one account cannot start more than ``SCAN_LIMIT_PER_USER``
@@ -154,15 +154,20 @@ def scan_rules(*, user_id, hostname: str, ip: str) -> Sequence[Rule]:
       (see :func:`apps.core.clientip.client_ip`), so many accounts from one
       place do not add up.
 
-    A quick check counts each of its scans.
+    A quick check counts each of its scans. Scheduled monitoring (W-06) has
+    no client and passes ``ip=None``: the per-user and per-target limits
+    still apply.
     """
     owner = user_id if user_id is not None else "anonymous"
-    return [
+    rules = [
         Rule("scan-user", (owner,), _setting("SCAN_LIMIT_PER_USER", 120), SCAN_WINDOW_SECONDS),
         Rule("scan-target", (hostname,), _setting("SCAN_LIMIT_PER_TARGET", 60),
              SCAN_WINDOW_SECONDS),
-        Rule("scan-ip", (ip,), _setting("SCAN_LIMIT_PER_IP", 240), SCAN_WINDOW_SECONDS),
     ]
+    if ip is not None:
+        rules.append(Rule("scan-ip", (ip,), _setting("SCAN_LIMIT_PER_IP", 240),
+                          SCAN_WINDOW_SECONDS))
+    return rules
 
 
 SCAN_LIMIT_MESSAGES = {
@@ -176,6 +181,7 @@ SCAN_LIMIT_MESSAGES = {
 }
 
 
-def allow_scans(*, user_id, hostname: str, ip: str, amount: int = 1) -> Optional[str]:
+def allow_scans(*, user_id, hostname: str, ip: Optional[str],
+                amount: int = 1) -> Optional[str]:
     """Count ``amount`` scans; ``None`` if allowed, else the refusing bucket."""
     return consume(scan_rules(user_id=user_id, hostname=hostname, ip=ip), amount=amount)

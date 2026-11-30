@@ -13,7 +13,7 @@
       {% for row in rows %}
       <tr>
         <td>{{ row.entry.created_at|date:"j M Y, H:i:s" }}</td>
-        <td><span class="chip chip-status-{{ row.tone }}">{{ row.label }}</span>{% if row.via_cli %} <span class="hint">command line</span>{% endif %}</td>
+        <td><span class="chip chip-status-{{ row.tone }}">{{ row.label }}</span>{% if row.via %} <span class="hint">{{ row.via }}</span>{% endif %}</td>
         <td>{{ row.entry.target_value|default:"–" }}</td>
         <td>{% if row.scan %}<a href="{% url 'web:scan-detail' row.scan.id %}">{{ row.check|default:"–" }}</a>{% else %}{{ row.check|default:"–" }}{% endif %}</td>
         <td class="audit-detail">{{ row.detail|default:"" }}</td>

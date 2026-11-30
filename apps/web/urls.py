@@ -18,6 +18,8 @@ urlpatterns = [
          name="domain-verify-check"),
     path("domains/<str:hostname>/verify/send/", views_domains.send_web_person,
          name="domain-verify-send"),
+    path("domains/<str:hostname>/monitoring/", views_domains.monitor_set,
+         name="domain-monitor"),
     path("domains/<str:hostname>/remove/", views_domains.domain_remove, name="domain-remove"),
     path("scans/", views_scans.scan_list, name="scans"),
     path("scans/<uuid:scan_id>/", views_scans.scan_detail, name="scan-detail"),

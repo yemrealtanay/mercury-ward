@@ -13,6 +13,7 @@ Retention (``SCAN_RETENTION_DAYS``, default 90):
   retention period;
 * targets with no scan left that were created before the cutoff are deleted
   (they hold nothing but a hostname or URL);
+* monitoring runs (W-06) older than the cutoff are deleted too;
 * audit-log entries are **not** touched: they keep their own 24-month period
   (``AuditLog``), and an entry whose scan is deleted keeps target, scanner,
   operator and checks (its ``scan`` link becomes empty).
@@ -157,6 +158,9 @@ def delete_expired(now: Optional[datetime] = None, *, dry_run: bool = False):
     if ReportFile is not None:
         reports = _delete_in_batches(
             ReportFile.objects.filter(created_at__lt=cutoff), dry_run=dry_run)
+    runs = django_apps.get_model("web", "MonitorRun") if _report_file_model() else None
+    if runs is not None:  # W-06 monitoring runs: dates and a traffic light only
+        _delete_in_batches(runs.objects.filter(started_at__lt=cutoff), dry_run=dry_run)
     scans = _delete_in_batches(Scan.objects.filter(created_at__lt=cutoff), dry_run=dry_run)
     unused = Target.objects.filter(created_at__lt=cutoff)
     if dry_run:
