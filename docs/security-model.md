@@ -398,7 +398,10 @@ is stricter than the logged-in interface:
   link works once, expires after `PUBLIC_CONFIRMATION_HOURS` (24) and cannot
   confirm another request. GET shows a button; only the POST starts the
   checks, so mail filters that open links start nothing. The confirmation
-  e-mail contains no form text except the hostname.
+  e-mail contains no form text except the hostname. Turning it off is for
+  local development only: with `DEBUG=False` the deploy check
+  (`check --deploy`, run by predeploy) fails with `public.E001`
+  (`apps/public/checks.py`), so such a release does not start.
 - **Limits** (hashed keys, `apps.core.ratelimit`): every form post per IP
   (before any DNS lookup), requests (= confirmation e-mails) per IP an hour,
   per e-mail address and per website a day, and the shared per-target and

@@ -352,6 +352,7 @@ service):
 | `ALLOWED_HOSTS must be set` / `must not contain "*"` | set `ALLOWED_HOSTS=app.mercuryward.co.uk` |
 | `WEB_CSRF_TRUSTED_ORIGINS must be set` / `must start with https://` | set `WEB_CSRF_TRUSTED_ORIGINS=https://app.mercuryward.co.uk` |
 | `security.W…` (from `check --deploy`) | a security setting of step 5 is missing or `False`; compare with the table |
+| `public.E001` (from `check --deploy`) | `PUBLIC_SCAN_REQUIRE_EMAIL_CONFIRMATION=False` with `DEBUG=False`; delete the variable (default `True`) |
 | `DJANGO_SUPERUSER_PASSWORD is too weak` | choose a longer password, or delete the `DJANGO_SUPERUSER_*` variables |
 
 Without log access: the deploy stays on the previous version, and
