@@ -21,7 +21,7 @@ list.
 
 **Not used:** DuckDuckGo Tracker Radar and the Disconnect tracking protection
 lists. Both are licensed CC BY-NC-SA (non-commercial), which does not fit
-Mercuryward's MIT licence and commercial use. Do not copy entries, categories
+Mercury Ward's MIT licence and commercial use. Do not copy entries, categories
 or host lists from them, or from any other list whose licence is unclear.
 
 ## Adding or changing an entry

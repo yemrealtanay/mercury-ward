@@ -1,6 +1,6 @@
 # Third-party licences
 
-Mercuryward is MIT-licensed. Direct dependencies and how they are used:
+Mercury Ward is MIT-licensed. Direct dependencies and how they are used:
 
 | Component | Licence | Use |
 | --- | --- | --- |
@@ -42,7 +42,7 @@ from the Fontsource npm packages; each licence text sits next to the files.
 
 Downloaded at pinned versions from the official releases, checksum-verified in
 the `Dockerfile`, and run only as separate processes through `scanners/tools.py`.
-None of them is linked into or imported by Mercuryward code.
+None of them is linked into or imported by Mercury Ward code.
 
 | Tool | Version | Licence | Notes |
 | --- | --- | --- | --- |
@@ -51,7 +51,7 @@ None of them is linked into or imported by Mercuryward code.
 | httpx (ProjectDiscovery) | 1.12.0 | MIT | Release binary |
 | dnsx (ProjectDiscovery) | 1.3.1 | MIT | Release binary |
 | subfinder (ProjectDiscovery) | 2.17.0 | MIT | Release binary |
-| testssl.sh | 3.2.5 | GPL-2.0 | Unmodified git tag in `/opt/testssl`, run as a separate process; it is not linked into or distributed as part of Mercuryward's code, so the GPL does not extend to it. Its source is the upstream tag |
+| testssl.sh | 3.2.5 | GPL-2.0 | Unmodified git tag in `/opt/testssl`, run as a separate process; it is not linked into or distributed as part of Mercury Ward's code, so the GPL does not extend to it. Its source is the upstream tag |
 
 ## Local lab only (not part of the product)
 

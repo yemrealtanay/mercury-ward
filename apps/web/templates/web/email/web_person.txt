@@ -1,6 +1,6 @@
 {% autoescape off %}Hello,
 
-{{ requester }} asked Mercuryward to send you this. They would like to run deeper
+{{ requester }} asked Mercury Ward to send you this. They would like to run deeper
 security checks on {{ hostname }} and need to prove that the domain is theirs.
 
 Please add this DNS record where the DNS for {{ hostname }} is managed:
@@ -13,7 +13,7 @@ Please add this DNS record where the DNS for {{ hostname }} is managed:
 Some DNS panels add the domain to the name automatically; if yours does, use
 the short name.
 
-What this record does: it lets the Mercuryward account "{{ requester }}" run
+What this record does: it lets the Mercury Ward account "{{ requester }}" run
 deeper security checks (for example TLS configuration and exposed files) on
 {{ hostname }}. It changes nothing on the website and can be removed at any
 time, which stops those checks.
@@ -21,6 +21,6 @@ time, which stops those checks.
 If you do not know who {{ requester }} is, or did not expect this e-mail, do
 not add the record. You can simply ignore this message.
 
-Mercuryward - an awareness tool, not a penetration test.
+Mercury Ward - an awareness tool, not a penetration test.
 This e-mail was sent once, to this address only, at the request of the user above.
 {% endautoescape %}
