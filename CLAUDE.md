@@ -22,6 +22,11 @@ the repo; the rules below are the ones that matter in code. Design docs: `docs/s
     PowerShell here-strings can be mis-parsed as pathspecs).
   - Before every push run `git branch --show-current`; while on `main`, never push.
   - Always push with an explicit target: `git push origin HEAD:refs/heads/<branch>`.
+  - CI must be green before a PR is merged (`.github/workflows/tests.yml`).
+  - Before merging a PR run `gh pr checks <no>`. If not every check is `pass` (fail, pending,
+    or no checks at all), do NOT merge: stop and ask. Never use `--admin` or any option that
+    skips checks. (The repo is private on the free plan, so GitHub branch protection is not
+    available; this rule replaces it. Do not try to set up branch protection.)
 
 ## Stack
 Python 3.12, Django 5.2 monolith, Celery + Redis, PostgreSQL 16, Docker Compose (Windows host,
@@ -88,7 +93,7 @@ docker compose exec -T web python manage.py test     # must pass, needs no inter
 ## Status
 - Sprint 4 (privacy / GDPR): Done.
 - Sprint 5 (web UI, Nuri): In progress – W-01 to W-04 done; W-05, W-06, W-07 next.
-- Sprint 6 (CI + Railway): Next.
+- Sprint 6 (CI + Railway): In progress – step 1 GitHub Actions CI (`tests.yml`).
 - Next tasks: to be decided by Göktuğ.
 
 ## Follow-up (open)
@@ -97,7 +102,6 @@ docker compose exec -T web python manage.py test     # must pass, needs no inter
 - The server version shows up in both an http-headers and a software-versions finding; merge
   them in the report.
 - Before release: real data with `update_cve_data`, and check the seed end-of-life dates.
-- No CI yet (Sprint 6).
 - Railway may not support the custom seccomp profile; the browser scanners then fail safely
   there. Option: move the browser into a separate service (Sprint 6).
 - The image is 1.83 GB (Chromium); watch the Railway build time.

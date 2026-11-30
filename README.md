@@ -1,5 +1,7 @@
 # Mercuryward
 
+[![tests](https://github.com/platongoktug/mercuryward/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/platongoktug/mercuryward/actions/workflows/tests.yml)
+
 Security scanning and reporting web app (monolith) by the Iceberg X Cyber Security Team.
 
 Stack: Python 3.12, Django 5.2, Celery + Redis, PostgreSQL, Docker.
@@ -122,6 +124,25 @@ docker compose exec web python manage.py test
 ```
 
 Expected: all tests pass. The suite needs no internet access: DNS, HTTP and sockets are mocked.
+
+## CI
+
+GitHub Actions (`.github/workflows/tests.yml`) runs on every pull request and
+on every push to `main`; a newer push to the same branch cancels the older run.
+
+- Builds the image from the same `Dockerfile` (Buildx with the GitHub Actions
+  cache; the tool checksum checks run unchanged) and starts `db` and `redis`
+  from `docker-compose.yml`.
+- Blocks the containers' internet access, then runs, in the `worker` service
+  (Chromium seccomp profile, so the browser tests run with the sandbox):
+  `python manage.py makemigrations --check --dry-run` and
+  `python manage.py test --noinput`.
+- Fails if a migration is missing, a test fails, a test is skipped, or any
+  test tried to reach the internet. On failure the test output is uploaded as
+  the `test-output` artifact.
+- Read-only token, no secrets, every action pinned to a commit SHA.
+
+A pull request is merged only when CI is green.
 
 ## Notes
 
