@@ -374,6 +374,47 @@ before the migrations, so an unsafe configuration never goes live.
 probes from `healthcheck.railway.app`) but still gets every security header.
 Static files are served by WhiteNoise in production only.
 
+## Public check without an account (apps/public)
+
+The form at `/check/` replaces Iceberg's V1 form. Anyone can use it, so it
+is stricter than the logged-in interface:
+
+- **Passive only, no account.** Only registered scanners with
+  `is_active = False` that take a domain are started, with `Scan.user = None`
+  and operator `public:<request id>` (never the e-mail or IP address). The
+  service refuses an active scanner even if asked for one, and
+  `assert_scan_allowed` refuses every active scanner without a logged-in user,
+  in the web process and again in the worker.
+- **Public targets only.** IP addresses, single labels, internal suffixes
+  (`.local`, `.internal`, …) and names with any non-public address are
+  refused, **also when `SCAN_ALLOW_PRIVATE_TARGETS` is on**: lab targets such
+  as `juice-shop` can never be checked this way. The check runs on the form
+  and again when the checks start (a DNS change in between starts nothing).
+- **Double opt-in.** Nothing runs until the link in the confirmation e-mail
+  is used (`PUBLIC_SCAN_REQUIRE_EMAIL_CONFIRMATION`, default on), so results
+  cannot be sent to someone else's address and the form is no spam tool. The
+  link is a `TimestampSigner` token (salted, `SECRET_KEY`) over the request id
+  and a nonce; only the nonce's SHA-256 is stored and cleared on use, so a
+  link works once, expires after `PUBLIC_CONFIRMATION_HOURS` (24) and cannot
+  confirm another request. GET shows a button; only the POST starts the
+  checks, so mail filters that open links start nothing. The confirmation
+  e-mail contains no form text except the hostname.
+- **Limits** (hashed keys, `apps.core.ratelimit`): every form post per IP
+  (before any DNS lookup), requests (= confirmation e-mails) per IP an hour,
+  per e-mail address and per website a day, and the shared per-target and
+  per-IP scan limits when the link is used. Honeypot field and CSRF.
+- **Links in e-mails** go only to `PUBLIC_SITE_URL` (https, never a shared
+  `*.railway.app` name); without it the form is off.
+- **Leads** exist only when the separate, never pre-ticked contact box was
+  ticked and the e-mail confirmed; only leads are shown to staff (read-only
+  admin list, CSV with formula escaping, optional short notice without any
+  report). Consent version and time are stored.
+- **No IP address is stored.** Retention: unconfirmed requests 7 days,
+  confirmed requests 90 days (with their scans), leads
+  `PUBLIC_LEAD_RETENTION_DAYS` (365); run by the W-05 maintenance, which also
+  sends result e-mails that were not sent (after the 30-minute time limit).
+- `/privacy/` is a **draft** until Iceberg's legal review.
+
 ## Planned (tracked in the project plan)
 
 - Audit log retention (24 months, D2).

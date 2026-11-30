@@ -1,0 +1,14 @@
+{% autoescape off %}{% if first_name %}Hi {{ first_name }},{% else %}Hello,{% endif %}
+
+We could not check {{ hostname }}. None of our checks could be completed,
+so we have no results to send and we make no statement about the website.
+
+This can happen when the website does not answer, refuses automated
+visitors, or its address no longer points to a public website. You can try
+again later.
+{% if check_url %}
+Try again: {{ check_url }}{% endif %}{% if privacy_url %}
+Privacy notice: {{ privacy_url }}{% endif %}
+
+Mercury Ward - an Iceberg X initiative by Iceberg Digital.
+{% endautoescape %}

@@ -29,6 +29,10 @@ Stuck work:
 * a PDF still ``pending`` after ``REPORT_STUCK_MINUTES`` since it was asked
   for is marked failed, so the user can ask again.
 
+Public check (``apps.public``, when installed): overdue result e-mails are
+sent and its requests and leads are deleted on their own schedule, see
+:mod:`apps.public.maintenance`. This runs after the stuck scans are failed.
+
 Deletes go in batches of :data:`BATCH_SIZE` so one run never holds a long
 lock on the tables.
 """
@@ -73,6 +77,10 @@ class MaintenanceResult:
     scans_deleted: int = 0
     reports_deleted: int = 0
     targets_deleted: int = 0
+    # Public check (apps.public): overdue result e-mails and its retention.
+    public_results_sent: int = 0
+    public_requests_deleted: int = 0
+    public_leads_deleted: int = 0
 
     def as_dict(self):
         return asdict(self)
@@ -174,6 +182,12 @@ def run(now: Optional[datetime] = None, *, dry_run: bool = False) -> Maintenance
     result = MaintenanceResult()
     result.stuck_queued, result.stuck_running = fail_stuck_scans(now, dry_run=dry_run)
     result.stuck_reports = fail_stuck_reports(now, dry_run=dry_run)
+    if django_apps.is_installed("apps.public"):
+        # After the stuck scans are failed, so their requests count as finished.
+        from apps.public import maintenance as public_maintenance
+
+        for key, value in public_maintenance.run(now, dry_run=dry_run).items():
+            setattr(result, key, value)
     result.scans_deleted, result.reports_deleted, result.targets_deleted = delete_expired(
         now, dry_run=dry_run)
     logger.info("maintenance%s: %s", " (dry run)" if dry_run else "",
