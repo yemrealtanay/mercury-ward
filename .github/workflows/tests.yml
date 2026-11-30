@@ -1,5 +1,5 @@
 # Runs the full test suite in the worker image on every pull request and on
-# every push to main. No secrets are used; the job only reads the repository.
+# every push to main or develop. No secrets are used; the job only reads the repository.
 #
 # Network: the image build and the image pulls for db/redis need the internet.
 # Before the tests run, the "Block internet" step drops every connection from
@@ -10,7 +10,7 @@ name: tests
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, develop]
 
 # A newer push to the same PR / branch cancels the run that is still going.
 concurrency:

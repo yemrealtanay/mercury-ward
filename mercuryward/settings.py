@@ -396,7 +396,7 @@ EMAIL_TIMEOUT = 10
 # verified sender. "Name <address>" or a bare address.
 DEFAULT_FROM_EMAIL = (os.environ.get('MAIL_FROM', '').strip()
                       or os.environ.get('WEB_DEFAULT_FROM_EMAIL',
-                                        'Mercuryward <no-reply@mercuryward.co.uk>'))
+                                        'Mercury Ward <no-reply@mercuryward.co.uk>'))
 
 # Temporary deployment check page (/ops/client-ip/, apps/core/views.py):
 # shows a staff user the address headers of their own request and how the

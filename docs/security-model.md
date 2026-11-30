@@ -1,6 +1,6 @@
 # Security model
 
-Mercuryward detects and explains; it never attacks. This note is the reference
+Mercury Ward detects and explains; it never attacks. This note is the reference
 for what a scanner may do and how the code enforces it.
 
 ## Passive vs active

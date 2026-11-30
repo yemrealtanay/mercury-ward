@@ -1,4 +1,4 @@
-# Mercuryward – notes for Claude Code
+# Mercury Ward – notes for Claude Code
 
 Open-source (MIT) security scanning and reporting platform by the Iceberg X Cyber Security Team.
 Target users: small businesses without a security team. Two reports: technical (developers) and
@@ -27,6 +27,10 @@ the repo; the rules below are the ones that matter in code. Design docs: `docs/s
     or no checks at all), do NOT merge: stop and ask. Never use `--admin` or any option that
     skips checks. (The repo is private on the free plan, so GitHub branch protection is not
     available; this rule replaces it. Do not try to set up branch protection.)
+- Sync to Iceberg: Iceberg's public repo (remote `iceberg`, `yemrealtanay/mercury-ward`) is the
+  publication repo. After every merge to `main`, once CI on `main` is green, run
+  `git push iceberg main:develop`. If the push is rejected, NEVER use `--force`: stop and ask.
+  Never push to `iceberg/main`: Iceberg moves `develop` to `main` themselves.
 
 ## Stack
 Python 3.12, Django 5.2 monolith, Celery + Redis, PostgreSQL 16, Docker Compose (Windows host,
@@ -82,7 +86,10 @@ docker compose exec -T web python manage.py test     # must pass, needs no inter
   product is for all small and medium businesses; no sector-specific wording in reports.
 - The report summary is rule-based, no AI (RoE: customer findings never go to an AI tool or
   any outside service). An optional AI summary is a V2 topic.
-- Brand spelling: "Mercuryward" (one word).
+- Brand spelling: "Mercury Ward" (two words), the same as Iceberg's repo. This applies to
+  user-visible text (web UI, reports, e-mails, explanations, README, docs). Code identifiers,
+  the `mercuryward/` package, environment variable names, the User-Agent product token and
+  URLs keep `mercuryward` / `Mercuryward`.
 - CVE data is local; a scan makes no request to an outside service to match versions. The data
   in the repo is seed data; run `manage.py update_cve_data` before release
   (`scanners/data/cve/README.md`).

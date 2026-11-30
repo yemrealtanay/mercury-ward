@@ -322,7 +322,7 @@ def send_web_person_email(*, user, hostname: str, token: str, recipient: str,
         "record_value": txt_record_value(token),
     }
     message = EmailMessage(
-        subject=f"Please add a DNS record for {hostname} (Mercuryward)",
+        subject=f"Please add a DNS record for {hostname} (Mercury Ward)",
         body=render_to_string("web/email/web_person.txt", context),
         from_email=getattr(settings, "DEFAULT_FROM_EMAIL", None),
         to=[recipient],
