@@ -65,8 +65,13 @@ jobs:
           done
           sudo iptables -A MW-NO-INTERNET -j LOG --log-prefix "MW-EGRESS "
           sudo iptables -A MW-NO-INTERNET -j REJECT
-          sudo iptables -I DOCKER-USER 1 -i docker0 -j MW-NO-INTERNET
-          sudo iptables -I DOCKER-USER 1 -i br-+ -j MW-NO-INTERNET
+          # Only the compose network the tests run on. The Buildx builder sits
+          # on docker0 and still closes its cache connections at this point.
+          net_id=$(docker network inspect "${COMPOSE_PROJECT_NAME}_default" --format '{{.Id}}')
+          bridge="br-${net_id:0:12}"
+          ip link show "$bridge" > /dev/null
+          echo "Blocking internet on $bridge"
+          sudo iptables -I DOCKER-USER 1 -i "$bridge" -j MW-NO-INTERNET
           # Control: an outbound connection from the worker must now fail.
           if docker compose run --rm -T --no-deps worker python -c \
               "import socket; socket.create_connection(('1.1.1.1', 443), timeout=5)"; then
