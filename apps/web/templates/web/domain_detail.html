@@ -149,6 +149,11 @@
     {% endif %}
   </div>
 
+  {% if auto_verify and not auto_verify.finished_at %}
+  <p class="notice" role="status">We check for the record automatically until {{ auto_verify_until|date:"j M Y" }} and {% if user.email %}e-mail {{ user.email }}{% else %}show it here{% endif %} as soon as we find it. You can also check now.</p>
+  {% elif auto_verify.outcome == "expired" %}
+  <p class="hint">We stopped checking automatically on {{ auto_verify.finished_at|date:"j M Y" }}. Once the record is in place, press the button below.</p>
+  {% endif %}
   <div class="actions">
     <form method="post" action="{% url 'web:domain-verify-check' domain.hostname %}">
       {% csrf_token %}

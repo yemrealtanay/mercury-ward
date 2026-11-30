@@ -44,8 +44,8 @@ from reports.business import LIGHTS
 from scanners.registry import scanners
 
 from . import domains as dom
-from . import monitoring, views_scans
-from .models import Domain, Monitor
+from . import autoverify, monitoring, views_scans
+from .models import AutoVerify, Domain, Monitor
 
 logger = logging.getLogger("apps.web.domains")
 
@@ -168,6 +168,7 @@ def domain_detail(request, hostname):
     names = {cls.slug: cls.name for cls in scanners.all()}
     for scan in scans:
         scan.display_name = names.get(scan.scanner, scan.scanner)
+    auto = AutoVerify.objects.filter(verification=row).first() if row is not None else None
     monitor = Monitor.objects.filter(domain=domain).first()
     monitor_runs = list(monitor.runs.all()[:5]) if monitor else []
     for run in monitor_runs:
@@ -175,6 +176,8 @@ def domain_detail(request, hostname):
     context = {
         "active": "domains",
         "domain": domain,
+        "auto_verify": auto,
+        "auto_verify_until": auto.started_at + autoverify.WINDOW if auto else None,
         "monitor": monitor,
         "monitor_runs": monitor_runs,
         "monitor_form": MonitorForm(initial={
@@ -236,6 +239,7 @@ def verify_start(request, hostname):
     row = verification.request_verification(request.user, domain.hostname)
     if not existing:
         request.session[_SESSION_SHOW_TOKEN] = row.pk
+        autoverify.schedule(row)
     return redirect(_detail_url(domain) + "#verify")
 
 
@@ -251,6 +255,7 @@ def verify_rotate(request, hostname):
     except DomainVerification.DoesNotExist:
         row = verification.request_verification(request.user, domain.hostname)
     request.session[_SESSION_SHOW_TOKEN] = row.pk
+    autoverify.schedule(row)
     messages.info(request, "Here is your new code. The old one no longer works; update the "
                            "DNS record with the new value.")
     return redirect(_detail_url(domain) + "#verify")
@@ -264,6 +269,9 @@ def verify_check(request, hostname):
         _rate_limited(request, "Too many checks in a short time. Please wait a few minutes.")
         return redirect(_detail_url(domain) + "#verify")
     result = verification.verify(request.user, domain.hostname)
+    if not result.ok:  # W-07: keep looking for the record automatically
+        autoverify.schedule(DomainVerification.objects.filter(
+            user=request.user, hostname=domain.hostname).first())
     level, text = VERIFY_MESSAGES.get(result.reason, VERIFY_MESSAGES[verification.DNS_ERROR])
     getattr(messages, level)(request, text.format(host=domain.hostname))
     return redirect(_detail_url(domain) + "#verify")
@@ -304,6 +312,7 @@ def send_web_person(request, hostname):
                        type(exc).__name__)
         messages.error(request, "The e-mail could not be sent. Please try again later.")
         return redirect(_detail_url(domain) + "#verify")
+    autoverify.schedule(row)
     messages.success(request, "E-mail sent. We will not send it to anyone else.")
     return redirect(_detail_url(domain) + "#verify")
 

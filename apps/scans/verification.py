@@ -203,7 +203,8 @@ def _check_public(hostname: str) -> bool:
     return True
 
 
-def check(row: DomainVerification, *, operator: str | None = None) -> VerificationResult:
+def check(row: DomainVerification, *, operator: str | None = None,
+          audit_unchanged_failures: bool = True) -> VerificationResult:
     """Look up the TXT record for ``row`` and update it; audit state changes.
 
     A hostname that resolves to an internal/private address (or not at all)
@@ -212,9 +213,17 @@ def check(row: DomainVerification, *, operator: str | None = None) -> Verificati
     was (a DNS hiccup must not wipe a good verification), but the result is
     not ``ok``, so the policy gate blocks active scans. ``operator``
     overrides the audit operator name (default: the row owner's username).
+
+    ``audit_unchanged_failures=False`` is for the automatic re-checks of a
+    pending verification (W-07, every few minutes): a failure that changes
+    nothing (the row was not verified and still is not) is then not written
+    to the audit log, so it is not filled with "record not there yet".
+    Every change of state (verified, revoked) is always audited.
     """
     operator = operator or _operator(row.user)
     if not _check_public(row.hostname):
+        if not audit_unchanged_failures:
+            return VerificationResult(ok=False, reason=NOT_PUBLIC, hostname=row.hostname)
         AuditLog.record(
             AuditLog.Event.DOMAIN_VERIFICATION_FAILED, target_value=row.hostname,
             operator=operator,
@@ -252,8 +261,9 @@ def check(row: DomainVerification, *, operator: str | None = None) -> Verificati
         row.save(update_fields=["verified_at", "last_checked_at"])
         event = (AuditLog.Event.DOMAIN_VERIFICATION_REVOKED if was_verified
                  else AuditLog.Event.DOMAIN_VERIFICATION_FAILED)
-        AuditLog.record(event, target_value=row.hostname, operator=operator, detail=reason)
-    else:  # DNS_ERROR: keep the row as it is; the check simply did not happen
+        if was_verified or audit_unchanged_failures:
+            AuditLog.record(event, target_value=row.hostname, operator=operator, detail=reason)
+    elif audit_unchanged_failures:  # DNS_ERROR: row kept as it is; the check did not happen
         AuditLog.record(
             AuditLog.Event.DOMAIN_VERIFICATION_FAILED, target_value=row.hostname,
             operator=operator,
