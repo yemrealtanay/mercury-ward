@@ -1,0 +1,22 @@
+{% autoescape off %}Hello,
+
+Someone asked Mercury Ward to check the website {{ hostname }} and to send
+the results to this e-mail address.
+
+If that was you, open this link within {{ hours }} hours and press
+"Start the check":
+
+{{ confirm_url }}
+
+Nothing is checked until you do. If you did not ask for this, ignore this
+e-mail: nothing will be checked and the request is deleted within
+{{ retention_days }} days.
+
+What the check does: passive checks only (security headers, certificate,
+e-mail settings, cookies, privacy notice and similar things any visitor can
+see). It is an automated check, not a penetration test.
+
+Privacy notice: {{ privacy_url }}
+
+Mercury Ward - an Iceberg X initiative by Iceberg Digital.
+{% endautoescape %}

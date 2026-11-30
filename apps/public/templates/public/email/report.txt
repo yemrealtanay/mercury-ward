@@ -1,0 +1,24 @@
+{% autoescape off %}{% if first_name %}Hi {{ first_name }},{% else %}Hello,{% endif %}
+
+We have checked {{ hostname }}.
+
+Overall status: {{ light_label }} - {{ light_headline }}
+
+{{ summary.text }}
+{% if summary.top_actions %}
+What to do first:
+{% for item in summary.top_actions %}{{ forloop.counter }}. [{{ item.priority_label }}] {{ item.title }} ({{ item.who_fixes }})
+{% endfor %}{% endif %}
+{{ summary.coverage_note }}
+
+Two reports are attached:
+- {{ business_name }}: the plain-language report for you.
+- {{ technical_name }}: the details for your web developer or IT support.
+
+{{ disclaimer }}
+{% if check_url %}
+Check another website: {{ check_url }}{% endif %}{% if privacy_url %}
+Privacy notice: {{ privacy_url }}{% endif %}
+
+Mercury Ward - an Iceberg X initiative by Iceberg Digital.
+{% endautoescape %}

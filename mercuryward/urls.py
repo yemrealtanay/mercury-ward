@@ -9,5 +9,7 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     path("", include("apps.core.urls")),
     path("api/", include("apps.scans.urls")),
+    # Public check without an account (/check/, /privacy/); before apps.web.
+    path("", include("apps.public.urls")),
     path("", include("apps.web.urls")),
 ]

@@ -1,0 +1,48 @@
+{% extends "public/base.html" %}
+{% block title %}Free website security check{% endblock %}
+{% block content %}
+<section class="pub-intro">
+  <h1>Free website security check</h1>
+  <p>Enter your website and we will run our passive checks on it: the security headers,
+    the certificate, e-mail settings, cookies, privacy notice and similar things any visitor
+    can see. Nothing is attacked, no password is tried and no form is sent.</p>
+  <p>You get one e-mail with a plain-language report for you and a technical report for your
+    web developer.{% if require_confirmation %} First we send you a link to confirm your e-mail
+    address; the check starts when you open it.{% endif %}</p>
+</section>
+
+{% if refused %}<p class="pub-alert" role="alert">{{ refused }}</p>{% endif %}
+
+<form class="pub-form" method="post" action="{% url 'public:check' %}" novalidate>
+  {% csrf_token %}
+  {% if form.non_field_errors %}<div class="pub-alert" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+
+  {% for field in form %}{% if field.name != "authorised" and field.name != "contact" and field.name != "website" %}
+  <div class="pub-field">
+    <label for="{{ field.id_for_label }}">{{ field.label }}{% if not field.field.required %} <span class="pub-optional">(optional)</span>{% endif %}</label>
+    {{ field }}
+    {% if field.help_text %}<p class="pub-help">{{ field.help_text }}</p>{% endif %}
+    {% for error in field.errors %}<p class="pub-error">{{ error }}</p>{% endfor %}
+  </div>
+  {% endif %}{% endfor %}
+
+  <div class="pub-hp" aria-hidden="true">
+    <label for="{{ form.website.id_for_label }}">{{ form.website.label }}</label>
+    {{ form.website }}
+  </div>
+
+  <div class="pub-box">
+    {{ form.authorised }}
+    <label for="{{ form.authorised.id_for_label }}">{{ form.authorised.label }}</label>
+    {% for error in form.authorised.errors %}<p class="pub-error">{{ error }}</p>{% endfor %}
+  </div>
+  <div class="pub-box">
+    {{ form.contact }}
+    <label for="{{ form.contact.id_for_label }}">{{ form.contact.label }}</label>
+  </div>
+
+  <p class="pub-help">Read our <a href="{% url 'public:privacy' %}">privacy notice</a> to see which
+    data we keep, why and for how long.</p>
+  <button type="submit" class="pub-button">Check my website</button>
+</form>
+{% endblock %}

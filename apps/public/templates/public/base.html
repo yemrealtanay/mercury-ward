@@ -1,0 +1,24 @@
+{% load static %}<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="same-origin">
+  <title>{% block title %}Website check{% endblock %} · Mercury Ward</title>
+  <link rel="icon" type="image/svg+xml" href="{% static 'web/img/mark.svg' %}">
+  <link rel="stylesheet" href="{% static 'public/css/public.css' %}">
+</head>
+<body>
+  <header class="pub-header">
+    <a class="pub-brand" href="{% url 'public:check' %}">Mercury Ward</a>
+  </header>
+  <main id="main" class="pub-main">
+    {% block content %}{% endblock %}
+  </main>
+  <footer class="pub-footer">
+    <p>Mercury Ward is an open-source (MIT) initiative of the Iceberg X Cyber Security Team, by Iceberg Digital.
+      It is an automated check, not a penetration test, and not legal advice.</p>
+    <p><a href="{% url 'public:privacy' %}">Privacy notice</a></p>
+  </footer>
+</body>
+</html>

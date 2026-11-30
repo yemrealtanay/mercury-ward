@@ -1,0 +1,10 @@
+{% autoescape off %}A new contact agreed to be contacted about their Mercury Ward check.
+
+Name:     {{ lead.full_name|default:"-" }}
+Company:  {{ lead.company|default:"-" }}
+E-mail:   {{ lead.email }}
+Website:  {{ lead.hostname }}
+Result:   {{ light_label }}
+
+The full list and a CSV export are in the admin (Leads).
+{% endautoescape %}

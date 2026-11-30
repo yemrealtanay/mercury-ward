@@ -224,6 +224,9 @@ jobs:
           expect 200 -H 'Host: app.example.com' -H 'X-Forwarded-Proto: https' "http://127.0.0.1:8000$css"
           curl -fsS -D - -o /dev/null -H 'Host: app.example.com' -H 'X-Forwarded-Proto: https' \
             "http://127.0.0.1:8000$css" | grep -i '^cache-control: .*max-age=315360000'
+          # Public check form and the (draft) privacy notice render without an account.
+          expect 200 -H 'Host: app.example.com' -H 'X-Forwarded-Proto: https' http://127.0.0.1:8000/check/
+          expect 200 -H 'Host: app.example.com' -H 'X-Forwarded-Proto: https' http://127.0.0.1:8000/privacy/
           # The deployment check page is off by default.
           expect 404 -H 'Host: app.example.com' -H 'X-Forwarded-Proto: https' http://127.0.0.1:8000/ops/client-ip/
           docker rm -f mw-web > /dev/null

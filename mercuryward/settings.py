@@ -398,6 +398,38 @@ DEFAULT_FROM_EMAIL = (os.environ.get('MAIL_FROM', '').strip()
                       or os.environ.get('WEB_DEFAULT_FROM_EMAIL',
                                         'Mercury Ward <no-reply@mercuryward.co.uk>'))
 
+# --- public check (apps/public) ---------------------------------------------
+# Form at /check/ without an account: passive checks only, results by e-mail.
+INSTALLED_APPS += ['apps.public']
+# Double opt-in: the checks start only after the link in the e-mail is used.
+PUBLIC_SCAN_REQUIRE_EMAIL_CONFIRMATION = _env_bool('PUBLIC_SCAN_REQUIRE_EMAIL_CONFIRMATION', True)
+PUBLIC_CONFIRMATION_HOURS = int(os.environ.get('PUBLIC_CONFIRMATION_HOURS', '24'))
+# Our own site, the only host e-mails link to ("https://app.example.com"; a
+# shared *.railway.app name is refused). Without it no link can be sent and
+# the form says the check is not available.
+PUBLIC_SITE_URL = os.environ.get('PUBLIC_SITE_URL', '').strip() or (
+    'http://localhost:8000' if DEBUG else '')
+# The result e-mail is sent when every check has finished, at the latest
+# after this many minutes (unfinished checks are listed as not carried out).
+PUBLIC_SCAN_TIMEOUT_MINUTES = int(os.environ.get('PUBLIC_SCAN_TIMEOUT_MINUTES', '30'))
+PUBLIC_WATCH_SECONDS = int(os.environ.get('PUBLIC_WATCH_SECONDS', '30'))
+# Retention: unconfirmed requests (days); leads with contact consent (days).
+# Confirmed requests follow SCAN_RETENTION_DAYS.
+PUBLIC_UNCONFIRMED_RETENTION_DAYS = int(os.environ.get('PUBLIC_UNCONFIRMED_RETENTION_DAYS', '7'))
+PUBLIC_LEAD_RETENTION_DAYS = int(os.environ.get('PUBLIC_LEAD_RETENTION_DAYS', '365'))
+# Optional: a short notice (name, company, e-mail, website, traffic light; no
+# report) to this address for every new confirmed request with contact consent.
+PUBLIC_LEADS_NOTIFY_EMAIL = os.environ.get('PUBLIC_LEADS_NOTIFY_EMAIL', '').strip()
+# Shown on /privacy/ as the contact for data requests.
+PUBLIC_PRIVACY_CONTACT_EMAIL = os.environ.get('PUBLIC_PRIVACY_CONTACT_EMAIL', '').strip()
+# Limits (hashed counters, apps/core/ratelimit.py): form posts per IP an hour,
+# requests (= confirmation e-mails) per IP an hour, per e-mail address and per
+# website a day. High in the test runner, like the scan limits.
+PUBLIC_FORM_LIMIT_PER_IP = int(os.environ.get('PUBLIC_FORM_LIMIT_PER_IP', 30 * _SCAN_LIMIT_SCALE))
+PUBLIC_LIMIT_PER_IP = int(os.environ.get('PUBLIC_LIMIT_PER_IP', 5 * _SCAN_LIMIT_SCALE))
+PUBLIC_LIMIT_PER_EMAIL = int(os.environ.get('PUBLIC_LIMIT_PER_EMAIL', 5 * _SCAN_LIMIT_SCALE))
+PUBLIC_LIMIT_PER_TARGET = int(os.environ.get('PUBLIC_LIMIT_PER_TARGET', 10 * _SCAN_LIMIT_SCALE))
+
 # Temporary deployment check page (/ops/client-ip/, apps/core/views.py):
 # shows a staff user the address headers of their own request and how the
 # app reads them, so WEB_TRUSTED_PROXY_HOPS can be set from evidence. Off by

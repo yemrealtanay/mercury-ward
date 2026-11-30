@@ -177,6 +177,10 @@ secret value to the Mercury Ward team.
 | `DIAG_CLIENT_IP_ENABLED` | web | `True` only during steps 9–10, then `False` | no |
 | `SENDGRID_API_KEY` | all three (shared) | V1's SendGrid API key | **yes, sealed** |
 | `MAIL_FROM` | all three (shared) | V1's verified sender, e.g. `Mercury Ward <no-reply@mercuryward.co.uk>` (must be a verified sender in SendGrid) | no |
+| `PUBLIC_SITE_URL` | all three (shared) | `https://app.mercuryward.co.uk`: the only host e-mails of the public check (`/check/`) link to. Never a `….up.railway.app` name (refused). Unset: the public form says the check is not available. | no |
+| `PUBLIC_LEADS_NOTIFY_EMAIL` | worker | optional: address for a short notice per new lead (contact consent given; no report attached) | no |
+| `PUBLIC_PRIVACY_CONTACT_EMAIL` | web | contact address shown on `/privacy/` | no |
+| `PUBLIC_SCAN_REQUIRE_EMAIL_CONFIRMATION`, `PUBLIC_CONFIRMATION_HOURS`, `PUBLIC_SCAN_TIMEOUT_MINUTES`, `PUBLIC_LEAD_RETENTION_DAYS`, `PUBLIC_UNCONFIRMED_RETENTION_DAYS`, `PUBLIC_LIMIT_*` | – | leave unset (defaults: `True`, 24 h, 30 min, 365 days, 7 days; limits in `.env.example`) | no |
 | `MW_IMAGE_VARIANT` | all three (shared) | `app` (the browser-free image; also chosen automatically on Railway, this makes it explicit) | no |
 | `DJANGO_SUPERUSER_USERNAME`, `DJANGO_SUPERUSER_PASSWORD`, `DJANGO_SUPERUSER_EMAIL` | web, **first deploy only** | the first staff account (step 9). Delete all three after the first login. | password: **yes, sealed** |
 | `GUNICORN_WORKERS` | web | `2` (web processes; more needs more memory) | no |
