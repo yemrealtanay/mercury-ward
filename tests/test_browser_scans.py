@@ -1,13 +1,13 @@
 """Where the browser scanners run (settings.BROWSER_SCANS).
 
-* ``local``: in the normal worker, on the default queue (full image).
-* ``queue``: on their own Celery queue (``BROWSER_QUEUE``), served by a
-  separate browser worker; every other scanner stays on the default queue.
+* ``local``: in the worker (full image).
+* ``remote``: the worker asks the browser service to run them
+  (tests/test_browserd.py covers the service and its client).
 * ``off``: not offered (browser-free image, Railway). They cannot be started
   from the website, the API or the worker; the quick check and the public
   check leave them out, and the domain page says why.
 
-No network: DNS and the Celery queue are mocked.
+No network: DNS, the Celery queue and the browser service are mocked.
 """
 
 from unittest import mock
@@ -18,13 +18,14 @@ from django.urls import reverse
 
 from apps.public import service as public_service
 from apps.scans import tasks
-from apps.scans.models import AuditLog, Scan, Target
+from apps.scans.models import AuditLog, Finding, Scan, Target
 from apps.scans.policy import (
     BROWSER_SCANS_OFF_REASON, ScanNotAllowed, assert_scan_allowed, browser_scans_available,
     scanner_available, uses_browser,
 )
 from apps.web import domains as dom
 from apps.web.views_scans import scanner_options
+from scanners.base import FindingData, ScanResult
 from scanners.registry import scanners
 
 from .test_web_domains import DomainTestCase
@@ -61,51 +62,80 @@ class PolicyTests(TestCase):
                 assert_scan_allowed(scanners.get(slug)(), self.target)
         assert_scan_allowed(scanners.get("http-headers")(), self.target)  # no exception
 
-    def test_local_and_queue_allow_browser_scanners(self):
-        for mode in ("local", "queue"):
+    def test_local_and_remote_allow_browser_scanners(self):
+        for mode in ("local", "remote"):
             with self.subTest(mode=mode), override_settings(BROWSER_SCANS=mode):
                 self.assertTrue(browser_scans_available())
                 for slug in BROWSER_SLUGS:
                     assert_scan_allowed(scanners.get(slug)(), self.target)
 
 
-class QueueTests(TestCase):
-    def test_queue_mode_sends_browser_scanners_to_their_own_queue(self):
-        with override_settings(BROWSER_SCANS="queue", BROWSER_QUEUE="browser"):
-            for slug in BROWSER_SLUGS:
-                self.assertEqual(tasks.scan_queue(slug), "browser", slug)
-            self.assertIsNone(tasks.scan_queue("http-headers"))
-            self.assertIsNone(tasks.scan_queue("no-such-scanner"))
-
-    def test_other_modes_use_the_default_queue(self):
-        for mode in ("local", "off"):
+class EnqueueTests(TestCase):
+    def test_every_mode_uses_the_default_queue(self):
+        target = Target.objects.create(kind=Target.Kind.DOMAIN, value="example.co.uk")
+        for mode in ("local", "remote"):
             with self.subTest(mode=mode), override_settings(BROWSER_SCANS=mode):
-                for slug in BROWSER_SLUGS | {"http-headers"}:
-                    self.assertIsNone(tasks.scan_queue(slug), slug)
+                scan = Scan.objects.create(target=target, scanner="privacy-trackers")
+                with mock.patch.object(tasks.run_scan, "delay") as delay, \
+                        self.captureOnCommitCallbacks(execute=True):
+                    tasks.enqueue_scan(scan)
+                delay.assert_called_once_with(str(scan.id))
 
-    def _enqueue(self, slug):
-        target = Target.objects.create(kind=Target.Kind.DOMAIN, value=f"{slug}.example.co.uk")
-        scan = Scan.objects.create(target=target, scanner=slug)
-        with mock.patch.object(tasks.run_scan, "delay") as delay, \
-                mock.patch.object(tasks.run_scan, "apply_async") as apply_async, \
-                self.captureOnCommitCallbacks(execute=True):
-            tasks.enqueue_scan(scan)
-        return str(scan.id), delay, apply_async
 
-    @override_settings(BROWSER_SCANS="queue", BROWSER_QUEUE="browser")
-    def test_enqueue_in_queue_mode(self):
-        scan_id, delay, apply_async = self._enqueue("privacy-trackers")
-        apply_async.assert_called_once_with((scan_id,), queue="browser")
-        delay.assert_not_called()
-        scan_id, delay, apply_async = self._enqueue("http-headers")
-        delay.assert_called_once_with(scan_id)
-        apply_async.assert_not_called()
+@override_settings(SCAN_ALLOW_PRIVATE_TARGETS=False)
+class RunScannerTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user("alice", password="x" * 20)
+        self.target = Target.objects.create(kind=Target.Kind.DOMAIN, value="example.co.uk")
+        dns = mock.patch("scanners.netguard.resolve_host", return_value=["93.184.216.34"])
+        dns.start()
+        self.addCleanup(dns.stop)
+
+    def _scan(self, slug):
+        return Scan.objects.create(target=self.target, scanner=slug, user=self.user)
+
+    @override_settings(BROWSER_SCANS="remote")
+    def test_remote_mode_runs_browser_scanners_on_the_service(self):
+        remote_result = ScanResult(
+            findings=[FindingData(severity="medium", title="Tracker before consent",
+                                  evidence={"url": "https://t.example/?email=jane@example.com"})],
+            checks_run=["tracker-requests"],
+            checks_skipped=[{"check": "other-pages", "reason": "only the home page"}],
+        )
+        scan = self._scan("privacy-trackers")
+        with mock.patch("apps.browserd.client.run_remote", return_value=remote_result) as remote, \
+                mock.patch("scanners.privacy_trackers.PrivacyTrackersScanner.run",
+                           side_effect=AssertionError("must not run locally")):
+            outcome = tasks.run_scan(str(scan.id))
+        remote.assert_called_once()
+        self.assertEqual(remote.call_args.args[0], "privacy-trackers")
+        self.assertEqual(remote.call_args.args[1].value, "example.co.uk")
+        scan.refresh_from_db()
+        self.assertEqual(outcome["status"], "succeeded")
+        self.assertEqual(scan.coverage["checks_run"], ["tracker-requests"])
+        finding = Finding.objects.get(scan=scan)
+        # Redaction still happens in the worker, after the service answered.
+        self.assertNotIn("jane@example.com", str(finding.evidence))
+
+    @override_settings(BROWSER_SCANS="remote")
+    def test_remote_mode_keeps_other_scanners_local(self):
+        scan = self._scan("http-headers")
+        with mock.patch("apps.browserd.client.run_remote",
+                        side_effect=AssertionError("must not be remote")), \
+                mock.patch("scanners.http_headers.HttpHeadersScanner.run",
+                           return_value=ScanResult(checks_run=["referrer-policy"])) as local:
+            tasks.run_scan(str(scan.id))
+        local.assert_called_once()
 
     @override_settings(BROWSER_SCANS="local")
-    def test_enqueue_in_local_mode(self):
-        scan_id, delay, apply_async = self._enqueue("privacy-consent")
-        delay.assert_called_once_with(scan_id)
-        apply_async.assert_not_called()
+    def test_local_mode_runs_browser_scanners_here(self):
+        scan = self._scan("privacy-consent")
+        with mock.patch("apps.browserd.client.run_remote",
+                        side_effect=AssertionError("must not be remote")), \
+                mock.patch("scanners.privacy_consent.PrivacyConsentScanner.run",
+                           return_value=ScanResult(checks_run=["first-visit"])) as local:
+            tasks.run_scan(str(scan.id))
+        local.assert_called_once()
 
 
 @override_settings(SCAN_ALLOW_PRIVATE_TARGETS=False, BROWSER_SCANS="off")
@@ -165,8 +195,8 @@ class WebsiteTests(DomainTestCase):
         self.assertTrue(started)
         self.assertFalse(BROWSER_SLUGS & started)
 
-    @override_settings(BROWSER_SCANS="queue")
-    def test_quick_check_includes_browser_checks_in_queue_mode(self):
+    @override_settings(BROWSER_SCANS="remote")
+    def test_quick_check_includes_browser_checks_in_remote_mode(self):
         self.assertTrue(BROWSER_SLUGS <= set(dom.passive_domain_scanners()))
 
 
@@ -176,5 +206,5 @@ class PublicCheckTests(TestCase):
             slugs = set(public_service.passive_slugs())
             self.assertTrue(slugs)
             self.assertFalse(BROWSER_SLUGS & slugs)
-        with override_settings(BROWSER_SCANS="queue"):
+        with override_settings(BROWSER_SCANS="remote"):
             self.assertTrue(BROWSER_SLUGS <= set(public_service.passive_slugs()))

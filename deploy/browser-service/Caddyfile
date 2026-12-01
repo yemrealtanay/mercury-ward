@@ -1,0 +1,29 @@
+# HTTPS for the browser service (docs/deploy-browser-service.md).
+# BROWSER_HOST and ACME_EMAIL come from .env.
+
+{
+	email {$ACME_EMAIL}
+}
+
+{$BROWSER_HOST} {
+	# A scan request is a few hundred bytes; the service refuses more than 16 KB.
+	request_body {
+		max_size 32KB
+	}
+
+	@service path /v1/scan /healthz
+	handle @service {
+		reverse_proxy browser-service:8000
+	}
+
+	# Nothing else exists here.
+	handle {
+		respond 404
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		-Server
+	}
+}

@@ -1,0 +1,74 @@
+# The browser service: runs the three browser checks (privacy-trackers,
+# privacy-consent, privacy-data-leaks) for the Railway worker, which cannot run
+# Chromium with its sandbox. The worker sends each browser check here over
+# HTTPS (BROWSER_SCANS=remote) and stores the answer itself. This server has
+# no database, no Redis and no queue. Guide: docs/deploy-browser-service.md
+#
+#   cd /opt/mercury-ward/deploy/browser-service
+#   cp browser-service.env.example .env   # then fill it in
+#   docker compose up -d --build
+
+name: mercuryward-browser
+
+services:
+  browser-service:
+    build:
+      context: ../..
+      args:
+        # The full image: Chrome Headless Shell, checksum-verified (amd64 only).
+        MW_IMAGE_VARIANT: full
+    image: mercuryward-browser:local
+    command: ["sh", "/app/docker/start.sh", "browser-service"]
+    env_file: .env
+    environment:
+      # Fixed here so a copied variable cannot change them.
+      MW_ROLE: browser-service
+      BROWSER_SCANS: local
+      ACTIVE_SCANS_ENABLED: "False"
+      SCAN_ALLOW_PRIVATE_TARGETS: "False"
+      LAB_TARGETS: ""
+      PORT: "8000"
+    # Chromium's sandbox needs user namespaces, which Docker's default seccomp
+    # profile blocks. This profile is Docker's default plus clone/unshare/setns.
+    # The scanners never run Chromium without its sandbox.
+    security_opt:
+      - seccomp=../../docker/chromium-seccomp.json
+    # Reached only by Caddy on this compose network; no port on the host.
+    expose:
+      - "8000"
+    # Chromium uses shared memory; Docker's default 64 MB is too small for
+    # large pages.
+    shm_size: "512m"
+    mem_limit: "1600m"
+    init: true
+    restart: unless-stopped
+    logging: &logging
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  # HTTPS in front of the service: a Let's Encrypt certificate for
+  # BROWSER_HOST, obtained and renewed by Caddy. Only /v1/scan and /healthz
+  # are passed on; see Caddyfile.
+  caddy:
+    image: caddy:2.8.4-alpine
+    # Only what Caddy needs; it never sees the token or the secret key.
+    environment:
+      BROWSER_HOST: ${BROWSER_HOST:?set BROWSER_HOST in .env}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - browser-service
+    restart: unless-stopped
+    logging: *logging
+
+volumes:
+  caddy-data:
+  caddy-config:

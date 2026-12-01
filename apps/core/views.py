@@ -1,5 +1,6 @@
 import os
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from django.conf import settings
 from django.http import Http404, JsonResponse
@@ -95,8 +96,10 @@ def client_ip_diag(request):
         ("Image", os.environ.get("MW_IMAGE_VARIANT", "unknown")),
         ("Browser installed", "yes" if _browser_installed() else "no"),
         ("Browser checks (BROWSER_SCANS)", {
-            "local": "local (in this worker)",
-            "queue": f"queue ({settings.BROWSER_QUEUE}, separate browser worker)",
+            "local": "local (in the worker)",
+            "remote": "remote (browser service at "
+                      f"{urlsplit(settings.BROWSER_REMOTE_URL).hostname or 'URL not set'}, "
+                      f"token {'set' if settings.BROWSER_REMOTE_TOKEN else 'not set'})",
             "off": "off (not offered)",
         }.get(settings.BROWSER_SCANS, settings.BROWSER_SCANS)),
         ("DEBUG", "on" if settings.DEBUG else "off"),

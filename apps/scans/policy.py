@@ -42,7 +42,7 @@ BROWSER_SCANS_OFF_REASON = (
 
 
 def browser_scans_mode() -> str:
-    """``"local"``, ``"queue"`` or ``"off"`` (settings.BROWSER_SCANS)."""
+    """``"local"``, ``"remote"`` or ``"off"`` (settings.BROWSER_SCANS)."""
     return str(getattr(settings, "BROWSER_SCANS", "local") or "local").strip().lower()
 
 

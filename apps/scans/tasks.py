@@ -9,7 +9,6 @@ from __future__ import annotations
 import logging
 
 from celery import shared_task
-from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
@@ -32,6 +31,20 @@ def _truncate(text: str, limit: int = MAX_ERROR_LENGTH) -> str:
     if len(text) <= limit:
         return text
     return text[: limit - 1] + "\u2026"
+
+
+def run_scanner(scanner, scan: Scan):
+    """``scanner.run()`` here, or on the browser service for a browser scanner.
+
+    With ``BROWSER_SCANS="remote"`` a browser scanner (``uses_browser``) runs on
+    the browser service (:mod:`apps.browserd`); its answer comes back as the
+    same ``ScanResult`` or exception, so everything around it is unchanged.
+    """
+    if uses_browser(scanner) and browser_scans_mode() == "remote":
+        from apps.browserd.client import run_remote
+
+        return run_remote(scanner.slug, scan.target)
+    return scanner.run(scan.target, scan=scan)
 
 
 def _fail(scan: Scan, message: str) -> None:
@@ -104,7 +117,7 @@ def run_scan(scan_id: str) -> dict:
         # S2-04: the one mandatory redaction point. Everything the scanner
         # returned is redacted here, before anything is written, so no
         # scanner can skip it and no scanner has to remember it.
-        result = redact_scan_result(scanner.run(scan.target, scan=scan))
+        result = redact_scan_result(run_scanner(scanner, scan))
 
         with transaction.atomic():
             Finding.objects.bulk_create(
@@ -181,39 +194,19 @@ def mark_enqueue_failed(scan: Scan, exc: BaseException) -> None:
     _fail(scan, f"Could not enqueue scan: {type(exc).__name__}: {exc}")
 
 
-def scan_queue(slug: str):
-    """The Celery queue for a scan of ``slug``, or ``None`` for the default queue.
-
-    With ``BROWSER_SCANS="queue"`` the browser scanners go to
-    ``settings.BROWSER_QUEUE``, which only the separate browser worker serves
-    (``docker/start.sh browser-worker``); everything else, and every scanner in
-    the other modes, uses the default queue of the normal worker.
-    """
-    if browser_scans_mode() != "queue" or not scanners.has(slug):
-        return None
-    if not uses_browser(scanners.get(slug)):
-        return None
-    return settings.BROWSER_QUEUE
-
-
 def enqueue_scan(scan: Scan) -> None:
     """Hand ``scan`` to the Celery worker once the surrounding transaction commits.
 
     Sending inside an open transaction would let the worker look for a row it
     cannot see yet (or one that is later rolled back). Outside a transaction
     (autocommit, the API's normal case) the task is sent immediately, and a
-    broker error is recorded on the scan and re-raised to the caller. Browser
-    scanners may go to their own queue (:func:`scan_queue`).
+    broker error is recorded on the scan and re-raised to the caller.
     """
     scan_id = str(scan.id)
-    queue = scan_queue(scan.scanner)
 
     def _send() -> None:
         try:
-            if queue:
-                run_scan.apply_async((scan_id,), queue=queue)
-            else:
-                run_scan.delay(scan_id)
+            run_scan.delay(scan_id)
         except Exception as exc:
             mark_enqueue_failed(scan, exc)
             raise

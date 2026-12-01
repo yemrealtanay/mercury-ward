@@ -173,7 +173,8 @@ secret value to the Mercury Ward team.
 | `WEB_HSTS_SECONDS` | all three (shared) | `3600` for the first week, then delete it (the default is one year). Browsers remember HSTS; a short value first keeps a mistake easy to undo. | no |
 | `WEB_HSTS_INCLUDE_SUBDOMAINS` | all three (shared) | `True` (covers only names under `app.mercuryward.co.uk`) | no |
 | `ACTIVE_SCANS_ENABLED` | all three (shared) | `False`. Stays `False` until written approval. | no |
-| `BROWSER_SCANS` | all three (shared) | leave unset (= `off` in the browser-free image: the browser checks are not offered). `queue` only with a separate browser worker, see [Browser checks](#browser-checks-optional-separate-server). | no |
+| `BROWSER_SCANS` | all three (shared) | leave unset (= `off` in the browser-free image: the browser checks are not offered). `remote` only with the browser service, see [Browser checks](#browser-checks-optional-separate-server). | no |
+| `BROWSER_REMOTE_URL`, `BROWSER_REMOTE_TOKEN` | worker | only with `BROWSER_SCANS=remote`: the browser service's `https://` address and the shared secret | token: **yes, sealed** |
 | `WEB_TRUSTED_PROXY_HOPS` | all three (shared) | `0` until step 10 says otherwise | no |
 | `DIAG_CLIENT_IP_ENABLED` | web | `True` only during steps 9–10, then `False` | no |
 | `SENDGRID_API_KEY` | all three (shared) | V1's SendGrid API key | **yes, sealed** |
@@ -331,24 +332,18 @@ visitors share one counter for the per-address limits).
 
 ## Browser checks (optional, separate server)
 
-Step-by-step guide: [deploy-browser-worker.md](deploy-browser-worker.md).
+Step-by-step guide: [deploy-browser-service.md](deploy-browser-service.md).
 
 The three browser checks need Chromium with its sandbox, which Railway does
-not allow. They can run on a separate server that does (a small VM, for
-example on AWS EC2, x86/amd64 because Chrome for Testing has no Linux arm64
-build):
+not allow. A small server that does (for example AWS EC2, x86/amd64) runs the
+**browser service**; the Railway worker sends it each browser check over
+signed HTTPS and stores the answer itself. The queue and the other checks do
+not change, and the service never connects to Postgres or Redis.
 
-- `BROWSER_SCANS=queue` on **every** service (web, worker, beat) and on the
-  browser worker. The website then offers the browser checks again and sends
-  them to the Celery queue `BROWSER_QUEUE` (default `browser`); the Railway
-  worker never takes them.
-- The browser worker runs the **full** image (`MW_IMAGE_VARIANT=full`) with
-  `sh /app/docker/start.sh browser-worker` and the seccomp profile
-  `docker/chromium-seccomp.json`, and needs the same `SECRET_KEY`,
-  `DATABASE_URL`, `REDIS_URL` and other values as the worker.
-- Switch to `queue` only after the browser worker answers; otherwise the
-  browser checks wait in the queue and are marked failed after
-  `SCAN_STUCK_QUEUED_MINUTES`.
+- `BROWSER_SCANS=remote` on web, worker and beat (shared).
+- On the worker: `BROWSER_REMOTE_URL=https://browser.mercuryward.co.uk` and
+  `BROWSER_REMOTE_TOKEN` (sealed; the same secret as on the service).
+- Switch to `remote` only after `https://<service>/healthz` answers.
 
 Until then leave `BROWSER_SCANS` unset (`off` in the browser-free image).
 

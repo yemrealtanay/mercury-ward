@@ -181,8 +181,8 @@ One `Dockerfile` builds two images: **full** (with the browser, for development 
 **app** (browser-free, for hosts that do not allow Chromium's sandbox). The production setup
 on Railway (web, worker, beat, PostgreSQL, Redis) is described step by step in
 [docs/deploy-railway.md](docs/deploy-railway.md), including every environment variable.
-The browser checks can run on a separate small server:
-[docs/deploy-browser-worker.md](docs/deploy-browser-worker.md).
+The browser checks can run on a separate small server, called by the worker over signed HTTPS:
+[docs/deploy-browser-service.md](docs/deploy-browser-service.md).
 All variables are listed with safe defaults in [`.env.example`](.env.example).
 
 ## Contributing

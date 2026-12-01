@@ -6,8 +6,8 @@
 #   sh /app/docker/start.sh web       gunicorn on $PORT (default 8000)
 #   sh /app/docker/start.sh worker    celery worker
 #   sh /app/docker/start.sh beat      celery beat (run exactly ONE)
-#   sh /app/docker/start.sh browser-worker  celery worker for the browser queue only
-#                                    (BROWSER_SCANS=queue; full image, seccomp profile)
+#   sh /app/docker/start.sh browser-service  the browser service (apps/browserd) on $PORT;
+#                                     full image + Chromium seccomp profile, own server
 #   sh /app/docker/start.sh predeploy deploy checks, then database migrations
 #
 # The role can also come from MW_PROCESS when no argument is given.
@@ -33,16 +33,18 @@ case "$role" in
             --concurrency "${CELERY_CONCURRENCY:-2}" \
             --max-tasks-per-child "${CELERY_MAX_TASKS_PER_CHILD:-50}"
         ;;
-    browser-worker)
-        # Only the browser scanners (BROWSER_SCANS=queue sends them to
-        # BROWSER_QUEUE). Needs the full image and Chromium's seccomp profile
-        # (docker/chromium-seccomp.json); without it the scanners refuse, they
-        # never run Chromium unsandboxed. One page at a time by default.
-        exec celery -A mercuryward worker --loglevel=info \
-            --queues "${BROWSER_QUEUE:-browser}" \
-            --hostname "browser@%h" \
-            --concurrency "${CELERY_BROWSER_CONCURRENCY:-1}" \
-            --max-tasks-per-child "${CELERY_MAX_TASKS_PER_CHILD:-50}"
+    browser-service)
+        # Runs the browser scanners for a worker with BROWSER_SCANS=remote
+        # (docs/deploy-browser-service.md). Serves only /healthz and the signed
+        # /v1/scan endpoint; no database, no Redis. One scan per process; the
+        # timeout is above the worker's BROWSER_REMOTE_TIMEOUT (240 s).
+        export MW_ROLE=browser-service
+        exec gunicorn mercuryward.wsgi:application \
+            --bind "0.0.0.0:${PORT:-8000}" \
+            --workers "${BROWSER_SERVICE_WORKERS:-2}" \
+            --timeout "${BROWSER_SERVICE_TIMEOUT:-300}" \
+            --graceful-timeout 60 \
+            --max-requests 200 --max-requests-jitter 20
         ;;
     beat)
         # The schedule file is only a cache of last run times; it may be lost
@@ -59,7 +61,7 @@ case "$role" in
         exec python manage.py ensure_superuser
         ;;
     *)
-        echo "unknown role: $role (web, worker, browser-worker, beat, predeploy)" >&2
+        echo "unknown role: $role (web, worker, beat, predeploy, browser-service)" >&2
         exit 2
         ;;
 esac

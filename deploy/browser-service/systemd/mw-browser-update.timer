@@ -1,5 +1,5 @@
 [Unit]
-Description=Check origin/main for the Mercury Ward browser worker every 10 minutes
+Description=Check origin/main for the Mercury Ward browser service every 10 minutes
 
 [Timer]
 OnBootSec=2min

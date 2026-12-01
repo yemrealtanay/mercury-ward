@@ -26,7 +26,8 @@ BASE_ENV = {
     "WEB_EMAIL_BACKEND": "", "SENDGRID_API_KEY": "", "SENDGRID_API_URL": "", "MAIL_FROM": "",
     "WEB_DEFAULT_FROM_EMAIL": "", "DIAG_CLIENT_IP_ENABLED": "", "DATABASE_URL": "",
     "REDIS_URL": "", "WEB_CACHE_URL": "", "MW_IMAGE_VARIANT": "",
-    "PUBLIC_SCAN_REQUIRE_EMAIL_CONFIRMATION": "", "BROWSER_SCANS": "", "BROWSER_QUEUE": "",
+    "PUBLIC_SCAN_REQUIRE_EMAIL_CONFIRMATION": "", "BROWSER_SCANS": "", "BROWSER_REMOTE_URL": "",
+    "BROWSER_REMOTE_TOKEN": "", "MW_ROLE": "",
 }
 
 PRODUCTION = {
@@ -58,7 +59,8 @@ print(json.dumps({
     "ssl_redirect": s.SECURE_SSL_REDIRECT,
     "proxy_header": list(s.SECURE_PROXY_SSL_HEADER or []),
     "browser_scans": s.BROWSER_SCANS,
-    "browser_queue": s.BROWSER_QUEUE,
+    "browser_remote_url": s.BROWSER_REMOTE_URL,
+    "root_urlconf": s.ROOT_URLCONF,
 }))
 """
 
@@ -100,15 +102,31 @@ class ProductionSettingsTests(SimpleTestCase):
         self.assertEqual(self.load(**PRODUCTION, MW_IMAGE_VARIANT="full")["browser_scans"], "local")
         self.assertEqual(self.load(**PRODUCTION)["browser_scans"], "local")
 
-    def test_browser_scans_queue_mode(self):
-        loaded = self.load(**PRODUCTION, MW_IMAGE_VARIANT="app", BROWSER_SCANS="Queue")
-        self.assertEqual((loaded["browser_scans"], loaded["browser_queue"]), ("queue", "browser"))
-        loaded = self.load(**PRODUCTION, BROWSER_SCANS="queue", BROWSER_QUEUE="chromium")
-        self.assertEqual(loaded["browser_queue"], "chromium")
+    def test_browser_scans_remote_mode(self):
+        loaded = self.load(**PRODUCTION, MW_IMAGE_VARIANT="app", BROWSER_SCANS="Remote",
+                           BROWSER_REMOTE_URL="https://browser.example.com/",
+                           BROWSER_REMOTE_TOKEN="r" * 40)
+        self.assertEqual(loaded["browser_scans"], "remote")
+        self.assertEqual(loaded["browser_remote_url"], "https://browser.example.com")
+        self.assertEqual(loaded["root_urlconf"], "mercuryward.urls")
+
+    def test_browser_remote_url_must_be_https_and_token_long(self):
+        self.assert_refused("BROWSER_REMOTE_URL must start with https://",
+                            **PRODUCTION, BROWSER_REMOTE_URL="http://browser.example.com")
+        self.assert_refused("BROWSER_REMOTE_TOKEN must be at least 32 characters",
+                            **PRODUCTION, BROWSER_REMOTE_TOKEN="short")
 
     def test_unknown_browser_scans_value_is_refused(self):
-        self.assert_refused('BROWSER_SCANS must be "local", "queue" or "off"',
-                            **PRODUCTION, BROWSER_SCANS="remote")
+        self.assert_refused('BROWSER_SCANS must be "local", "remote" or "off"',
+                            **PRODUCTION, BROWSER_SCANS="queue")
+
+    def test_browser_service_role_serves_only_its_urls(self):
+        self.assert_refused("the browser service needs BROWSER_REMOTE_TOKEN",
+                            **PRODUCTION, MW_ROLE="browser-service")
+        loaded = self.load(**PRODUCTION, MW_ROLE="browser-service",
+                           BROWSER_REMOTE_TOKEN="r" * 40, MW_IMAGE_VARIANT="full")
+        self.assertEqual(loaded["root_urlconf"], "apps.browserd.urls")
+        self.assertEqual(loaded["browser_scans"], "local")
 
     def test_missing_secret_key_is_refused(self):
         self.assert_refused("SECRET_KEY must be set", **{**PRODUCTION, "SECRET_KEY": ""})

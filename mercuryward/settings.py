@@ -263,20 +263,40 @@ ACTIVE_SCANS_ENABLED = _env_bool('ACTIVE_SCANS_ENABLED', False)
 # Where the browser-based scanners (privacy-trackers, privacy-consent,
 # privacy-data-leaks; ``uses_browser = True``) run. They need Chromium with
 # its sandbox, which needs a seccomp profile some hosts (Railway) do not allow.
-#   local  run in the normal worker (default with the full image: local
-#          development, the lab and CI)
-#   queue  sent to the Celery queue BROWSER_QUEUE, served by a separate
-#          browser worker on a host that allows the profile
-#          (`docker/start.sh browser-worker`); the normal worker never takes them
-#   off    not offered: they cannot be started, the quick check and the public
-#          check leave them out (default in the browser-free image, i.e. Railway)
-# Every process of one deployment must use the same value.
+#   local   in this worker (default with the full image: local development,
+#           the lab and CI)
+#   remote  the worker asks the browser service (apps/browserd, its own server
+#           with the full image and the seccomp profile) over HTTPS to run the
+#           scanner, then stores the result as usual. The browser service never
+#           connects to the database or Redis. Needs BROWSER_REMOTE_URL and
+#           BROWSER_REMOTE_TOKEN on the worker.
+#   off     not offered: they cannot be started, the quick check and the public
+#           check leave them out (default in the browser-free image, i.e. Railway)
+# Every service of one deployment (web, worker, beat) uses the same value.
 BROWSER_SCANS = os.environ.get('BROWSER_SCANS', '').strip().lower() or (
     'off' if os.environ.get('MW_IMAGE_VARIANT', '').strip().lower() == 'app' else 'local'
 )
-if BROWSER_SCANS not in ('local', 'queue', 'off'):
-    raise ImproperlyConfigured('BROWSER_SCANS must be "local", "queue" or "off"')
-BROWSER_QUEUE = os.environ.get('BROWSER_QUEUE', '').strip() or 'browser'
+if BROWSER_SCANS not in ('local', 'remote', 'off'):
+    raise ImproperlyConfigured('BROWSER_SCANS must be "local", "remote" or "off"')
+# The browser service: its https:// base URL (worker side) and the shared
+# secret both sides sign and check every request with (at least 32 characters;
+# make one with python -c "import secrets; print(secrets.token_urlsafe(48))").
+BROWSER_REMOTE_URL = os.environ.get('BROWSER_REMOTE_URL', '').strip().rstrip('/')
+if BROWSER_REMOTE_URL and not (BROWSER_REMOTE_URL.startswith('https://') or DEBUG):
+    raise ImproperlyConfigured('BROWSER_REMOTE_URL must start with https://')
+BROWSER_REMOTE_TOKEN = os.environ.get('BROWSER_REMOTE_TOKEN', '').strip()
+if BROWSER_REMOTE_TOKEN and len(BROWSER_REMOTE_TOKEN) < 32:
+    raise ImproperlyConfigured('BROWSER_REMOTE_TOKEN must be at least 32 characters')
+# Seconds the worker waits for one browser scan; below the Celery soft limit.
+BROWSER_REMOTE_TIMEOUT = int(os.environ.get('BROWSER_REMOTE_TIMEOUT', '240'))
+
+# MW_ROLE=browser-service: this process is the browser service (apps/browserd)
+# and serves only /healthz and its signed endpoint, nothing of the website.
+MW_ROLE = os.environ.get('MW_ROLE', '').strip().lower()
+if MW_ROLE == 'browser-service':
+    if len(BROWSER_REMOTE_TOKEN) < 32:
+        raise ImproperlyConfigured('the browser service needs BROWSER_REMOTE_TOKEN')
+    ROOT_URLCONF = 'apps.browserd.urls'
 
 # Block scans of private, loopback, link-local and other non-public addresses
 # (SSRF protection). Only set True locally to scan a lab target such as

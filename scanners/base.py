@@ -110,8 +110,8 @@ class BaseScanner(abc.ABC):
     #: verified. Passive scanners (default) may run on any public target.
     is_active: bool = False
     #: Browser scanners load the page in Chromium (scanners/browser.py). Where
-    #: they run is set by BROWSER_SCANS (settings): in the normal worker, on a
-    #: separate browser queue, or nowhere.
+    #: they run is set by BROWSER_SCANS (settings): in the worker, on the
+    #: browser service (apps/browserd), or nowhere.
     uses_browser: bool = False
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
