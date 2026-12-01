@@ -14,7 +14,6 @@ from django.contrib import admin
 from django.contrib.admin.forms import AdminAuthenticationForm
 from django.contrib.auth import REDIRECT_FIELD_NAME
 from django.contrib.auth import views as auth_views
-from django.contrib.auth.decorators import login_required
 from django.forms.utils import ErrorDict
 from django.http import HttpResponseRedirect
 from django.shortcuts import render
@@ -142,8 +141,14 @@ class LogoutView(auth_views.LogoutView):
     """POST only (Django 5): a link or an image on another site cannot log users out."""
 
 
-@login_required
 def home(request):
+    """The dashboard for signed-in users; everyone else gets the public check page.
+
+    ``/`` is the address people type, so visitors land on the public check
+    (``/check/``) instead of a sign-in form. The team signs in at ``/login/``.
+    """
+    if not request.user.is_authenticated:
+        return HttpResponseRedirect(reverse("public:check"))
     user = request.user
     context = {
         "active": "home",

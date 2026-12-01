@@ -4,21 +4,77 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="same-origin">
+  <meta name="theme-color" content="#060509">
   <title>{% block title %}Website check{% endblock %} · Mercury Ward</title>
+  <meta name="description" content="Mercury Ward is a free, open-source data privacy and website security awareness initiative for the UK estate agency industry. Built by Iceberg Digital as part of Iceberg X.">
   <link rel="icon" type="image/svg+xml" href="{% static 'web/img/mark.svg' %}">
   <link rel="stylesheet" href="{% static 'public/css/public.css' %}">
 </head>
-<body>
-  <header class="pub-header">
-    <a class="pub-brand" href="{% url 'public:check' %}">Mercury Ward</a>
+<body class="{% block body_class %}pub-page{% endblock %}">
+  {# Reusable symbols. No inline styles (CSP): hidden through the pub-defs class. #}
+  <svg class="pub-defs" width="0" height="0" aria-hidden="true" focusable="false">
+    <defs>
+      <linearGradient id="mw-grad" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#ff4fa6"/>
+        <stop offset="1" stop-color="#d0126f"/>
+      </linearGradient>
+      <symbol id="iceberg-peak" viewBox="0 0 110 100">
+        <polygon points="55,0 110,100 84,100 55,46 26,100 0,100" fill="#e6197d"/>
+      </symbol>
+      <symbol id="mw-mark" viewBox="0 0 120 138">
+        <path d="M60 3 L114 21 V64 C114 99 91 123 60 135 C29 123 6 99 6 64 V21 Z"
+              fill="rgba(230,25,125,0.07)" stroke="url(#mw-grad)" stroke-width="5" stroke-linejoin="round"/>
+        <path d="M60 15 L102 29.5 V64 C102 92 84 111 60 121.5 C36 111 18 92 18 64 V29.5 Z"
+              fill="none" stroke="rgba(255,79,166,0.28)" stroke-width="1.5" stroke-linejoin="round"/>
+        <polygon points="60,36 95,98 79,98 60,64 41,98 25,98" fill="url(#mw-grad)"/>
+        <circle cx="60" cy="26" r="3.2" fill="#ffd2e7"/>
+      </symbol>
+    </defs>
+  </svg>
+
+  <header class="topbar">
+    <div class="wrap">
+      <a class="brand-mini" href="{% url 'public:check' %}" aria-label="Mercury Ward">
+        <svg aria-hidden="true"><use href="#mw-mark"/></svg>
+        <span>Mercury Ward</span>
+      </a>
+      <a class="initiative" href="#built-by">
+        <svg aria-hidden="true"><use href="#iceberg-peak"/></svg>
+        <span><span class="long">An </span><b>Iceberg X</b><span class="long"> initiative</span></span>
+      </a>
+    </div>
   </header>
-  <main id="main" class="pub-main">
-    {% block content %}{% endblock %}
-  </main>
-  <footer class="pub-footer">
-    <p>Mercury Ward is an open-source (MIT) initiative of the Iceberg X Cyber Security Team, by Iceberg Digital.
-      It is an automated check, not a penetration test, and not legal advice.</p>
-    <p><a href="{% url 'public:privacy' %}">Privacy notice</a></p>
+
+  {% block page %}
+  <div class="pub-shell">
+    <div class="hero-bg" aria-hidden="true"><div class="base"></div><div class="grain"></div></div>
+    <main id="main" class="pub-main">
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+  {% endblock %}
+
+  <footer id="built-by">
+    <div class="wrap">
+      <div class="builtby">
+        <div class="label">Designed &amp; built by</div>
+        <div class="iceberg-lockup" aria-label="Iceberg Digital, elevating human potential">
+          <svg aria-hidden="true"><use href="#iceberg-peak"/></svg>
+          <div class="name">ICEBERG</div>
+          <div class="tag">Elevating human potential</div>
+        </div>
+        <p class="about">Mercury Ward is an open-source (MIT) <b>Iceberg X</b> initiative by the Iceberg X
+          Cyber Security Team at <b>Iceberg Digital</b>, giving back to the industry we work alongside
+          every day.</p>
+      </div>
+
+      <div class="legal">
+        <span>© {% now "Y" %} Iceberg Digital. Mercury Ward is an Iceberg X project.</span>
+        <span>An automated check, not a penetration test, and not legal advice.</span>
+        <span class="legal-links"><a href="{% url 'public:privacy' %}">Privacy notice</a>
+          <a href="{% url 'web:login' %}">Team sign-in</a></span>
+      </div>
+    </div>
   </footer>
 </body>
 </html>

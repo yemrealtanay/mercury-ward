@@ -128,7 +128,8 @@ class FormPageTests(PublicTestCase):
         self.assertIn("Iceberg's legal review", html)
 
     def test_dashboard_for_logged_in_users_is_unchanged(self):
-        self.assertEqual(self.client.get("/").status_code, 302)  # anonymous: to login
+        # Anonymous visitors of / get the public check page, not a sign-in form.
+        self.assertRedirects(self.client.get("/"), reverse("public:check"))
         user = get_user_model().objects.create_user("nuri", password="x" * 20)
         self.client.force_login(user)
         response = self.client.get("/")

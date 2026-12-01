@@ -54,7 +54,7 @@ class OwnHeadersPassOwnScannerTests(WebTestCase):
             self.assert_clean(reverse(name))
 
     def test_redirect_and_healthz_and_api_are_clean(self):
-        self.assert_clean(reverse("web:home"))  # 302 to login
+        self.assert_clean(reverse("web:home"))  # 302 to the public check
         self.assert_clean("/healthz")
 
     def test_expected_header_values(self):
