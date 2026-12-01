@@ -16,6 +16,9 @@ Local lab only: hostnames in ``settings.LAB_TARGETS`` (e.g. ``juice-shop``)
 count as verified for any logged-in user, but only while
 SCAN_ALLOW_PRIVATE_TARGETS is on, only for single-label names, and (with
 ``recheck_dns``) only if they resolve to internal addresses.
+
+Browser scanners (``uses_browser``) are refused while ``BROWSER_SCANS`` is
+``"off"`` (the browser-free image on Railway), with a plain reason.
 """
 
 from __future__ import annotations
@@ -29,6 +32,28 @@ from .models import DomainVerification, Target, normalize_hostname
 
 class ScanNotAllowed(Exception):
     """Raised when policy forbids running a scanner against a target."""
+
+
+#: Shown when a browser scanner is refused because BROWSER_SCANS is "off".
+BROWSER_SCANS_OFF_REASON = (
+    "This check loads the website in our test browser, which this service does not "
+    "run at the moment."
+)
+
+
+def browser_scans_mode() -> str:
+    """``"local"``, ``"queue"`` or ``"off"`` (settings.BROWSER_SCANS)."""
+    return str(getattr(settings, "BROWSER_SCANS", "local") or "local").strip().lower()
+
+
+def browser_scans_available() -> bool:
+    """True when the browser scanners can run on this deployment."""
+    return browser_scans_mode() != "off"
+
+
+def scanner_available(scanner) -> bool:
+    """False for a browser scanner (class or instance) while BROWSER_SCANS is off."""
+    return not getattr(scanner, "uses_browser", False) or browser_scans_available()
 
 
 def target_hostname(target) -> str:
@@ -78,6 +103,8 @@ def _assert_lab_target_internal(hostname: str, *, recheck_dns: bool) -> None:
 
 
 def assert_scan_allowed(scanner, target, user=None, *, recheck_dns: bool = False) -> None:
+    if not scanner_available(scanner):
+        raise ScanNotAllowed(BROWSER_SCANS_OFF_REASON)
     if not getattr(scanner, "is_active", False):
         return  # passive checks are allowed on any public target
     if not getattr(settings, "ACTIVE_SCANS_ENABLED", False):

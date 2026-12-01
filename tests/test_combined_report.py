@@ -180,7 +180,7 @@ class SingleScanReportsUnchangedTests(CombinedReportTestCase):
             render_report(self.browser, "business", "html")
 
 
-@override_settings(SCAN_ALLOW_PRIVATE_TARGETS=False)
+@override_settings(SCAN_ALLOW_PRIVATE_TARGETS=False, BROWSER_SCANS="local")
 class BrowserFreeImageTests(TestCase):
     """The browser checks really run in the browser-free image (no browser, no network)
     and the combined report says they were not carried out."""
