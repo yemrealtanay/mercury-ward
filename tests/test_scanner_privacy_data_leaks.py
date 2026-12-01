@@ -350,7 +350,7 @@ class RunTests(SimpleTestCase):
         self.assertFalse(PrivacyDataLeaksScanner.is_active)
 
 
-@override_settings(SCAN_ALLOW_PRIVATE_TARGETS=False)
+@override_settings(SCAN_ALLOW_PRIVATE_TARGETS=False, BROWSER_SCANS="local")
 class WorkerTests(TestCase):
     def test_stored_scan_contains_no_test_value(self):
         holder = {}

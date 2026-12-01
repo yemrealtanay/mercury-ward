@@ -173,6 +173,7 @@ secret value to the Mercury Ward team.
 | `WEB_HSTS_SECONDS` | all three (shared) | `3600` for the first week, then delete it (the default is one year). Browsers remember HSTS; a short value first keeps a mistake easy to undo. | no |
 | `WEB_HSTS_INCLUDE_SUBDOMAINS` | all three (shared) | `True` (covers only names under `app.mercuryward.co.uk`) | no |
 | `ACTIVE_SCANS_ENABLED` | all three (shared) | `False`. Stays `False` until written approval. | no |
+| `BROWSER_SCANS` | all three (shared) | leave unset (= `off` in the browser-free image: the browser checks are not offered). `queue` only with a separate browser worker, see [Browser checks](#browser-checks-optional-separate-server). | no |
 | `WEB_TRUSTED_PROXY_HOPS` | all three (shared) | `0` until step 10 says otherwise | no |
 | `DIAG_CLIENT_IP_ENABLED` | web | `True` only during steps 9–10, then `False` | no |
 | `SENDGRID_API_KEY` | all three (shared) | V1's SendGrid API key | **yes, sealed** |
@@ -284,10 +285,13 @@ Do these right after the first deploy, in this order.
    (for example `mercuryward.co.uk`) → *Quick check*. The scan must go from
    *Queued* to *Done* within a few minutes. This shows the worker runs
    checks.
-6. **Browser checks are skipped with a reason:** on the same domain start
-   *privacy-trackers*. It ends as *Failed*, and the business report says
-   these checks "need our test browser, which this service does not run at
-   the moment". That is the expected result on Railway.
+6. **Browser checks are not offered:** on the same domain page the three
+   browser checks (privacy-trackers, privacy-consent, privacy-data-leaks)
+   show a disabled *Run* button and "This check loads the website in our
+   test browser, which this service does not run at the moment". The quick
+   check and the public check leave them out. That is the expected result on
+   Railway (`BROWSER_SCANS` unset = `off` in the browser-free image); the
+   deployment check page shows *Browser checks: off*.
 7. **E-mail:** on a domain's verification panel use *Send to my web
    person* with your own address. The e-mail must arrive (from `MAIL_FROM`).
 
@@ -312,11 +316,39 @@ visitors share one counter for the per-address limits).
    - if your address is the **last** entry of `X-Forwarded-For`: set
      `WEB_TRUSTED_PROXY_HOPS=1`, reload the page and check that
      `client_ip()` now shows your address;
+   - if your address is the **second-to-last** entry, followed by one more
+     address (Railway's own proxy): set `WEB_TRUSTED_PROXY_HOPS=2`. This is
+     what the first Railway deployment showed on 2026-12-01 (`X-Forwarded-For:
+     <visitor>, <Railway proxy>`, `X-Real-IP: <visitor>`). Check once more
+     from a second network (for example a phone on mobile data): the list must
+     again end with one Railway address and `client_ip()` must show the
+     phone's address;
    - if `X-Forwarded-For` is missing and only `X-Real-IP` shows your
      address: keep `0`; the team adds support for that header in a
      follow-up change.
 4. **Switch the page off:** set `DIAG_CLIENT_IP_ENABLED=False` (or delete
    it). Check that `/ops/client-ip/` now says "page not found".
+
+## Browser checks (optional, separate server)
+
+The three browser checks need Chromium with its sandbox, which Railway does
+not allow. They can run on a separate server that does (a small VM, for
+example on AWS EC2, x86/amd64 because Chrome for Testing has no Linux arm64
+build):
+
+- `BROWSER_SCANS=queue` on **every** service (web, worker, beat) and on the
+  browser worker. The website then offers the browser checks again and sends
+  them to the Celery queue `BROWSER_QUEUE` (default `browser`); the Railway
+  worker never takes them.
+- The browser worker runs the **full** image (`MW_IMAGE_VARIANT=full`) with
+  `sh /app/docker/start.sh browser-worker` and the seccomp profile
+  `docker/chromium-seccomp.json`, and needs the same `SECRET_KEY`,
+  `DATABASE_URL`, `REDIS_URL` and other values as the worker.
+- Switch to `queue` only after the browser worker answers; otherwise the
+  browser checks wait in the queue and are marked failed after
+  `SCAN_STUCK_QUEUED_MINUTES`.
+
+Until then leave `BROWSER_SCANS` unset (`off` in the browser-free image).
 
 ## Active checks stay off
 

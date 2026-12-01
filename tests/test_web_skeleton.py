@@ -54,7 +54,7 @@ class OwnHeadersPassOwnScannerTests(WebTestCase):
             self.assert_clean(reverse(name))
 
     def test_redirect_and_healthz_and_api_are_clean(self):
-        self.assert_clean(reverse("web:home"))  # 302 to login
+        self.assert_clean(reverse("web:home"))  # 302 to the public check
         self.assert_clean("/healthz")
 
     def test_expected_header_values(self):
@@ -147,11 +147,17 @@ class NoInlineCodeTests(WebTestCase):
 
 class AccessTests(WebTestCase):
     def test_anonymous_users_are_sent_to_login(self):
-        for name in ["web:home", *MENU_PAGES]:
+        for name in MENU_PAGES:
             url = reverse(name)
             response = self.client.get(url)
             self.assertEqual(response.status_code, 302, name)
             self.assertEqual(response["Location"], f"{reverse('web:login')}?next={url}")
+
+    def test_anonymous_home_goes_to_the_public_check(self):
+        # / is the address people type: visitors get the public check, not a sign-in form.
+        response = self.client.get(reverse("web:home"))
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response["Location"], reverse("public:check"))
 
     def test_menu_is_shown_with_active_page(self):
         self.client.force_login(self.user)

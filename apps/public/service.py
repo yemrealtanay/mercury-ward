@@ -36,7 +36,7 @@ from django.utils import timezone
 
 from apps.core import ratelimit
 from apps.scans.models import AuditLog, Scan, Target
-from apps.scans.policy import ScanNotAllowed, assert_scan_allowed
+from apps.scans.policy import ScanNotAllowed, assert_scan_allowed, scanner_available
 from apps.scans.tasks import enqueue_scan
 from scanners.base import ScannerValidationError
 from scanners.registry import scanners
@@ -73,10 +73,15 @@ def operator(req: PublicScanRequest) -> str:
 
 
 def passive_slugs() -> List[str]:
-    """Every registered passive scanner that takes a domain."""
+    """Every registered passive scanner that takes a domain and can run here.
+
+    Browser scanners are left out while BROWSER_SCANS is "off", so a visitor's
+    report is not filled with checks that could never run.
+    """
     return sorted(
         cls.slug for cls in scanners.all()
         if not getattr(cls, "is_active", False) and "domain" in getattr(cls, "target_kinds", ())
+        and scanner_available(cls)
     )
 
 
