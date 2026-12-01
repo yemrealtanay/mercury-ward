@@ -1,4 +1,5 @@
-"""Background work of the web interface: PDF reports (W-04), monitoring (W-06)."""
+"""Background work of the web interface: PDF reports (W-04), monitoring (W-06),
+automatic ownership verification (W-07)."""
 
 from __future__ import annotations
 
@@ -63,3 +64,11 @@ def run_monitoring() -> dict:
     from . import monitoring
 
     return monitoring.run()
+
+
+@shared_task
+def run_auto_verify() -> dict:
+    """Look for pending verification records (W-07, :mod:`.autoverify`)."""
+    from . import autoverify
+
+    return autoverify.run_due()

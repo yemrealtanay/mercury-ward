@@ -447,6 +447,33 @@ minutes from `celery beat`).
 - Removing the website from the list removes its monitor; monitoring runs
   follow the 90-day retention.
 
+## Automatic ownership verification (W-07) — Done
+
+A pending verification is looked at automatically (`apps/web/autoverify.py`,
+task `apps.web.tasks.run_auto_verify` every 5 minutes from `celery beat`),
+so the user does not have to come back and press "check now".
+
+- **Starts** when the user starts a verification, gets a new code, sends the
+  record to their web person, or checks by hand without success; each start
+  resets the schedule. Only the web interface starts it (not the CLI).
+- **Back-off:** after 5, 10, 15, 30 minutes, 1, 2, 4, 8 hours, then every
+  12 hours, for 7 days; then it stops and the page says so.
+- **Same check as by hand:** `verification.check()` on the user's own row
+  (public-address test, exact token match, rotation-safe update), operator
+  `auto:<name>`. Failures that change nothing are not audited
+  (`audit_unchanged_failures=False`, new keyword, default unchanged), so the
+  audit log is not filled with "not there yet"; becoming verified and a
+  revocation are always audited.
+- **No double checks:** each check is claimed with a conditional UPDATE of
+  `next_check_at` before the DNS lookup; no lock is held during the lookup.
+- **E-mail:** one message to the account's own address when the automatic
+  check verified it (not when the user did it by hand), at most 10 a day per
+  address. It holds the hostname and what is now possible, never the token,
+  and says how to stop deeper checks (remove the record). Active checks are
+  still started only by the user.
+- `AutoVerify` holds only the schedule (no token, no DNS data) and is
+  deleted with its verification row.
+
 ## Planned (tracked in the project plan)
 
 - Audit log retention (24 months, D2).

@@ -123,3 +123,37 @@ class MonitorRun(models.Model):
 
     def __str__(self) -> str:
         return f"run of {self.monitor_id} at {self.started_at:%Y-%m-%d %H:%M} ({self.status})"
+
+
+class AutoVerify(models.Model):
+    """Automatic re-checks of a pending ownership verification (W-07).
+
+    Started when the user begins a verification, gets a new code, sends the
+    record to their web person or checks by hand without success; the
+    scheduler (:mod:`apps.web.autoverify`) then looks at the TXT record on
+    a back-off schedule for ``WINDOW`` and e-mails the account when it is
+    found. Holds no token and no DNS data, only the schedule.
+    """
+
+    class Outcome(models.TextChoices):
+        PENDING = "", "Checking"
+        VERIFIED = "verified", "Verified automatically"
+        VERIFIED_BY_HAND = "by_hand", "Verified"
+        EXPIRED = "expired", "Stopped checking"
+        STOPPED = "stopped", "Stopped"
+
+    verification = models.OneToOneField("scans.DomainVerification", on_delete=models.CASCADE,
+                                        related_name="auto_verify")
+    started_at = models.DateTimeField(default=timezone.now)
+    attempts = models.PositiveIntegerField(default=0)
+    next_check_at = models.DateTimeField(null=True, blank=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+    outcome = models.CharField(max_length=10, choices=Outcome.choices, blank=True,
+                               default=Outcome.PENDING)
+
+    class Meta:
+        indexes = [models.Index(fields=["finished_at", "next_check_at"],
+                                name="web_autoverify_due_idx")]
+
+    def __str__(self) -> str:
+        return f"auto-verify {self.verification_id} ({self.outcome or 'pending'})"

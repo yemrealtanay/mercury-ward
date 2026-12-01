@@ -135,6 +135,11 @@ CELERY_BEAT_SCHEDULE = {
         'task': 'apps.web.tasks.run_monitoring',
         'schedule': 15 * 60,
     },
+    # W-07: look for pending verification records (back-off in apps/web/autoverify.py).
+    'auto-verify': {
+        'task': 'apps.web.tasks.run_auto_verify',
+        'schedule': 5 * 60,
+    },
 }
 # Scans, findings, discovered assets and PDF reports are deleted after this
 # many days; the audit log keeps its own (longer) period.
