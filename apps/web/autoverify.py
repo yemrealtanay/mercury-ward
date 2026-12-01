@@ -138,7 +138,7 @@ def _notify(row: DomainVerification) -> None:
         "link": f"{base}{path}" if base else "",
     }
     message = EmailMessage(
-        subject=f"{row.hostname} is verified (Mercuryward)",
+        subject=f"{row.hostname} is verified (Mercury Ward)",
         body=render_to_string("web/email/verified.txt", context),
         from_email=getattr(settings, "DEFAULT_FROM_EMAIL", None),
         to=[recipient],
