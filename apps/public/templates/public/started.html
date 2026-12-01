@@ -1,8 +1,17 @@
 {% extends "public/base.html" %}
 {% block title %}Your check is running{% endblock %}
+{% block main_class %} pub-status{% endblock %}
 {% block content %}
+<svg class="mark" role="img" aria-label="Mercury Ward logo"><use href="#mw-mark"/></svg>
 <h1>Your check is running</h1>
-<p>We are running the passive checks now. You will get one e-mail with the results, usually
-  within a few minutes and at the latest after about {{ timeout_minutes }} minutes.</p>
-<p>You can close this page.</p>
+<p>We are running the passive checks now. You can close this page.</p>
+<div class="card">
+  <ol>
+    <li>You will get <b>one e-mail with the results</b>, usually within a few minutes.</li>
+    <li>At the latest it arrives after about <b>{{ timeout_minutes }} minutes</b>; checks that could
+      not finish by then are listed as not carried out.</li>
+    <li>Check your spam folder if nothing arrives.</li>
+  </ol>
+</div>
+<a class="back" href="{% url 'public:check' %}">&larr; Back to Mercury Ward</a>
 {% endblock %}
