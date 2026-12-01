@@ -1,156 +1,217 @@
-# Mercury Ward
+<p align="center">
+  <img src="apps/web/static/web/img/mark.svg" alt="Mercury Ward" width="88">
+</p>
 
-[![tests](https://github.com/platongoktug/mercuryward/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/platongoktug/mercuryward/actions/workflows/tests.yml)
+<h1 align="center">Mercury Ward</h1>
 
-Security scanning and reporting web app (monolith) by the Iceberg X Cyber Security Team.
+<p align="center">
+  <strong>Free, open-source website security and privacy checks for small businesses.</strong><br>
+  Plain-language reports for owners, technical reports for their web developers.
+</p>
 
-Stack: Python 3.12, Django 5.2, Celery + Redis, PostgreSQL, Docker.
+<p align="center">
+  <a href="https://github.com/yemrealtanay/mercury-ward/actions/workflows/tests.yml"><img src="https://github.com/yemrealtanay/mercury-ward/actions/workflows/tests.yml/badge.svg?branch=main" alt="tests"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-e6197d" alt="MIT licence"></a>
+  <img src="https://img.shields.io/badge/python-3.12-3776ab" alt="Python 3.12">
+  <img src="https://img.shields.io/badge/django-5.2-0c4b33" alt="Django 5.2">
+  <img src="https://img.shields.io/badge/status-beta-ffb547" alt="Beta">
+</p>
 
-## Local development (Windows + Docker Desktop)
+<p align="center">
+  <a href="https://app.mercuryward.co.uk/check/">Try the free check</a> ·
+  <a href="#quick-start">Run it locally</a> ·
+  <a href="docs/security-model.md">Security model</a> ·
+  <a href="#contributing">Contribute</a>
+</p>
 
-1. Copy the example env file:
+---
 
-   ```powershell
-   Copy-Item .env.example .env
-   ```
+Most small businesses (estate agencies, shops, local services) have no security team. Their
+website still collects some of the most personal data there is, and much of what it shares
+happens out of sight: in headers, cookies, third-party scripts and e-mail settings nobody
+reviews.
 
-2. Build and start everything (Docker Desktop must be running):
+Mercury Ward looks at a website the way any visitor could, and explains what it finds in words
+a business owner understands. It is an **automated check, not a penetration test**, and not
+legal advice.
 
-   ```powershell
-   docker compose up --build
-   ```
+## What it checks
 
-3. Open http://localhost:8000/healthz. You should see `{"status": "ok"}`.
+| Area | Check | Type |
+| --- | --- | --- |
+| Transport security | Certificate validity, expiry and chain · negotiated TLS version | Passive |
+| Browser protections | HTTP security headers (HSTS, CSP, clickjacking, referrer policy) · server version disclosure | Passive |
+| E-mail spoofing | SPF, DMARC and MTA-STS | Passive |
+| Cookies | Secure, HttpOnly and SameSite flags | Passive |
+| Forms | Forms that send data without encryption | Passive |
+| Privacy (UK GDPR / PECR) | A findable privacy notice with the expected content · people's names published on pages (counted, never stored) | Passive |
+| Privacy (in a real browser) | Trackers before consent · cookie banner "reject" that really rejects · visitor data sent to third parties | Passive, browser |
+| Software | Known software versions and known vulnerabilities (local data) | Passive |
+| Attack surface | Subdomains from certificate transparency logs | Passive |
+| Deeper checks | TLS configuration (testssl.sh) · exposed sensitive files · selected nuclei templates | **Active**, verified owners only |
 
-4. Stop with `Ctrl+C`, then:
+Every check, what it looks at and what it deliberately skips is listed in
+[docs/scanners.md](docs/scanners.md).
 
-   ```powershell
-   docker compose down
-   ```
+## How it works
 
-## Test the Celery ping task
+1. **Enter a website.** Anyone can run the passive checks through the public form, after
+   confirming their e-mail address. Signed-in users manage their domains in a dashboard.
+2. **The checks run in the background.** A Celery worker runs each scanner; results are
+   redacted before anything is stored.
+3. **Two reports come out.** A *business report* (traffic-light status, what it means, who can
+   fix it) and a *technical report* (evidence and fixes for developers), as HTML or PDF.
 
-With the stack running, in a second PowerShell window:
+Reports only describe what was actually checked: checks that could not run are listed with
+their reason, and nothing is ever reported as "secure" just because it was not looked at.
 
-```powershell
-docker compose exec web python manage.py shell -c "from apps.core.tasks import ping; print(ping.delay().get(timeout=10))"
+## Safe by design
+
+Mercury Ward scans other people's websites, so its own rules are strict. The full reasoning is
+in [docs/security-model.md](docs/security-model.md).
+
+- **Passive by default.** Passive checks only do what a normal visitor's browser would do.
+- **Active checks need proof of ownership.** They run only when `ACTIVE_SCANS_ENABLED` is on
+  *and* the user has verified the exact hostname with a DNS TXT record, re-checked right
+  before every scan. They are off in production until written approval exists.
+- **SSRF protection.** Every request is pinned to a resolved public address; private,
+  loopback and link-local targets are refused, redirects are checked hop by hop.
+- **Redaction.** Secrets and personal data found on a website are masked before they are
+  written to the database, logs or reports.
+- **Sandboxed browser, always.** The browser checks run Chromium with its sandbox. Where the
+  host does not allow it, they are not offered; Chromium never runs with `--no-sandbox`.
+- **Pinned tools.** nuclei, httpx, dnsx, subfinder and testssl.sh are downloaded at fixed
+  versions and checked against their SHA-256 sums during the image build.
+- **Tests never touch the internet.** CI blocks outbound traffic and fails if any test tries.
+
+## Quick start
+
+You need [Docker](https://docs.docker.com/get-docker/) with Docker Compose.
+
+```bash
+git clone https://github.com/yemrealtanay/mercury-ward.git
+cd mercury-ward
+cp .env.example .env          # PowerShell: Copy-Item .env.example .env
+docker compose up --build
 ```
 
-Expected output: `pong`. The worker log also shows `Task apps.core.tasks.ping[...] succeeded ... 'pong'`.
+Then open:
 
-## Command line (CLI)
+- <http://localhost:8000/healthz>: should answer `{"status": "ok"}`
+- <http://localhost:8000/check/>: the public check
+- <http://localhost:8000/login/>: the dashboard (create an account with
+  `docker compose exec web python manage.py createsuperuser`)
 
-The CLI uses the same engine and rules as the web API (policy gate, DNS re-check,
-SSRF protection, audit log with operator `cli:<username>`). `--user` must name an
-existing, active account.
+Stop with `Ctrl+C`, then `docker compose down`.
 
-1. Verify that you own a hostname (exact name only; subdomains need their own
-   verification). The first run prints the TXT record to add, shown only once; run
-   it again after publishing the record to check it:
+`docker-compose.yml` contains development-only credentials. Never use them anywhere else.
 
-   ```powershell
-   docker compose exec -T web python manage.py verify_domain example.com --user alice
-   ```
+### Run the tests
 
-2. Run one scan now, in the same process (no queue). Prints the same JSON as
-   `GET /api/scans/<id>/`, or writes it to a file inside the container:
-
-   ```powershell
-   docker compose exec -T web python manage.py scan example.com --scanner http-headers --user alice --output /tmp/scan.json
-   ```
-
-   Exit codes: `0` success, `1` rejected (unknown user, policy, internal address;
-   audit-logged as `scan_rejected`), `2` scan accepted but failed.
-
-3. Print the scan as JSON with the explanation for every finding, or write a
-   report as a self-contained HTML file or a PDF. `--kind technical` (default)
-   is the technical report (English, for developers); `--kind business` is the
-   business report (UK English, plain language for a non-technical business
-   owner: traffic-light status, what each finding means for the business, who
-   can fix it, what to do next; no evidence or technical detail):
-
-   ```powershell
-   docker compose exec -T web python manage.py report 3f1c2b9e-0000-0000-0000-000000000000 --format json --user alice
-   docker compose exec -T web python manage.py report 3f1c2b9e-0000-0000-0000-000000000000 --format html --user alice --output /app/report.html
-   docker compose exec -T web python manage.py report 3f1c2b9e-0000-0000-0000-000000000000 --format pdf --user alice --output /app/report.pdf
-   docker compose exec -T web python manage.py report 3f1c2b9e-0000-0000-0000-000000000000 --format pdf --kind business --user alice --output /app/business.pdf
-   ```
-
-   PDF needs `--output`. `--kind` is ignored for `json`. Only a succeeded scan
-   has an HTML/PDF report. Report generation makes no network request.
-
-   Only the scan's owner or a staff account can read it; for anyone else it is "not found".
-
-## Scanning tools
-
-The image contains nuclei, httpx, dnsx, subfinder and testssl.sh at pinned,
-checksum-verified versions (see `Dockerfile` and `THIRD_PARTY_LICENSES.md`).
-Scanners start them only through `scanners/tools.py`. Check them with:
-
-```powershell
-docker compose exec -T web python manage.py test tests.test_tools.ToolImageTests -v 2
+```bash
+docker compose run --rm worker python manage.py test
 ```
 
-The check runs only each tool's version command (no target, update checks off).
-nuclei has no templates in the image and never downloads the public set; the
-selected templates are added to the repo in S2-05.
+The suite needs no internet access: DNS, HTTP and sockets are mocked. It runs in the `worker`
+service, which has the Chromium seccomp profile, so the browser tests run with the sandbox.
 
-## Local lab: OWASP Juice Shop
+### Command line
 
-Juice Shop is a deliberately vulnerable web app. Until the mentor-signed RoE
-exists it is the only target active tests may be run against, so it runs
-**only locally**:
+The CLI uses the same engine and rules as the website (policy gate, DNS re-check, SSRF
+protection, audit log). `--user` must be an existing, active account.
 
-```powershell
+```bash
+# 1. Prove you own a hostname (prints the TXT record to publish, then checks it)
+docker compose exec -T web python manage.py verify_domain example.com --user alice
+
+# 2. Run one scanner now and print the result as JSON
+docker compose exec -T web python manage.py scan example.com --scanner http-headers --user alice
+
+# 3. Write a report (json, html or pdf; --kind technical or business)
+docker compose exec -T web python manage.py report <scan-id> --format pdf --kind business \
+  --user alice --output /app/business.pdf
+```
+
+Exit codes: `0` success, `1` rejected (audit-logged), `2` accepted but failed.
+
+<details>
+<summary><strong>Local lab: OWASP Juice Shop</strong> (for active checks)</summary>
+
+Juice Shop is a deliberately vulnerable web app and the only target active checks may be run
+against locally.
+
+```bash
 docker compose --profile lab up -d --build
 ```
 
-- It is in the `lab` compose profile, so a plain `docker compose up` does not start it.
-- It is attached only to the internal `lab` network: it has no internet access and
-  no port is opened on the host. Exposing it would put a known-vulnerable app on your
-  network.
-- `web` and `worker` reach it as `http://juice-shop/`.
+- It is in the `lab` profile, so a plain `docker compose up` does not start it.
+- It sits on an internal network only: no internet access and no port on the host.
+- The policy treats `juice-shop` as verified only when `ACTIVE_SCANS_ENABLED=True`,
+  `SCAN_ALLOW_PRIVATE_TARGETS=True` and `LAB_TARGETS=juice-shop` are all set. Never set these
+  in production.
 
-Lab mode is off by default. The policy treats `juice-shop` as a verified target only
-when all of these are set on web and worker: `ACTIVE_SCANS_ENABLED=True`,
-`SCAN_ALLOW_PRIVATE_TARGETS=True` and `LAB_TARGETS=juice-shop`. Lab names must be a
-single label (no dot) and must resolve to an internal address. Never set these on
-Railway.
+</details>
 
-## Run tests
+## Architecture
 
-```powershell
-docker compose exec web python manage.py test
+```
+            ┌──────────────┐
+ visitor ──▶│ web (Django) │──▶ Redis queue ──▶ worker (Celery) ──▶ scanners ──▶ website
+            └──────┬───────┘                        │
+                   └────────────▶ PostgreSQL ◀──────┘          beat: housekeeping every 15 min
 ```
 
-Expected: all tests pass. The suite needs no internet access: DNS, HTTP and sockets are mocked.
+| Path | What lives there |
+| --- | --- |
+| `apps/web/` | Dashboard: domains, ownership verification, scans, reports, audit log |
+| `apps/public/` | The public check at `/check/` (no account, e-mail confirmation) |
+| `apps/scans/` | Scan models, the policy gate, Celery tasks, the JSON API |
+| `scanners/` | One module per scanner, plus `netguard` (SSRF), `redact` and `browser` |
+| `reports/` | Technical and business reports (HTML and PDF with WeasyPrint) |
+| `explanations/` | Plain-language explanations for every finding code |
+| `docker/` | Process start script and the Chromium seccomp profile |
+| `docs/` | Scanners, reports, security model, deployment |
 
-## CI
+Stack: Python 3.12, Django 5.2, Celery, Redis, PostgreSQL 16, Playwright (Chrome Headless
+Shell), WeasyPrint, Docker.
 
-GitHub Actions (`.github/workflows/tests.yml`) runs on every pull request and
-on every push to `main`; a newer push to the same branch cancels the older run.
+## Deployment
 
-- Builds the image from the same `Dockerfile` (Buildx with the GitHub Actions
-  cache; the tool checksum checks run unchanged) and starts `db` and `redis`
-  from `docker-compose.yml`.
-- Blocks the containers' internet access, then runs, in the `worker` service
-  (Chromium seccomp profile, so the browser tests run with the sandbox):
-  `python manage.py makemigrations --check --dry-run` and
-  `python manage.py test --noinput`.
-- Fails if a migration is missing, a test fails, a test is skipped, or any
-  test tried to reach the internet. On failure the test output is uploaded as
-  the `test-output` artifact.
-- Read-only token, no secrets, every action pinned to a commit SHA.
+One `Dockerfile` builds two images: **full** (with the browser, for development and CI) and
+**app** (browser-free, for hosts that do not allow Chromium's sandbox). The production setup
+on Railway (web, worker, beat, PostgreSQL, Redis) is described step by step in
+[docs/deploy-railway.md](docs/deploy-railway.md), including every environment variable.
+All variables are listed with safe defaults in [`.env.example`](.env.example).
+Open items for Iceberg before and after going live: [docs/iceberg-handover.md](docs/iceberg-handover.md).
 
-A pull request is merged only when CI is green.
+## Contributing
 
-## Going live
+Contributions are welcome: new checks, better explanations, translations of the business
+report, bug fixes and documentation.
 
-Railway deployment: [docs/deploy-railway.md](docs/deploy-railway.md). What
-Iceberg does before going live (hosting, variables, DNS, legal review,
-decisions): [docs/iceberg-handover.md](docs/iceberg-handover.md).
+1. Open an issue first for anything larger than a small fix, so we can agree on the approach.
+2. Work on a branch and open a pull request against `develop`.
+3. Keep the rules of [docs/security-model.md](docs/security-model.md): no new active
+   behaviour without the policy gate, no network access in tests, no inline scripts or
+   styles (the Content-Security-Policy forbids them).
+4. Code, comments, tests and commit messages are in English. A pull request is merged only
+   when CI is green.
 
-## Notes
+## Reporting a security issue
 
-- On PowerShell use `curl.exe` (not `curl`) or a browser.
-- `docker-compose.yml` contains development-only credentials. Never use them in production.
+Please **do not open a public issue** for a vulnerability in Mercury Ward itself. Report it
+privately through GitHub's *Report a vulnerability* button on the
+[Security tab](https://github.com/yemrealtanay/mercury-ward/security), with enough detail to
+reproduce it. We will confirm receipt and keep you updated.
+
+## Licence
+
+Mercury Ward is released under the [MIT licence](LICENSE). The bundled scanning tools and data
+sources keep their own licences; see [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
+
+---
+
+<p align="center">
+  An <strong>Iceberg X</strong> initiative by the Iceberg X Cyber Security Team at <strong>Iceberg Digital</strong>.<br>
+  <sub>Elevating human potential.</sub>
+</p>

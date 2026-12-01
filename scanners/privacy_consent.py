@@ -448,6 +448,7 @@ class PrivacyConsentScanner(BaseScanner):
     name = "Cookie banner check"
     target_kinds = ("url", "domain")
     is_active = False
+    uses_browser = True
 
     #: Overridable in tests.
     tracker_data_path = None

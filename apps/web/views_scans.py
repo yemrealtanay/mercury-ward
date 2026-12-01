@@ -27,6 +27,7 @@ from apps.core import ratelimit
 from apps.core.clientip import client_ip
 from apps.scans.api import serialize_scan
 from apps.scans.models import DomainVerification, Scan, Target
+from apps.scans.policy import BROWSER_SCANS_OFF_REASON, scanner_available
 from reports import ReportNotReady, report_summary
 from reports import business as business_report
 from reports import technical as technical_report
@@ -50,6 +51,7 @@ DISCLAIMER = (
 
 REASON_ACTIVE_OFF = "Deeper checks are switched off on this server."
 REASON_NOT_VERIFIED = "Needs verified ownership of {host}."
+REASON_NO_BROWSER = BROWSER_SCANS_OFF_REASON
 
 
 def scanner_options(user, hostname: str):
@@ -66,7 +68,9 @@ def scanner_options(user, hostname: str):
         if "domain" not in getattr(cls, "target_kinds", ()):
             continue
         reason = ""
-        if cls.is_active and not active_on:
+        if not scanner_available(cls):
+            reason = REASON_NO_BROWSER
+        elif cls.is_active and not active_on:
             reason = REASON_ACTIVE_OFF
         elif cls.is_active and not verified:
             reason = REASON_NOT_VERIFIED.format(host=hostname)

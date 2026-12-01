@@ -1,25 +1,29 @@
 # Iceberg'in canlıya almadan önce yapması gerekenler
 
-What Iceberg does before Mercury Ward goes live at `https://app.mercuryward.co.uk`.
-Tick each box when it is done. The step-by-step guide for the hosting part is
+What Iceberg does to run Mercury Ward in production. Tick each box when it is
+done. The step-by-step guide for the hosting part is
 [docs/deploy-railway.md](deploy-railway.md); this list links to it and adds the
 legal and decision items that are not part of the deployment itself.
 
+Status: Mercury Ward runs on Railway and is live at `https://www.mercuryward.co.uk`.
 The repository Iceberg deploys is `yemrealtanay/mercury-ward`. Our team pushes
 its tested `main` there as `develop`; Iceberg moves `develop` to `main`.
 
 ## 1. Railway
 
-- [ ] **web**, **worker** and **beat** services from one image, set up as in
-  [Step 6 – The three services](deploy-railway.md#step-6--the-three-services).
-  Exactly one beat. — *Who: Iceberg*
-- [ ] GitHub connection to `yemrealtanay/mercury-ward`, branch `main`
-  ([Step 1](deploy-railway.md#step-1--connect-the-repository)). — *Who: Iceberg*
-- [ ] **Wait for CI** switched on for web, worker and beat
-  ([Step 2](deploy-railway.md#step-2--turn-on-wait-for-ci)), so nothing deploys
-  before the tests pass. — *Who: Iceberg*
-- [ ] Postgres and Redis added ([Step 3](deploy-railway.md#step-3--add-postgres-and-redis)).
+- [x] **web**, **worker** and **beat** services from one image
+  ([Step 6 – The three services](deploy-railway.md#step-6--the-three-services)).
   — *Who: Iceberg*
+- [x] Postgres and Redis ([Step 3](deploy-railway.md#step-3--add-postgres-and-redis)).
+  — *Who: Iceberg*
+- [x] Automatic deploys from GitHub (`yemrealtanay/mercury-ward`)
+  ([Step 1](deploy-railway.md#step-1--connect-the-repository)). — *Who: Iceberg*
+- [x] CI on GitHub Actions and **Wait for CI**, so nothing deploys before the
+  tests pass ([Step 2](deploy-railway.md#step-2--turn-on-wait-for-ci)).
+  — *Who: Iceberg*
+- [ ] Browser worker: a separate service for the three browser checks
+  (`BROWSER_SCANS`, [Browser checks](deploy-railway.md#browser-checks-optional-separate-server)).
+  **Being looked into by the mentor (hoca araştırıyor).** — *Who: Iceberg*
 - [ ] Every value that `railway.json` sets is also entered in the service
   settings (Railway stops reading `railway.json` on 2027-01-01). — *Who: Iceberg*
 
@@ -28,15 +32,15 @@ its tested `main` there as `develop`; Iceberg moves `develop` to `main`.
 Full table: [Step 5 – Variables](deploy-railway.md#step-5--variables).
 Secrets are entered as **sealed** variables and never committed.
 
-- [ ] `SENDGRID_API_KEY` (sealed). — *Who: Iceberg*
-- [ ] `MAIL_FROM`: a **verified sender** in SendGrid, for example
-  `Mercury Ward <no-reply@mercuryward.co.uk>`. — *Who: Iceberg*
-- [ ] `PUBLIC_SITE_URL=https://app.mercuryward.co.uk` (never a `….up.railway.app`
-  name). — *Who: Iceberg*
+- [x] SendGrid: enter `SENDGRID_API_KEY` in the Railway dashboard for the web
+  and worker services (the key is not shared with anyone). For `MAIL_FROM`, use
+  the verified sender address already used by V1. — *Who: Iceberg*
 - [ ] `PUBLIC_PRIVACY_CONTACT_EMAIL`: the contact address shown on `/privacy/`.
   — *Who: Iceberg*
-- [ ] `PUBLIC_LEADS_NOTIFY_EMAIL` (optional): where the short notice about a new
-  lead goes. — *Who: Iceberg*
+- [ ] `PUBLIC_LEADS_NOTIFY_EMAIL`: where the short notice about a new lead
+  goes (optional; unset means no notice). — *Who: Iceberg*
+- [ ] `PUBLIC_SITE_URL`: the live address the public check's e-mails link to
+  (never a `….up.railway.app` name). — *Who: Iceberg*
 - [ ] `DJANGO_SUPERUSER_USERNAME`, `DJANGO_SUPERUSER_PASSWORD` (sealed),
   `DJANGO_SUPERUSER_EMAIL` for the first staff account; delete all three after
   the first login ([Step 9](deploy-railway.md#step-9--first-checks-from-the-website)).
@@ -44,16 +48,16 @@ Secrets are entered as **sealed** variables and never committed.
 
 ## 3. DNS
 
-- [ ] **CNAME** record for `app.mercuryward.co.uk` as Railway shows it.
-  — *Who: Iceberg*
-- [ ] **TXT** record Railway asks for to verify the domain. Railway needs both
-  records ([Step 7](deploy-railway.md#step-7--domain-appmercurywardcouk)).
-  — *Who: Iceberg*
+- [ ] **CNAME** and **TXT** records for the live domain as Railway shows them
+  ([Step 7](deploy-railway.md#step-7--domain-appmercurywardcouk)). — *Who: Iceberg*
 
 ## 4. Legal review
 
 - [ ] The `/privacy/` text (who we are, what we keep, how long, rights, ICO).
   — *Who: Iceberg*
+- [ ] Retention periods approved: **7 days** for public check requests that were
+  never confirmed, **90 days** for scans, reports and confirmed requests,
+  **365 days** for leads after their consent. — *Who: Iceberg*
 - [ ] The consent texts of the public check form. They are versioned in
   `apps/public/forms.py` as `CONSENT_VERSION`; any change to the wording needs
   a new version. — *Who: Iceberg*
@@ -62,9 +66,6 @@ Secrets are entered as **sealed** variables and never committed.
 - [ ] Data processing agreements with **SendGrid** and **Railway**. — *Who: Iceberg*
 - [ ] ICO registration (data protection fee) for the business that runs the
   service. — *Who: Iceberg*
-- [ ] Retention periods approved: **7 days** for public check requests that were
-  never confirmed, **90 days** for scans, reports and confirmed requests,
-  **365 days** for leads after their consent. — *Who: Iceberg*
 
 ## 5. Decisions
 

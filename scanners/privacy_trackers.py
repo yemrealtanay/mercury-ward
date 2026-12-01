@@ -318,6 +318,7 @@ class PrivacyTrackersScanner(BaseScanner):
     name = "Trackers before consent"
     target_kinds = ("url", "domain")
     is_active = False
+    uses_browser = True
 
     #: Overridable in tests.
     data_path = None
