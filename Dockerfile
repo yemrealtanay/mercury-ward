@@ -4,12 +4,13 @@
 # Two images from one Dockerfile:
 #
 #   full  the default: everything, including Chrome Headless Shell for the
-#         browser-based privacy scanners. Local development, the lab and CI.
-#   app   the same application without the browser and its libraries. For
-#         hosts that do not allow the custom seccomp profile Chromium's
-#         sandbox needs (Railway, docs/deploy-railway.md). The browser-based
-#         scanners then refuse with a clear reason in checks_skipped; Chromium
-#         never runs with --no-sandbox.
+#         browser-based privacy scanners. Local development, the lab, CI and
+#         the Railway worker (MW_IMAGE_VARIANT=full, docs/deploy-railway.md).
+#   app   the same application without the browser and its libraries, for
+#         processes that never open a page (web and beat on Railway) or hosts
+#         where Chromium's sandbox cannot start. The browser-based scanners
+#         then refuse with a clear reason in checks_skipped; Chromium never
+#         runs with --no-sandbox.
 #
 # Which one is built:
 #   MW_IMAGE_VARIANT=app|full (build argument) wins;

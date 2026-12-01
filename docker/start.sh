@@ -6,8 +6,6 @@
 #   sh /app/docker/start.sh web       gunicorn on $PORT (default 8000)
 #   sh /app/docker/start.sh worker    celery worker
 #   sh /app/docker/start.sh beat      celery beat (run exactly ONE)
-#   sh /app/docker/start.sh browser-worker  celery worker for the browser queue only
-#                                    (BROWSER_SCANS=queue; full image, seccomp profile)
 #   sh /app/docker/start.sh predeploy deploy checks, then database migrations
 #
 # The role can also come from MW_PROCESS when no argument is given.
@@ -33,17 +31,6 @@ case "$role" in
             --concurrency "${CELERY_CONCURRENCY:-2}" \
             --max-tasks-per-child "${CELERY_MAX_TASKS_PER_CHILD:-50}"
         ;;
-    browser-worker)
-        # Only the browser scanners (BROWSER_SCANS=queue sends them to
-        # BROWSER_QUEUE). Needs the full image and Chromium's seccomp profile
-        # (docker/chromium-seccomp.json); without it the scanners refuse, they
-        # never run Chromium unsandboxed. One page at a time by default.
-        exec celery -A mercuryward worker --loglevel=info \
-            --queues "${BROWSER_QUEUE:-browser}" \
-            --hostname "browser@%h" \
-            --concurrency "${CELERY_BROWSER_CONCURRENCY:-1}" \
-            --max-tasks-per-child "${CELERY_MAX_TASKS_PER_CHILD:-50}"
-        ;;
     beat)
         # The schedule file is only a cache of last run times; it may be lost
         # on every deploy. Two beat processes would send every task twice.
@@ -59,7 +46,7 @@ case "$role" in
         exec python manage.py ensure_superuser
         ;;
     *)
-        echo "unknown role: $role (web, worker, browser-worker, beat, predeploy)" >&2
+        echo "unknown role: $role (web, worker, beat, predeploy)" >&2
         exit 2
         ;;
 esac

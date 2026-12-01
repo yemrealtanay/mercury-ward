@@ -1,8 +1,6 @@
 """Where the browser scanners run (settings.BROWSER_SCANS).
 
-* ``local``: in the normal worker, on the default queue (full image).
-* ``queue``: on their own Celery queue (``BROWSER_QUEUE``), served by a
-  separate browser worker; every other scanner stays on the default queue.
+* ``local``: offered; the worker runs them (full image).
 * ``off``: not offered (browser-free image, Railway). They cannot be started
   from the website, the API or the worker; the quick check and the public
   check leave them out, and the domain page says why.
@@ -61,51 +59,22 @@ class PolicyTests(TestCase):
                 assert_scan_allowed(scanners.get(slug)(), self.target)
         assert_scan_allowed(scanners.get("http-headers")(), self.target)  # no exception
 
-    def test_local_and_queue_allow_browser_scanners(self):
-        for mode in ("local", "queue"):
-            with self.subTest(mode=mode), override_settings(BROWSER_SCANS=mode):
-                self.assertTrue(browser_scans_available())
-                for slug in BROWSER_SLUGS:
-                    assert_scan_allowed(scanners.get(slug)(), self.target)
+    @override_settings(BROWSER_SCANS="local")
+    def test_local_allows_browser_scanners(self):
+        self.assertTrue(browser_scans_available())
+        for slug in BROWSER_SLUGS:
+            assert_scan_allowed(scanners.get(slug)(), self.target)
 
 
-class QueueTests(TestCase):
-    def test_queue_mode_sends_browser_scanners_to_their_own_queue(self):
-        with override_settings(BROWSER_SCANS="queue", BROWSER_QUEUE="browser"):
-            for slug in BROWSER_SLUGS:
-                self.assertEqual(tasks.scan_queue(slug), "browser", slug)
-            self.assertIsNone(tasks.scan_queue("http-headers"))
-            self.assertIsNone(tasks.scan_queue("no-such-scanner"))
-
-    def test_other_modes_use_the_default_queue(self):
-        for mode in ("local", "off"):
-            with self.subTest(mode=mode), override_settings(BROWSER_SCANS=mode):
-                for slug in BROWSER_SLUGS | {"http-headers"}:
-                    self.assertIsNone(tasks.scan_queue(slug), slug)
-
-    def _enqueue(self, slug):
-        target = Target.objects.create(kind=Target.Kind.DOMAIN, value=f"{slug}.example.co.uk")
-        scan = Scan.objects.create(target=target, scanner=slug)
+class EnqueueTests(TestCase):
+    @override_settings(BROWSER_SCANS="local")
+    def test_browser_scans_use_the_one_queue(self):
+        target = Target.objects.create(kind=Target.Kind.DOMAIN, value="example.co.uk")
+        scan = Scan.objects.create(target=target, scanner="privacy-trackers")
         with mock.patch.object(tasks.run_scan, "delay") as delay, \
-                mock.patch.object(tasks.run_scan, "apply_async") as apply_async, \
                 self.captureOnCommitCallbacks(execute=True):
             tasks.enqueue_scan(scan)
-        return str(scan.id), delay, apply_async
-
-    @override_settings(BROWSER_SCANS="queue", BROWSER_QUEUE="browser")
-    def test_enqueue_in_queue_mode(self):
-        scan_id, delay, apply_async = self._enqueue("privacy-trackers")
-        apply_async.assert_called_once_with((scan_id,), queue="browser")
-        delay.assert_not_called()
-        scan_id, delay, apply_async = self._enqueue("http-headers")
-        delay.assert_called_once_with(scan_id)
-        apply_async.assert_not_called()
-
-    @override_settings(BROWSER_SCANS="local")
-    def test_enqueue_in_local_mode(self):
-        scan_id, delay, apply_async = self._enqueue("privacy-consent")
-        delay.assert_called_once_with(scan_id)
-        apply_async.assert_not_called()
+        delay.assert_called_once_with(str(scan.id))
 
 
 @override_settings(SCAN_ALLOW_PRIVATE_TARGETS=False, BROWSER_SCANS="off")
@@ -165,8 +134,8 @@ class WebsiteTests(DomainTestCase):
         self.assertTrue(started)
         self.assertFalse(BROWSER_SLUGS & started)
 
-    @override_settings(BROWSER_SCANS="queue")
-    def test_quick_check_includes_browser_checks_in_queue_mode(self):
+    @override_settings(BROWSER_SCANS="local")
+    def test_quick_check_includes_browser_checks_when_local(self):
         self.assertTrue(BROWSER_SLUGS <= set(dom.passive_domain_scanners()))
 
 
@@ -176,5 +145,5 @@ class PublicCheckTests(TestCase):
             slugs = set(public_service.passive_slugs())
             self.assertTrue(slugs)
             self.assertFalse(BROWSER_SLUGS & slugs)
-        with override_settings(BROWSER_SCANS="queue"):
+        with override_settings(BROWSER_SCANS="local"):
             self.assertTrue(BROWSER_SLUGS <= set(public_service.passive_slugs()))

@@ -208,7 +208,7 @@ class BrowserUnavailable(ScannerRunError):
 
 
 #: Reason given by the browser-free image ("app" variant of the Dockerfile,
-#: used where the host does not allow Chromium's sandbox, e.g. Railway).
+#: for processes that never open a page, e.g. web and beat on Railway).
 NO_BROWSER_IMAGE_REASON = (
     "This server runs without a browser (browser-free image), so the page was "
     "not loaded in a browser. The browser never runs without its sandbox."
