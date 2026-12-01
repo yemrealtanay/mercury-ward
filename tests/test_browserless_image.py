@@ -93,7 +93,7 @@ class BrowserFreeImageTests(SimpleTestCase):
         self.assertNotIn("protected mode", reasons[0]["reason"])
 
 
-@override_settings(SCAN_ALLOW_PRIVATE_TARGETS=False)
+@override_settings(SCAN_ALLOW_PRIVATE_TARGETS=False, BROWSER_SCANS="local")
 class BrowserFreeImageWorkerTests(TestCase):
     """Through the worker into the database, as on the hosted service."""
 

@@ -26,7 +26,7 @@ BASE_ENV = {
     "WEB_EMAIL_BACKEND": "", "SENDGRID_API_KEY": "", "SENDGRID_API_URL": "", "MAIL_FROM": "",
     "WEB_DEFAULT_FROM_EMAIL": "", "DIAG_CLIENT_IP_ENABLED": "", "DATABASE_URL": "",
     "REDIS_URL": "", "WEB_CACHE_URL": "", "MW_IMAGE_VARIANT": "",
-    "PUBLIC_SCAN_REQUIRE_EMAIL_CONFIRMATION": "",
+    "PUBLIC_SCAN_REQUIRE_EMAIL_CONFIRMATION": "", "BROWSER_SCANS": "", "BROWSER_QUEUE": "",
 }
 
 PRODUCTION = {
@@ -57,6 +57,8 @@ print(json.dumps({
     "diag": s.DIAG_CLIENT_IP_ENABLED,
     "ssl_redirect": s.SECURE_SSL_REDIRECT,
     "proxy_header": list(s.SECURE_PROXY_SSL_HEADER or []),
+    "browser_scans": s.BROWSER_SCANS,
+    "browser_queue": s.BROWSER_QUEUE,
 }))
 """
 
@@ -90,6 +92,23 @@ class ProductionSettingsTests(SimpleTestCase):
         self.assertEqual(loaded["csrf"], ["https://app.example.com"])
         self.assertTrue(loaded["ssl_redirect"])
         self.assertEqual(loaded["proxy_header"], ["HTTP_X_FORWARDED_PROTO", "https"])
+
+    def test_browser_scans_default_follows_the_image(self):
+        # The browser-free image (Railway) offers no browser checks; the full image runs
+        # them in the normal worker.
+        self.assertEqual(self.load(**PRODUCTION, MW_IMAGE_VARIANT="app")["browser_scans"], "off")
+        self.assertEqual(self.load(**PRODUCTION, MW_IMAGE_VARIANT="full")["browser_scans"], "local")
+        self.assertEqual(self.load(**PRODUCTION)["browser_scans"], "local")
+
+    def test_browser_scans_queue_mode(self):
+        loaded = self.load(**PRODUCTION, MW_IMAGE_VARIANT="app", BROWSER_SCANS="Queue")
+        self.assertEqual((loaded["browser_scans"], loaded["browser_queue"]), ("queue", "browser"))
+        loaded = self.load(**PRODUCTION, BROWSER_SCANS="queue", BROWSER_QUEUE="chromium")
+        self.assertEqual(loaded["browser_queue"], "chromium")
+
+    def test_unknown_browser_scans_value_is_refused(self):
+        self.assert_refused('BROWSER_SCANS must be "local", "queue" or "off"',
+                            **PRODUCTION, BROWSER_SCANS="remote")
 
     def test_missing_secret_key_is_refused(self):
         self.assert_refused("SECRET_KEY must be set", **{**PRODUCTION, "SECRET_KEY": ""})

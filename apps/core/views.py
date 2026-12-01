@@ -94,6 +94,11 @@ def client_ip_diag(request):
     deployment = [
         ("Image", os.environ.get("MW_IMAGE_VARIANT", "unknown")),
         ("Browser installed", "yes" if _browser_installed() else "no"),
+        ("Browser checks (BROWSER_SCANS)", {
+            "local": "local (in this worker)",
+            "queue": f"queue ({settings.BROWSER_QUEUE}, separate browser worker)",
+            "off": "off (not offered)",
+        }.get(settings.BROWSER_SCANS, settings.BROWSER_SCANS)),
         ("DEBUG", "on" if settings.DEBUG else "off"),
         ("Active scans", "enabled" if settings.ACTIVE_SCANS_ENABLED else "disabled"),
         ("HTTPS redirect", "on" if settings.SECURE_SSL_REDIRECT else "off"),

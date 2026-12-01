@@ -260,6 +260,24 @@ def _env_bool(name: str, default: bool) -> bool:
 # approved active scanning.
 ACTIVE_SCANS_ENABLED = _env_bool('ACTIVE_SCANS_ENABLED', False)
 
+# Where the browser-based scanners (privacy-trackers, privacy-consent,
+# privacy-data-leaks; ``uses_browser = True``) run. They need Chromium with
+# its sandbox, which needs a seccomp profile some hosts (Railway) do not allow.
+#   local  run in the normal worker (default with the full image: local
+#          development, the lab and CI)
+#   queue  sent to the Celery queue BROWSER_QUEUE, served by a separate
+#          browser worker on a host that allows the profile
+#          (`docker/start.sh browser-worker`); the normal worker never takes them
+#   off    not offered: they cannot be started, the quick check and the public
+#          check leave them out (default in the browser-free image, i.e. Railway)
+# Every process of one deployment must use the same value.
+BROWSER_SCANS = os.environ.get('BROWSER_SCANS', '').strip().lower() or (
+    'off' if os.environ.get('MW_IMAGE_VARIANT', '').strip().lower() == 'app' else 'local'
+)
+if BROWSER_SCANS not in ('local', 'queue', 'off'):
+    raise ImproperlyConfigured('BROWSER_SCANS must be "local", "queue" or "off"')
+BROWSER_QUEUE = os.environ.get('BROWSER_QUEUE', '').strip() or 'browser'
+
 # Block scans of private, loopback, link-local and other non-public addresses
 # (SSRF protection). Only set True locally to scan a lab target such as
 # OWASP Juice Shop running in docker-compose.
