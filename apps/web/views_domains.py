@@ -158,7 +158,9 @@ def domain_detail(request, hostname):
     if show_token:
         del request.session[_SESSION_SHOW_TOKEN]  # shown once
     provider = None
-    if row is not None and not row.is_verified:
+    # live.js polls this page only for the check list; skip the DNS lookup then.
+    live_poll = request.headers.get("X-Requested-With") == "live"
+    if row is not None and not row.is_verified and not live_poll:
         provider = dom.detect_provider(domain.hostname)
     zone = provider.zone if provider else ""
     scans = list(Scan.objects.filter(
@@ -190,6 +192,8 @@ def domain_detail(request, hostname):
         "provider": provider.provider if provider else None,
         "generic_steps": dom.GENERIC_STEPS,
         "scans": scans,
+        "refresh_seconds": (views_scans.REFRESH_SECONDS if any(
+            s.status in (Scan.Status.QUEUED, Scan.Status.RUNNING) for s in scans) else None),
         "passive_count": len(dom.passive_domain_scanners()),
         "active_scanners": active,
         "web_person_form": WebPersonForm(),

@@ -17,6 +17,7 @@
     {% csrf_token %}
     <button type="submit" class="btn">Run quick check</button>
   </form>
+  <div id="quick-live" data-live-region>
   {% if scans %}
   <table class="table">
     <thead><tr><th scope="col">Check</th><th scope="col">Status</th><th scope="col">Started</th></tr></thead>
@@ -31,6 +32,7 @@
     </tbody>
   </table>
   {% endif %}
+  </div>
 </section>
 
 <section class="panel" id="checks">

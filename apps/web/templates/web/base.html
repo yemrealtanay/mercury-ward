@@ -9,9 +9,12 @@
   <link rel="icon" type="image/svg+xml" href="{% static 'web/img/favicon.svg' %}">
   <link rel="preload" href="{% static 'web/fonts/inter-latin-400-normal.woff2' %}" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{% static 'web/css/app.css' %}">
+  {% if refresh_seconds %}<noscript><meta http-equiv="refresh" content="{{ refresh_seconds }}"></noscript>{% endif %}
+  <script src="{% static 'web/js/live.js' %}" defer></script>
   {% block head %}{% endblock %}
 </head>
-<body>
+<body{% if refresh_seconds %} data-live-every="{{ refresh_seconds }}"{% endif %} data-live-done-text="{% block live_done %}Updated.{% endblock %}">
+  <p id="live-status" class="sr-only" role="status" aria-live="polite"></p>
   <a class="skip-link" href="#main">Skip to content</a>
   {% block header %}
   <header class="topbar">

@@ -63,6 +63,7 @@ a { color: inherit; }
 
 .wrap { width: min(1160px, 100% - 32px); margin-inline: auto; }
 .skip-link { position: absolute; left: -10000px; }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .skip-link:focus { left: 16px; top: 16px; z-index: 100; padding: 8px 14px; border-radius: 8px; background: var(--pink); color: #fff; }
 
 /* ───────── Top bar ───────── */

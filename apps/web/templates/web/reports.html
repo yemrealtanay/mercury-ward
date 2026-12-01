@@ -1,11 +1,11 @@
 {% extends "web/base.html" %}
 {% block title %}Reports · Mercury Ward{% endblock %}
-{% block head %}{% if refresh_seconds %}<meta http-equiv="refresh" content="{{ refresh_seconds }}">{% endif %}{% endblock %}
 {% block content %}
 <span class="eyebrow">Reports</span>
 <h1>Your <em>reports</em></h1>
 <p class="lead">Two reports for every finished check: a plain-language one for owners and a technical one for your web developer. Open them in the browser or download a PDF to share.</p>
 
+<div id="reports-live" data-live-region>
 {% for item in items %}
 <section class="panel report-scan" id="scan-{{ item.scan.pk }}">
   <h2>{{ item.name }}</h2>
@@ -17,5 +17,6 @@
   <p>No reports yet. Reports appear here when a check has finished. <a href="{% url 'web:domains' %}">Run a quick check</a> on your website to start.</p>
 </div>
 {% endfor %}
+</div>
 {% if items|length >= max_listed %}<p class="hint">Showing the latest {{ max_listed }}.</p>{% endif %}
 {% endblock %}
