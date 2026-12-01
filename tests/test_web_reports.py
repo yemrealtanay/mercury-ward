@@ -56,12 +56,17 @@ class ReportListTests(ReportTestCase):
     def test_lists_only_own_succeeded_scans(self):
         running = self.make_scan(status=Scan.Status.RUNNING)
         other = self.make_scan(user=self.bob)
-        page = self.client.get(reverse("web:reports"))
+        # W-08: a single scan's reports are on its own page; the reports page
+        # lists website checks (tests/test_web_checks.py).
+        page = self.client.get(reverse("web:scan-detail", args=[self.scan.id]))
         self.assertContains(page, self.url("web:report-html"))
         self.assertContains(page, self.url("web:report-html", "business"))
-        self.assertNotContains(page, str(running.id))
-        self.assertNotContains(page, str(other.id))
         self.assertContains(page, "Prepare PDF")
+        self.assertNotContains(self.client.get(reverse("web:reports")), str(self.scan.id))
+        self.assertEqual(self.client.get(reverse("web:scan-detail", args=[other.id])).status_code,
+                         404)
+        self.assertNotContains(self.client.get(reverse("web:scan-detail", args=[running.id])),
+                               'id="reports"')
 
     def test_empty_state(self):
         Scan.objects.all().delete()
@@ -70,7 +75,7 @@ class ReportListTests(ReportTestCase):
     def test_kind_not_offered_shows_coming_soon(self):
         with mock.patch("apps.web.views_reports.available_reports",
                         return_value=[("technical", "html"), ("technical", "pdf")]):
-            page = self.client.get(reverse("web:reports"))
+            page = self.client.get(reverse("web:scan-detail", args=[self.scan.id]))
         self.assertContains(page, "Coming soon", count=1)
         self.assertNotContains(page, self.url("web:report-html", "business"))
 
@@ -128,7 +133,7 @@ class PdfTests(ReportTestCase):
             for callback in callbacks:
                 callback()
             delay.assert_called_once_with(row.pk)
-        page = self.client.get(reverse("web:reports"))
+        page = self.client.get(reverse("web:scan-detail", args=[self.scan.id]))
         self.assertContains(page, "Preparing PDF")
         self.assertContains(page, '<meta http-equiv="refresh" content="5">')
         self.assertEqual(self.client.get(self.url("web:report-pdf")).status_code, 404)
@@ -142,7 +147,8 @@ class PdfTests(ReportTestCase):
         self.assertTrue(response.content.startswith(b"%PDF"))
         self.assertIn('attachment; filename="mercuryward-example.co.uk-technical-',
                       response["Content-Disposition"])
-        self.assertContains(self.client.get(reverse("web:reports")), "Download PDF")
+        self.assertContains(self.client.get(reverse("web:scan-detail", args=[self.scan.id])),
+                            "Download PDF")
         self.assertEqual(tasks.render_report_pdf(row.pk), "ready")  # idempotent
 
     def test_failure_is_recorded_and_can_be_retried(self):
@@ -153,7 +159,8 @@ class PdfTests(ReportTestCase):
             self.assertEqual(tasks.render_report_pdf(row.pk), "failed")
         row.refresh_from_db()
         self.assertEqual(row.status, ReportFile.Status.FAILED)
-        self.assertContains(self.client.get(reverse("web:reports")), "Try PDF again")
+        self.assertContains(self.client.get(reverse("web:scan-detail", args=[self.scan.id])),
+                            "Try PDF again")
         with mock.patch.object(tasks.render_report_pdf, "delay") as delay:
             _, callbacks = self.prepare()
             for callback in callbacks:

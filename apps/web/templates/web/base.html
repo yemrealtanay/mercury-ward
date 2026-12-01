@@ -19,16 +19,15 @@
   {% block header %}
   <header class="topbar">
     <div class="wrap">
-      <a class="brand" href="{% url 'web:home' %}">
+      <a class="brand" href="{% url 'web:home' %}" aria-label="Mercury Ward, my websites">
         <img src="{% static 'web/img/mark.svg' %}" alt="" width="26" height="30">
         <span>Mercury Ward</span>
       </a>
       {% if user.is_authenticated %}
       <nav class="nav" aria-label="Main">
-        <a href="{% url 'web:domains' %}"{% if active == 'domains' %} aria-current="page"{% endif %}>Domains</a>
-        <a href="{% url 'web:scans' %}"{% if active == 'scans' %} aria-current="page"{% endif %}>Scans</a>
+        <a href="{% url 'web:domains' %}"{% if active == 'domains' %} aria-current="page"{% endif %}>My websites</a>
+        <a href="{% url 'web:checks' %}"{% if active == 'results' %} aria-current="page"{% endif %}>Results</a>
         <a href="{% url 'web:reports' %}"{% if active == 'reports' %} aria-current="page"{% endif %}>Reports</a>
-        <a href="{% url 'web:audit' %}"{% if active == 'audit' %} aria-current="page"{% endif %}>Audit log</a>
       </nav>
       <div class="account">
         <span class="who">{{ user.get_username }}</span>
@@ -62,6 +61,7 @@
   <footer>
     <div class="wrap">
       <span>Mercury Ward · An Iceberg X initiative</span>
+      {% if user.is_authenticated %}<span class="footer-links"><a href="{% url 'web:audit' %}"{% if active == 'audit' %} aria-current="page"{% endif %}>Activity log</a> <a href="{% url 'web:scans' %}"{% if active == 'scans' %} aria-current="page"{% endif %}>Single checks</a></span>{% endif %}
       <span>An awareness tool. This is not a penetration test and not legal advice.</span>
     </div>
   </footer>

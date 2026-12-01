@@ -1,0 +1,80 @@
+{% extends "web/base.html" %}
+{% block title %}{{ check.hostname }} · Result · Mercury Ward{% endblock %}
+{% block live_done %}{% if result.progress.finished %}The check has finished.{% else %}Updated.{% endif %}{% endblock %}
+{% block content %}
+{% if domain_url %}<a class="back" href="{{ domain_url }}">&larr; {{ check.hostname }}</a>
+{% else %}<a class="back" href="{% url 'web:checks' %}">&larr; All results</a>{% endif %}
+
+<div id="check-live" data-live-region>
+<span class="eyebrow">Website check</span>
+<h1>{{ check.hostname }}</h1>
+<p class="lead">{{ check.get_source_display }} · {{ check.started_at|date:"j F Y, H:i" }}</p>
+
+{% if not result.progress.finished %}
+<section class="panel progress-panel" role="status">
+  <h2>Checking your website…</h2>
+  <progress class="progress" max="{{ result.progress.total }}" value="{{ result.progress.done }}">{{ result.progress.percent }}%</progress>
+  <p>{{ result.progress.done }} of {{ result.progress.total }} checks done. This usually takes a minute or two.</p>
+  <p class="hint">You can leave this page: the result will wait for you under <a href="{% url 'web:checks' %}">Results</a>.</p>
+</section>
+
+{% elif not result.reportable %}
+<section class="panel verdict">
+  <h2>We could not check your website this time</h2>
+  <p>None of the checks could finish, so we cannot say anything about the website from this check. This is usually temporary: please try again later.</p>
+  {% if domain_url %}<p><a class="btn" href="{{ domain_url }}">Back to the website</a></p>{% endif %}
+</section>
+
+{% else %}
+<section class="panel verdict light-{{ result.light }}">
+  <div class="verdict-head">
+    <span class="light-dot light-dot-{{ result.light }}" aria-hidden="true"></span>
+    <h2>{{ result.headline }}</h2>
+  </div>
+  <p>{{ result.sentence }}</p>
+  {% if result.light == "green" %}<p class="hint">{{ result.green_caveat }}</p>{% endif %}
+</section>
+
+{% if result.todo %}
+<section class="panel">
+  <h2>What to do first</h2>
+  <ol class="todo">
+    {% for item in result.todo %}
+    <li><strong>{{ item.title }}</strong>
+      <span class="hint"><span class="chip chip-{{ item.priority }}">{{ item.priority_label }}</span> Who fixes it: {{ item.who_fixes }}</span></li>
+    {% endfor %}
+  </ol>
+</section>
+{% endif %}
+
+<section class="panel" id="reports">
+  <h2>Your reports</h2>
+  <p class="hint">Keep one for yourself and send the other to the person who looks after your website.</p>
+  {% include "web/_check_reports.html" with check=check rows=reports back="result" %}
+</section>
+
+{% if result.findings %}
+<section class="findings">
+  <h2>Everything we found</h2>
+  {% for item in result.findings %}
+  <article class="panel finding">
+    <p><span class="chip chip-{{ item.priority }}">{{ item.priority_label }}</span>{% if item.count > 1 %} <span class="hint">found {{ item.count }} times</span>{% endif %}</p>
+    <h3>{{ item.title }}</h3>
+    <p>{{ item.impact }}</p>
+    <p class="hint">Who fixes it: {{ item.who_fixes }}</p>
+  </article>
+  {% endfor %}
+</section>
+{% endif %}
+
+<section class="panel coverage">
+  <h2>What we checked</h2>
+  <p>{{ result.checks_run_count }} test{{ result.checks_run_count|pluralize }} ran.{% if result.progress.failed %} {{ result.progress.failed }} of the {{ result.progress.total }} checks could not finish this time; nothing they would have looked at is reported as safe.{% endif %}</p>
+  {% if result.skip_reasons %}
+  <ul>{% for r in result.skip_reasons %}<li>{{ r.reason }}{% if r.count > 1 %} ({{ r.count }} tests){% endif %}</li>{% endfor %}</ul>
+  {% endif %}
+  <p class="hint disclaimer">{{ result.disclaimer }}</p>
+</section>
+{% endif %}
+</div>
+{% endblock %}

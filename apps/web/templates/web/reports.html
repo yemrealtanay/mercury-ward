@@ -3,18 +3,18 @@
 {% block content %}
 <span class="eyebrow">Reports</span>
 <h1>Your <em>reports</em></h1>
-<p class="lead">Two reports for every finished check: a plain-language one for owners and a technical one for your web developer. Open them in the browser or download a PDF to share.</p>
+<p class="lead">Two reports for every finished check: one in plain language for you, and one with every detail for the person who looks after your website. Open them here or download a PDF to share.</p>
 
 <div id="reports-live" data-live-region>
 {% for item in items %}
-<section class="panel report-scan" id="scan-{{ item.scan.pk }}">
-  <h2>{{ item.name }}</h2>
-  <p class="hint">{{ item.scan.target.value }} · {{ item.scan.created_at|date:"j M Y, H:i" }} · <a href="{% url 'web:scan-detail' item.scan.pk %}">View results</a></p>
-  {% include "web/_report_rows.html" with scan=item.scan rows=item.rows %}
+<section class="panel report-scan" id="check-{{ item.check.pk }}">
+  <h2>{{ item.check.hostname }}</h2>
+  <p class="hint">{% if item.result.light %}<span class="light-dot light-dot-{{ item.result.light }}" aria-hidden="true"></span>{{ item.result.headline }} · {% endif %}{{ item.check.started_at|date:"j M Y, H:i" }} · <a href="{% url 'web:check-detail' item.check.pk %}">See result</a></p>
+  {% include "web/_check_reports.html" with check=item.check rows=item.reports back="reports" %}
 </section>
 {% empty %}
 <div class="panel empty">
-  <p>No reports yet. Reports appear here when a check has finished. <a href="{% url 'web:domains' %}">Run a quick check</a> on your website to start.</p>
+  <p>No reports yet. They appear here when a check has finished. Go to <a href="{% url 'web:domains' %}">My websites</a> and press <strong>Check now</strong>.</p>
 </div>
 {% endfor %}
 </div>

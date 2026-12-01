@@ -133,9 +133,14 @@ def fail_stuck_reports(now: Optional[datetime] = None, *, dry_run: bool = False)
     now = now or timezone.now()
     cutoff = now - timedelta(minutes=_minutes("REPORT_STUCK_MINUTES", 30))
     stuck = ReportFile.objects.filter(status=ReportFile.Status.PENDING, requested_at__lt=cutoff)
+    # W-08: combined PDFs of website checks, same rule.
+    CheckReportFile = django_apps.get_model("web", "CheckReportFile")
+    stuck_checks = CheckReportFile.objects.filter(status=ReportFile.Status.PENDING,
+                                                  requested_at__lt=cutoff)
     if dry_run:
-        return stuck.count()
-    return stuck.update(status=ReportFile.Status.FAILED, finished_at=now)
+        return stuck.count() + stuck_checks.count()
+    return (stuck.update(status=ReportFile.Status.FAILED, finished_at=now)
+            + stuck_checks.update(status=ReportFile.Status.FAILED, finished_at=now))
 
 
 def _delete_in_batches(queryset, *, dry_run: bool) -> int:
@@ -169,6 +174,12 @@ def delete_expired(now: Optional[datetime] = None, *, dry_run: bool = False):
     runs = django_apps.get_model("web", "MonitorRun") if _report_file_model() else None
     if runs is not None:  # W-06 monitoring runs: dates and a traffic light only
         _delete_in_batches(runs.objects.filter(started_at__lt=cutoff), dry_run=dry_run)
+    if runs is not None:  # W-08 website checks (and their combined PDFs)
+        checks = django_apps.get_model("web", "WebsiteCheck")
+        reports += _delete_in_batches(
+            django_apps.get_model("web", "CheckReportFile").objects.filter(
+                created_at__lt=cutoff), dry_run=dry_run)
+        _delete_in_batches(checks.objects.filter(started_at__lt=cutoff), dry_run=dry_run)
     scans = _delete_in_batches(Scan.objects.filter(created_at__lt=cutoff), dry_run=dry_run)
     unused = Target.objects.filter(created_at__lt=cutoff)
     if dry_run:

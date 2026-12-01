@@ -31,7 +31,6 @@ from django.views.decorators.http import require_POST
 from apps.core import ratelimit
 from apps.scans.models import Scan
 from reports import REPORT_KINDS, ReportNotReady, available_reports, render_report
-from scanners.registry import scanners
 
 from .models import ReportFile
 from .tasks import enqueue_report_pdf
@@ -88,17 +87,17 @@ def report_rows(scan: Scan, files):
 @never_cache
 @login_required
 def report_list(request):
-    scans = list(Scan.objects.filter(user=request.user, status=Scan.Status.SUCCEEDED)
-                 .select_related("target").order_by("-created_at")[:MAX_LISTED])
-    files = {(f.scan_id, f.kind): f for f in ReportFile.objects.filter(
-        scan__in=scans, fmt="pdf").only("scan_id", "kind", "status")}
-    names = {cls.slug: cls.name for cls in scanners.all()}
-    items = [{"scan": s, "name": names.get(s.scanner, s.scanner), "rows": report_rows(s, files)}
-             for s in scans]
+    """W-08: the combined reports of each finished website check.
+
+    The reports of a single scan stay on that scan's page.
+    """
+    from . import views_checks
+
+    items = views_checks.list_items(request.user, reportable_only=True)
     preparing = any(r["pdf_status"] == ReportFile.Status.PENDING
-                    for item in items for r in item["rows"])
+                    for item in items for r in item["reports"])
     return render(request, "web/reports.html", {
-        "active": "reports", "items": items, "max_listed": MAX_LISTED,
+        "active": "reports", "items": items, "max_listed": views_checks.MAX_LISTED,
         "refresh_seconds": REFRESH_SECONDS if preparing else None,
     })
 
@@ -123,7 +122,8 @@ def report_html(request, scan_id, kind):
 def report_pdf_prepare(request, scan_id, kind):
     _check_kind(kind)
     scan = _owned_scan(request, scan_id)
-    back = reverse("web:reports") + f"#scan-{scan.pk}"
+    # W-08: the reports page lists website checks; single scans keep theirs on the scan page.
+    back = reverse("web:scan-detail", args=[scan.pk]) + "#reports"
     if (kind, "pdf") not in set(available_reports(scan)):
         messages.error(request, "This report is not available yet.")
         return redirect(back)

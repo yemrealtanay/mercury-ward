@@ -132,14 +132,13 @@ class FormPageTests(PublicTestCase):
         self.assertIn("must not be published before", html)
         self.assertIn("Iceberg's legal review", html)
 
-    def test_dashboard_for_logged_in_users_is_unchanged(self):
+    def test_signed_in_users_go_to_their_websites(self):
         # Anonymous visitors of / get the public check page, not a sign-in form.
         self.assertRedirects(self.client.get("/"), reverse("public:check"))
         user = get_user_model().objects.create_user("nuri", password="x" * 20)
         self.client.force_login(user)
-        response = self.client.get("/")
-        self.assertEqual(response.status_code, 200)
-        self.assertTemplateUsed(response, "web/home.html")
+        # Signed-in users go to their websites (W-08).
+        self.assertRedirects(self.client.get("/"), reverse("web:domains"))
 
 
 class FormValidationTests(PublicTestCase):

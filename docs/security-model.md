@@ -474,6 +474,29 @@ so the user does not have to come back and press "check now".
 - `AutoVerify` holds only the schedule (no token, no DNS data) and is
   deleted with its verification row.
 
+## Plain interface and live status (W-08)
+
+- **One check, one result.** "Check now" (and every monitoring run) groups
+  its scans in a `WebsiteCheck` (user, hostname, scans). Nothing new is
+  scanned: the scans still pass the same policy gate, limits and audit log
+  one by one. The result page and lists show only the owner's checks (404
+  for anyone else) and use the combined business report: library texts and
+  severities only, never scanner output (titles, locations, evidence).
+- **Combined reports** come from `reports.combined`: HTML on request with the
+  strict report policy (`REPORT_CSP`), PDF made in the worker and kept in
+  `CheckReportFile` (pending / ready / failed; stuck rows failed by
+  maintenance; 20 PDFs per user per hour, shared with single-scan PDFs).
+- **Retention.** Website checks and their PDFs are deleted after
+  `SCAN_RETENTION_DAYS` with the scans.
+- **Live status without reloading.** `web/js/live.js` (static file, no
+  inline code) fetches the same page again while it is still changing and
+  swaps in the parts marked `data-live-region`. It goes through the same
+  view, login and ownership checks as a normal page view; no new endpoint
+  and no extra data. It pauses in hidden tabs, backs off on errors, stops on
+  a redirect (signed out) and after 45 minutes. Without JavaScript a
+  `<noscript>` refresh does the same. The domain page skips its DNS provider
+  lookup on these polls.
+
 ## Planned (tracked in the project plan)
 
 - Audit log retention (24 months, D2).

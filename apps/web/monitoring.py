@@ -55,7 +55,8 @@ from reports.business import LIGHTS
 from scanners.registry import scanners
 
 from . import domains as dom
-from .models import Monitor, MonitorRun
+from . import checks as website_checks
+from .models import Monitor, MonitorRun, WebsiteCheck
 
 logger = logging.getLogger("apps.web.monitoring")
 
@@ -162,6 +163,9 @@ def _start_one(pk: int, now: datetime) -> bool:
         if wanted:
             result = dom.start_quick_check(user, hostname, operator=operator_for(user))
         run.scans.set(result.scans)
+        # W-08: the run's scans are also one website check in the interface.
+        website_checks.create(user, hostname, result.scans,
+                              source=WebsiteCheck.Source.SCHEDULED)
         if not result.scans:
             run.status = MonitorRun.Status.NOT_SENT
             run.finished_at = now

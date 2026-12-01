@@ -45,7 +45,8 @@ from scanners.registry import scanners
 
 from . import domains as dom
 from . import autoverify, monitoring, views_scans
-from .models import AutoVerify, Domain, Monitor
+from . import checks as website_checks
+from .models import AutoVerify, Domain, Monitor, WebsiteCheck
 
 logger = logging.getLogger("apps.web.domains")
 
@@ -93,7 +94,7 @@ class WebPersonForm(forms.Form):
 
 
 class MonitorForm(forms.Form):
-    frequency = forms.ChoiceField(label="Repeat the quick check",
+    frequency = forms.ChoiceField(label="Check automatically",
                                   choices=Monitor.Frequency.choices)
 
 
@@ -131,18 +132,28 @@ def domain_list(request):
             except IntegrityError:
                 domain, created = Domain.objects.get(user=request.user, hostname=host), False
             if created:
-                messages.success(request, f"{host} added. You can run a quick check now; "
-                                          "no verification is needed for it.")
+                messages.success(request, f'{host} added. Press "Check now" to check it.')
             return redirect(_detail_url(domain))
     rows = list(Domain.objects.filter(user=request.user))
     verified = set(DomainVerification.objects.filter(
         user=request.user, hostname__in=[d.hostname for d in rows], verified_at__isnull=False,
     ).values_list("hostname", flat=True))
-    items = [{"domain": d, "verified": d.hostname in verified} for d in rows]
+    latest = {}
+    for check in WebsiteCheck.objects.filter(user=request.user).order_by("-started_at")[:200]:
+        latest.setdefault(check.hostname, check)
+    items = []
+    for d in rows:
+        check = latest.get(d.hostname)
+        items.append({"domain": d, "verified": d.hostname in verified, "check": check,
+                      "result": (website_checks.result(check, with_findings=False)
+                                 if check else None)})
+    running = any(i["result"] and not i["result"].progress.finished for i in items)
     status = 200 if request.method == "GET" or form.is_valid() else 400
     return render(request, "web/domains.html",
                   {"active": "domains", "form": form, "items": items,
-                   "max_domains": MAX_DOMAINS_PER_USER}, status=status)
+                   "max_domains": MAX_DOMAINS_PER_USER,
+                   "refresh_seconds": views_scans.REFRESH_SECONDS if running else None},
+                  status=status)
 
 
 # ---------------------------------------------------------------------------
@@ -170,6 +181,12 @@ def domain_detail(request, hostname):
     names = {cls.slug: cls.name for cls in scanners.all()}
     for scan in scans:
         scan.display_name = names.get(scan.scanner, scan.scanner)
+    recent = list(WebsiteCheck.objects.filter(user=request.user, hostname=domain.hostname)
+                  .order_by("-started_at")[:6])
+    latest = recent[0] if recent else None
+    latest_result = website_checks.result(latest, with_findings=False) if latest else None
+    earlier = [{"check": c, "result": website_checks.result(c, with_findings=False)}
+               for c in recent[1:]]
     auto = AutoVerify.objects.filter(verification=row).first() if row is not None else None
     monitor = Monitor.objects.filter(domain=domain).first()
     monitor_runs = list(monitor.runs.all()[:5]) if monitor else []
@@ -192,8 +209,13 @@ def domain_detail(request, hostname):
         "provider": provider.provider if provider else None,
         "generic_steps": dom.GENERIC_STEPS,
         "scans": scans,
-        "refresh_seconds": (views_scans.REFRESH_SECONDS if any(
-            s.status in (Scan.Status.QUEUED, Scan.Status.RUNNING) for s in scans) else None),
+        "latest": latest,
+        "latest_result": latest_result,
+        "earlier": earlier,
+        "refresh_seconds": (views_scans.REFRESH_SECONDS if (
+            (latest_result and not latest_result.progress.finished) or any(
+                s.status in (Scan.Status.QUEUED, Scan.Status.RUNNING) for s in scans))
+            else None),
         "passive_count": len(dom.passive_domain_scanners()),
         "active_scanners": active,
         "web_person_form": WebPersonForm(),
@@ -212,7 +234,7 @@ def quick_check(request, hostname):
     domain = _user_domain(request, hostname)
     if not (ratelimit.hit("quick", request.user.pk, domain.hostname, limit=1, window=600)
             and ratelimit.hit("quick-user", request.user.pk, limit=10, window=3600)):
-        _rate_limited(request, "A quick check for this domain was started recently. "
+        _rate_limited(request, "This website was checked a few minutes ago. "
                                "Please wait a few minutes before starting another.")
         return redirect(_detail_url(domain))
     wanted = [slug for slug in dom.passive_domain_scanners()
@@ -224,13 +246,17 @@ def quick_check(request, hostname):
             _rate_limited(request, ratelimit.SCAN_LIMIT_MESSAGES[refused])
             return redirect(_detail_url(domain))
     result = dom.start_quick_check(request.user, domain.hostname)
-    if result.started:
-        messages.success(request, f"Quick check started: {len(result.started)} checks are "
-                                  "running. Results appear below as they finish.")
-    elif result.already_running:
-        messages.info(request, "A quick check is already running for this domain.")
+    check = website_checks.create(request.user, domain.hostname, result.scans)
+    if check is not None:
+        # W-08: one result page for the whole check; it updates by itself.
+        return redirect("web:check-detail", check_id=check.id)
+    running = website_checks.latest_running(request.user, domain.hostname)
+    if result.already_running:
+        messages.info(request, "A check of this website is already running.")
+        if running is not None:
+            return redirect("web:check-detail", check_id=running.id)
     if result.refused and not result.started:
-        messages.error(request, "The quick check could not be started. Please try again later.")
+        messages.error(request, "The check could not be started. Please try again later.")
     return redirect(_detail_url(domain))
 
 

@@ -6,6 +6,8 @@ be listed and checked without any verification. Ownership proof stays in
 Domain row grants nothing on its own.
 """
 
+import uuid
+
 from django.conf import settings
 from django.db import models
 from django.utils import timezone
@@ -157,3 +159,65 @@ class AutoVerify(models.Model):
 
     def __str__(self) -> str:
         return f"auto-verify {self.verification_id} ({self.outcome or 'pending'})"
+
+
+class WebsiteCheck(models.Model):
+    """One check of a website as the user sees it (W-08).
+
+    A quick check (or a scheduled monitoring run) starts one scan per passive
+    scanner; this row groups them, so the interface shows one result and one
+    pair of reports instead of a dozen. Holds no scanner output: results stay
+    on the scans. Deleted after ``SCAN_RETENTION_DAYS`` like the scans
+    (:mod:`apps.scans.maintenance`).
+    """
+
+    class Source(models.TextChoices):
+        MANUAL = "manual", "Started by you"
+        SCHEDULED = "scheduled", "Automatic check"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+                             related_name="website_checks")
+    hostname = models.CharField(max_length=253)
+    started_at = models.DateTimeField(default=timezone.now)
+    source = models.CharField(max_length=10, choices=Source.choices, default=Source.MANUAL)
+    scans = models.ManyToManyField("scans.Scan", blank=True, related_name="website_checks")
+
+    class Meta:
+        ordering = ["-started_at"]
+        indexes = [models.Index(fields=["user", "hostname", "started_at"],
+                                name="web_check_user_host_idx")]
+
+    def __str__(self) -> str:
+        return f"check of {self.hostname} at {self.started_at:%Y-%m-%d %H:%M}"
+
+
+class CheckReportFile(models.Model):
+    """A combined PDF report of one :class:`WebsiteCheck`, made in the worker (W-08).
+
+    Same life cycle as :class:`ReportFile` (pending, ready, failed; stuck rows
+    failed by maintenance), but for the group of scans of one check. Deleted
+    with its check.
+    """
+
+    Status = ReportFile.Status
+
+    website_check = models.ForeignKey(WebsiteCheck, on_delete=models.CASCADE,
+                                      related_name="report_files")
+    kind = models.CharField(max_length=20)
+    status = models.CharField(max_length=10, choices=ReportFile.Status.choices,
+                              default=ReportFile.Status.PENDING)
+    content = models.BinaryField(null=True, blank=True, editable=False)
+    size = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+    requested_at = models.DateTimeField(default=timezone.now)
+    finished_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["website_check", "kind"],
+                                    name="uniq_web_check_report_kind"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.kind} pdf for check {self.website_check_id} ({self.status})"
