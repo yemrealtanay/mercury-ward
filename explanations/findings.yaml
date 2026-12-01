@@ -18,12 +18,20 @@
 #   business_impact  1-2 sentences: what this means for your business
 #   priority         fix_now | fix_soon | good_to_fix
 #   who_fixes        who can fix it (usually your web developer or hosting provider)
+#
+# Optional:
+#   checked          lower-case sentence part, no full stop, for the reports'
+#                    "what we checked" line: "Checked <address>: <checked>."
+#                    Calm and factual; never a secret, name or e-mail address.
+#                    Without it the line uses the title.
 
 # --------------------------------------------------------------------------
 # http-headers
 # --------------------------------------------------------------------------
 
 http-headers.hsts-missing:
+  checked: >-
+    the Strict-Transport-Security header was not present
   title: Browsers are not told to always use HTTPS
   technical: >-
     The response has no Strict-Transport-Security header, so browsers may still
@@ -53,6 +61,8 @@ http-headers.hsts-missing:
     Your web developer or hosting provider
 
 http-headers.hsts-max-age-zero:
+  checked: >-
+    the Strict-Transport-Security header sets max-age=0
   title: HTTPS enforcement is switched off (max-age=0)
   technical: >-
     A Strict-Transport-Security header is present but sets max-age=0, which
@@ -80,6 +90,8 @@ http-headers.hsts-max-age-zero:
     Your web developer or hosting provider
 
 http-headers.csp-missing:
+  checked: >-
+    the Content-Security-Policy header was not present
   title: No Content Security Policy
   technical: >-
     The response has no Content-Security-Policy header, so the browser places
@@ -108,6 +120,8 @@ http-headers.csp-missing:
     Your web developer
 
 http-headers.csp-report-only:
+  checked: >-
+    the Content-Security-Policy header is only sent in report-only mode
   title: Content Security Policy is only in report mode
   technical: >-
     Only Content-Security-Policy-Report-Only is sent. Violations are reported
@@ -134,6 +148,8 @@ http-headers.csp-report-only:
     Your web developer
 
 http-headers.x-content-type-options-missing:
+  checked: >-
+    the X-Content-Type-Options header was not present
   title: Browsers may guess file types
   technical: >-
     X-Content-Type-Options is missing or not set to "nosniff", so browsers may
@@ -158,6 +174,8 @@ http-headers.x-content-type-options-missing:
     Your web developer
 
 http-headers.clickjacking-protection-missing:
+  checked: >-
+    neither an X-Frame-Options header nor a frame-ancestors rule was present
   title: Pages can be embedded by other websites
   technical: >-
     Neither X-Frame-Options nor a CSP frame-ancestors directive is set, so any
@@ -184,6 +202,8 @@ http-headers.clickjacking-protection-missing:
     Your web developer
 
 http-headers.x-frame-options-weak:
+  checked: >-
+    the X-Frame-Options header did not limit which sites may show the page in a frame
   title: Frame protection uses an unsupported value
   technical: >-
     X-Frame-Options has a value other than DENY or SAMEORIGIN (for example the
@@ -210,6 +230,8 @@ http-headers.x-frame-options-weak:
     Your web developer
 
 http-headers.referrer-policy-missing:
+  checked: >-
+    the Referrer-Policy header was not present
   title: No Referrer-Policy
   technical: >-
     No Referrer-Policy header is sent, so the browser default decides how much
@@ -237,6 +259,8 @@ http-headers.referrer-policy-missing:
     Your web developer
 
 http-headers.server-version-disclosure:
+  checked: >-
+    the Server header included a software version
   title: Server software version is visible
   technical: >-
     The Server header includes a product name with an exact version number
@@ -268,6 +292,8 @@ http-headers.server-version-disclosure:
 # --------------------------------------------------------------------------
 
 email-security.spf-missing:
+  checked: >-
+    no SPF record was found for the domain
   title: No SPF record
   technical: No SPF (v=spf1) TXT record is published for the domain.
   plain: >-
@@ -416,6 +442,8 @@ email-security.spf-too-many-lookups:
     provider)
 
 email-security.dmarc-missing:
+  checked: >-
+    no DMARC record was found for the domain
   title: No DMARC record
   technical: No DMARC (v=DMARC1) TXT record is published at _dmarc.<domain>.
   plain: >-
@@ -510,6 +538,8 @@ email-security.dmarc-no-rua:
     provider)
 
 email-security.mta-sts-missing:
+  checked: >-
+    no MTA-STS policy was found for the domain
   title: No MTA-STS policy
   technical: >-
     No valid MTA-STS policy was found (no _mta-sts TXT record, or the policy
@@ -2379,6 +2409,8 @@ privacy-consent.consent-check-incomplete:
 # --------------------------------------------------------------------------
 
 cookie-flags.missing-secure:
+  checked: >-
+    a cookie was set without the Secure flag
   title: Cookie without the Secure flag on an HTTPS site
   technical: >-
     The site was reached over HTTPS, but one or more first-party cookies set
@@ -2411,6 +2443,8 @@ cookie-flags.missing-secure:
     Your web developer
 
 cookie-flags.session-cookie-without-httponly:
+  checked: >-
+    a session cookie was set without the HttpOnly flag
   title: Session cookie readable by page scripts (no HttpOnly)
   technical: >-
     A first-party cookie whose name is commonly used for a login or session
@@ -2475,6 +2509,8 @@ cookie-flags.samesite-none-without-secure:
     Your web developer
 
 cookie-flags.missing-samesite:
+  checked: >-
+    a cookie was set without a SameSite attribute
   title: Cookie without a SameSite attribute
   technical: >-
     One or more first-party cookies are set without a SameSite attribute (or

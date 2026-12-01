@@ -410,8 +410,12 @@ class NoTechnicalDetailTests(BusinessFixtures, TestCase):
         html = self.bhtml(scan)
         self.assertNotIn(SECRET, html)
         entry = get_explanation(code)
-        for text in ("status_code", "raw_response", "DB_PASSWORD", "/.env", code,
-                     "exposed-files", entry["technical"], entry["fix"], entry["title"],
+        # The address that was checked is shown once, without its query string,
+        # in the one-sentence "what we checked" line (reports.evidence).
+        self.assertEqual(html.count("https://example.com/.env"), 1)
+        self.assertIn('<p class="checked">Checked https://example.com/.env: ', html)
+        for text in ("status_code", "raw_response", "DB_PASSWORD", "/.env?", code,
+                     "exposed-files", entry["technical"], entry["fix"],
                      "Evidence", "Location"):
             self.assertNotIn(escape(text), html, text)
         for ref in entry["references"]:
