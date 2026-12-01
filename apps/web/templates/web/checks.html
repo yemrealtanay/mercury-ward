@@ -1,0 +1,40 @@
+{% extends "web/base.html" %}
+{% block title %}Results · Mercury Ward{% endblock %}
+{% block content %}
+<span class="eyebrow">Results</span>
+<h1>Your <em>results</em></h1>
+<p class="lead">Every check of your websites, newest first. Open one to see what to do first and to get the reports.</p>
+
+<div id="results-live" data-live-region>
+{% if items %}
+<ul class="site-list">
+  {% for item in items %}
+  <li>
+    <a class="card site-card result-row{% if item.result.light %} light-{{ item.result.light }}{% endif %}" href="{% url 'web:check-detail' item.check.id %}">
+      <div class="site-main">
+        <span class="site-name">{{ item.check.hostname }}</span>
+        {% if not item.result.progress.finished %}
+        <p class="site-state" role="status">Checking now… {{ item.result.progress.done }} of {{ item.result.progress.total }} done.</p>
+        {% elif item.result.light %}
+        <p class="site-state"><span class="light-dot light-dot-{{ item.result.light }}" aria-hidden="true"></span>{{ item.result.headline }}</p>
+        {% else %}
+        <p class="site-state">This check could not finish.</p>
+        {% endif %}
+      </div>
+      <span class="hint">{{ item.check.get_source_display }} · {{ item.check.started_at|date:"j M Y, H:i" }}</span>
+    </a>
+  </li>
+  {% endfor %}
+</ul>
+{% if items|length >= max_listed %}<p class="hint">Showing the latest {{ max_listed }}.</p>{% endif %}
+{% else %}
+<div class="panel empty">
+  {% if has_domains %}
+  <p>No results yet. Go to <a href="{% url 'web:domains' %}">My websites</a> and press <strong>Check now</strong>.</p>
+  {% else %}
+  <p>No results yet. <a href="{% url 'web:domains' %}">Add your website</a> to start.</p>
+  {% endif %}
+</div>
+{% endif %}
+</div>
+{% endblock %}

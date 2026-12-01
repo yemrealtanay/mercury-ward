@@ -59,6 +59,49 @@ def enqueue_report_pdf(row) -> None:
 
 
 @shared_task
+def render_check_pdf(report_file_id: int) -> str:
+    """Render the combined PDF of one website check (W-08); same rules as above."""
+    from reports import render_combined_report
+
+    from .checks import scans_of
+    from .models import CheckReportFile
+
+    try:
+        row = CheckReportFile.objects.select_related("website_check").get(pk=report_file_id)
+    except CheckReportFile.DoesNotExist:
+        return "missing"
+    if row.status == CheckReportFile.Status.READY:
+        return "ready"
+    try:
+        content = render_combined_report(scans_of(row.website_check), row.kind, "pdf")
+    except Exception as exc:  # noqa: BLE001 - recorded on the row
+        logger.warning("check PDF report %s failed: %s", row.pk, type(exc).__name__)
+        CheckReportFile.objects.filter(pk=row.pk).update(
+            status=CheckReportFile.Status.FAILED, finished_at=timezone.now())
+        return "failed"
+    CheckReportFile.objects.filter(pk=row.pk).update(
+        status=CheckReportFile.Status.READY, content=content, size=len(content),
+        finished_at=timezone.now())
+    return "ready"
+
+
+def enqueue_check_pdf(row) -> None:
+    """Queue :func:`render_check_pdf` after commit; mark the row failed if the broker is down."""
+    from .models import CheckReportFile
+
+    def _send():
+        try:
+            render_check_pdf.delay(row.pk)
+        except Exception as exc:  # noqa: BLE001 - broker unavailable
+            logger.warning("check PDF report %s could not be queued: %s", row.pk,
+                           type(exc).__name__)
+            CheckReportFile.objects.filter(pk=row.pk).update(
+                status=CheckReportFile.Status.FAILED, finished_at=timezone.now())
+
+    transaction.on_commit(_send)
+
+
+@shared_task
 def run_monitoring() -> dict:
     """Scheduled passive checks and their summary e-mails (W-06, :mod:`.monitoring`)."""
     from . import monitoring

@@ -315,7 +315,7 @@ INSTALLED_APPS += ['apps.web']
 MIDDLEWARE += ['apps.web.middleware.SecurityHeadersMiddleware']
 
 LOGIN_URL = 'web:login'
-LOGIN_REDIRECT_URL = 'web:home'
+LOGIN_REDIRECT_URL = 'web:domains'
 LOGOUT_REDIRECT_URL = 'web:login'
 
 # Our own pages must pass our own http-headers checks. HSTS is sent on HTTPS

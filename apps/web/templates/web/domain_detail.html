@@ -1,31 +1,75 @@
 {% extends "web/base.html" %}
 {% load static %}
 {% block title %}{{ domain.hostname }} · Mercury Ward{% endblock %}
+{% block live_done %}{% if latest_result.progress.finished %}The check has finished.{% else %}Updated.{% endif %}{% endblock %}
 {% block content %}
-<a class="back" href="{% url 'web:domains' %}">&larr; All websites</a>
+<a class="back" href="{% url 'web:domains' %}">&larr; My websites</a>
 <span class="eyebrow">Website</span>
 <h1>{{ domain.hostname }}</h1>
-<p class="lead">
-  {% if verification.is_verified %}<span class="chip chip-pass">Ownership verified</span>
-  {% else %}<span class="chip chip-info">Ownership not verified</span>{% endif %}
-</p>
 
-<section class="panel">
-  <h2>Quick check</h2>
-  <p>Runs {{ passive_count }} security and privacy checks that any visitor could do: security headers, certificate, e-mail settings, software versions, trackers and cookies. No verification needed.</p>
+<section class="panel check-now">
+  <div id="quick-live" data-live-region>
+  {% if not latest %}
+  <h2>Not checked yet</h2>
+  <p>Press <strong>Check now</strong>. In a minute or two you get a clear result: what is fine, what needs attention and what to do first. Nothing on your website is changed.</p>
+  {% elif not latest_result.progress.finished %}
+  <h2>Checking your website…</h2>
+  <progress class="progress" max="{{ latest_result.progress.total }}" value="{{ latest_result.progress.done }}">{{ latest_result.progress.percent }}%</progress>
+  <p role="status">{{ latest_result.progress.done }} of {{ latest_result.progress.total }} checks done. <a href="{% url 'web:check-detail' latest.id %}">Watch progress</a></p>
+  {% elif latest_result.light %}
+  <div class="verdict-head">
+    <span class="light-dot light-dot-{{ latest_result.light }}" aria-hidden="true"></span>
+    <h2>{{ latest_result.headline }}</h2>
+  </div>
+  <p>Last checked {{ latest.started_at|date:"j F Y, H:i" }}. <a href="{% url 'web:check-detail' latest.id %}">See the result and reports</a></p>
+  {% else %}
+  <h2>The last check could not finish</h2>
+  <p>This is usually temporary. Please try again.</p>
+  {% endif %}
+  </div>
   <form method="post" action="{% url 'web:domain-quick-check' domain.hostname %}">
     {% csrf_token %}
-    <button type="submit" class="btn">Run quick check</button>
+    <button type="submit" class="btn">Check now</button>
   </form>
-  {% if scans %}
+</section>
+
+{% if earlier %}
+<section class="panel">
+  <h2>Earlier results</h2>
+  <ul class="plain-list">
+    {% for item in earlier %}
+    <li><a href="{% url 'web:check-detail' item.check.id %}">{{ item.check.started_at|date:"j M Y, H:i" }}</a>
+      {% if item.result.light %}<span class="light-dot light-dot-{{ item.result.light }}" aria-hidden="true"></span>{{ item.result.headline }}{% elif item.result.progress.finished %}Could not finish{% else %}Running{% endif %}
+      <span class="hint">· {{ item.check.get_source_display }}</span></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+<section class="panel" id="monitoring">
+  <h2>Automatic checks</h2>
+  <p>We can check this website for you every week or every month and e-mail you a short summary: what is new and what has been fixed since last time.</p>
+  <form method="post" action="{% url 'web:domain-monitor' domain.hostname %}" class="form-inline">
+    {% csrf_token %}
+    <div class="field">
+      <label for="{{ monitor_form.frequency.id_for_label }}">{{ monitor_form.frequency.label }}</label>
+      {{ monitor_form.frequency }}
+    </div>
+    <button type="submit" class="btn-ghost btn-tall">Save</button>
+  </form>
+  {% if monitor and monitor.frequency != "off" %}
+  <p class="hint">Next check: {{ monitor.next_run_at|date:"j M Y, H:i" }} (UTC).
+    {% if user.email %}Summaries go to {{ user.email }}.{% else %}Your account has no e-mail address, so summaries are shown here only.{% endif %}</p>
+  {% endif %}
+  {% if monitor_runs %}
   <table class="table">
-    <thead><tr><th scope="col">Check</th><th scope="col">Status</th><th scope="col">Started</th></tr></thead>
+    <thead><tr><th scope="col">Date</th><th scope="col">Result</th><th scope="col">E-mail</th></tr></thead>
     <tbody>
-      {% for scan in scans %}
+      {% for run in monitor_runs %}
       <tr>
-        <td><a href="{% url 'web:scan-detail' scan.id %}">{{ scan.display_name }}</a></td>
-        <td><span class="chip chip-status-{{ scan.status }}">{{ scan.get_status_display }}</span></td>
-        <td>{{ scan.created_at|date:"j M Y, H:i" }}</td>
+        <td>{{ run.started_at|date:"j M Y, H:i" }}</td>
+        <td>{% if run.light %}<span class="chip chip-light-{{ run.light }}">{{ run.light_headline }}</span>{% else %}–{% endif %}</td>
+        <td>{{ run.get_status_display }}{% if run.note %} <span class="hint">{{ run.note }}</span>{% endif %}</td>
       </tr>
       {% endfor %}
     </tbody>
@@ -33,9 +77,13 @@
   {% endif %}
 </section>
 
-<section class="panel" id="checks">
-  <h2>Individual checks</h2>
-  <p>Run one check on its own. Deeper checks need verified ownership (see below).</p>
+<details class="panel advanced" id="advanced"{% if show_token or verification and not verification.is_verified %} open{% endif %}>
+  <summary>Advanced: single checks, deeper checks, remove this website</summary>
+  <p class="hint">You do not need anything here to check your website. It is for you or your web developer if you want more.</p>
+  {% if verification.is_verified %}<p><span class="chip chip-pass">Ownership verified</span></p>{% endif %}
+<div class="advanced-part" id="checks">
+  <h3>Single checks</h3>
+  <p class="hint">Run one test on its own. "Check now" already runs all the ones that need no proof of ownership. <a href="{% url 'web:scans' %}">History of single checks</a>.</p>
   <ul class="check-list">
     {% for check in checks %}
     <li>
@@ -55,41 +103,10 @@
     </li>
     {% endfor %}
   </ul>
-</section>
+</div>
 
-<section class="panel" id="monitoring">
-  <h2>Monitoring</h2>
-  <p>Repeat the quick check automatically and get a short summary by e-mail: what is new and what has been fixed since the last time. Only checks that any visitor could do are repeated; deeper checks are never scheduled.</p>
-  <form method="post" action="{% url 'web:domain-monitor' domain.hostname %}" class="form-inline">
-    {% csrf_token %}
-    <div class="field">
-      <label for="{{ monitor_form.frequency.id_for_label }}">{{ monitor_form.frequency.label }}</label>
-      {{ monitor_form.frequency }}
-    </div>
-    <button type="submit" class="btn-ghost btn-tall">Save</button>
-  </form>
-  {% if monitor and monitor.frequency != "off" %}
-  <p class="hint">Next check: {{ monitor.next_run_at|date:"j M Y, H:i" }} (UTC).
-    {% if user.email %}Summaries go to {{ user.email }}.{% else %}Your account has no e-mail address, so summaries are shown here only.{% endif %}</p>
-  {% endif %}
-  {% if monitor_runs %}
-  <table class="table">
-    <thead><tr><th scope="col">Run</th><th scope="col">Result</th><th scope="col">Summary</th></tr></thead>
-    <tbody>
-      {% for run in monitor_runs %}
-      <tr>
-        <td>{{ run.started_at|date:"j M Y, H:i" }}</td>
-        <td>{% if run.light %}<span class="chip chip-light-{{ run.light }}">{{ run.light_headline }}</span>{% else %}–{% endif %}</td>
-        <td>{{ run.get_status_display }}{% if run.note %} <span class="hint">{{ run.note }}</span>{% endif %}</td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-  {% endif %}
-</section>
-
-<section class="panel" id="verify">
-  <h2>Deeper checks</h2>
+<div class="advanced-part" id="verify">
+  <h3>Deeper checks (proof of ownership)</h3>
   {% if verification.is_verified %}
   <p>Ownership was verified on {{ verification.verified_at|date:"j M Y" }}. Deeper checks ({{ active_scanners|join:", " }}) can now run on {{ domain.hostname }}. We look at the record again before each one; if it is removed, deeper checks stop.</p>
   <p class="hint">Keep the TXT record in place. Subdomains such as shop.{{ domain.hostname }} are verified separately.</p>
@@ -140,11 +157,11 @@
 
   <div class="guide">
     {% if provider %}
-    <h3>Your DNS is managed by {{ provider.name }}</h3>
+    <h4>Your DNS is managed by {{ provider.name }}</h4>
     <ol>{% for step in provider.steps %}<li>{{ step }}</li>{% endfor %}</ol>
     {% if provider.note %}<p class="hint">{{ provider.note }}</p>{% endif %}
     {% else %}
-    <h3>How to add the record</h3>
+    <h4>How to add the record</h4>
     <ol>{% for step in generic_steps %}<li>{{ step }}</li>{% endfor %}</ol>
     {% endif %}
   </div>
@@ -163,7 +180,7 @@
 
   <form class="web-person" method="post" action="{% url 'web:domain-verify-send' domain.hostname %}" novalidate>
     {% csrf_token %}
-    <h3>Send to my web person</h3>
+    <h4>Send to my web person</h4>
     <p class="hint">We e-mail the record and short instructions to this one address only, and to nobody else.</p>
     <div class="form-inline">
       <div class="field grow">
@@ -174,13 +191,14 @@
     </div>
   </form>
   {% endif %}
-</section>
+</div>
 
-<section class="panel danger-zone">
+<div class="advanced-part danger-zone">
   <form method="post" action="{% url 'web:domain-remove' domain.hostname %}">
     {% csrf_token %}
     <button type="submit" class="btn-ghost">Remove from my list</button>
   </form>
-</section>
+</div>
+</details>
 <script src="{% static 'web/js/copy.js' %}" defer></script>
 {% endblock %}

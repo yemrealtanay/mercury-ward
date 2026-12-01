@@ -1,9 +1,10 @@
 {% extends "web/base.html" %}
 {% block title %}{{ scanner_name }} · {{ target }} · Mercury Ward{% endblock %}
-{% block head %}{% if refresh_seconds %}<meta http-equiv="refresh" content="{{ refresh_seconds }}">{% endif %}{% endblock %}
+{% block live_done %}{% if finished %}The check has finished.{% else %}Updated.{% endif %}{% endblock %}
 {% block content %}
 {% if domain_url %}<a class="back" href="{{ domain_url }}">&larr; {{ target }}</a>
 {% else %}<a class="back" href="{% url 'web:scans' %}">&larr; All scans</a>{% endif %}
+<div id="scan-live" data-live-region>
 <span class="eyebrow">{% if scanner_is_active %}Deeper check{% else %}Check{% endif %}</span>
 <h1>{{ scanner_name }}</h1>
 <p class="lead">{{ target }} · started {{ scan.created_at|date:"j M Y, H:i" }}
@@ -111,4 +112,5 @@
   <p class="hint disclaimer">{{ disclaimer }}</p>
 </section>
 {% endif %}
+</div>
 {% endblock %}

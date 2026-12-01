@@ -113,6 +113,8 @@ def scan_list(request):
         scan.display_name = names.get(scan.scanner, scan.scanner)
     return render(request, "web/scans.html", {
         "active": "scans", "scans": scans, "max_listed": MAX_LISTED_SCANS,
+        "refresh_seconds": (REFRESH_SECONDS if any(
+            s.status in (Scan.Status.QUEUED, Scan.Status.RUNNING) for s in scans) else None),
         "has_domains": Domain.objects.filter(user=request.user).exists(),
     })
 
@@ -177,7 +179,7 @@ def scan_detail(request, scan_id):
         "scanner_is_active": bool(cls and cls.is_active),
         "finished": finished,
         "succeeded": succeeded,
-        "refresh_seconds": None if finished else REFRESH_SECONDS,
+        "refresh_seconds": None,
         "error": redact_text(scan.error or "") if scan.status == Scan.Status.FAILED else "",
         "groups": groups,
         "finding_count": finding_count,
@@ -191,4 +193,7 @@ def scan_detail(request, scan_id):
                        if has_domain_page else ""),
         "report_rows": _report_rows(scan) if succeeded else [],
     }
+    pdf_pending = any(r["pdf_status"] == "pending" for r in context["report_rows"])
+    # Live updates (live.js, <noscript> refresh) while the scan or a PDF is not done.
+    context["refresh_seconds"] = REFRESH_SECONDS if (not finished or pdf_pending) else None
     return render(request, "web/scan_detail.html", context)

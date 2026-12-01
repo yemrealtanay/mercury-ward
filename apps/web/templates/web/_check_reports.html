@@ -1,0 +1,25 @@
+{# Report rows of one website check (W-08). Needs: check, rows, back ("result", "results" or "reports"). #}
+<ul class="report-rows">
+  {% for row in rows %}
+  <li>
+    <div>
+      <span class="check-name">{{ row.label }}</span>
+      <span class="hint">{{ row.blurb }}</span>
+    </div>
+    <div class="report-actions">
+      <a class="btn-ghost link-btn" href="{% url 'web:check-report-html' check.id row.kind %}" target="_blank" rel="noopener">Open</a>
+      {% if row.pdf_status == "ready" %}
+      <a class="btn-ghost link-btn" href="{% url 'web:check-report-pdf' check.id row.kind %}">Download PDF</a>
+      {% elif row.pdf_status == "pending" %}
+      <span class="chip chip-status-running" role="status">Preparing PDF…</span>
+      {% else %}
+      <form method="post" action="{% url 'web:check-report-pdf-prepare' check.id row.kind %}">
+        {% csrf_token %}
+        <input type="hidden" name="back" value="{{ back }}">
+        <button type="submit" class="btn-ghost">{% if row.pdf_status == "failed" %}Try the PDF again{% else %}Get PDF{% endif %}</button>
+      </form>
+      {% endif %}
+    </div>
+  </li>
+  {% endfor %}
+</ul>
