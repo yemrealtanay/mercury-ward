@@ -144,6 +144,12 @@ on every push to `main`; a newer push to the same branch cancels the older run.
 
 A pull request is merged only when CI is green.
 
+## Going live
+
+Railway deployment: [docs/deploy-railway.md](docs/deploy-railway.md). What
+Iceberg does before going live (hosting, variables, DNS, legal review,
+decisions): [docs/iceberg-handover.md](docs/iceberg-handover.md).
+
 ## Notes
 
 - On PowerShell use `curl.exe` (not `curl`) or a browser.

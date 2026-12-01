@@ -281,7 +281,14 @@ class ExplanationLibraryTests(SimpleTestCase):
         for code in ALL_CODES:
             self.assertTrue(loader.has_explanation(code), f"missing explanation for {code}")
             entry = get_explanation(code)
-            self.assertEqual(set(entry), set(REQUIRED_FIELDS), code)
+            self.assertEqual(set(entry) - set(loader.OPTIONAL_FIELDS), set(REQUIRED_FIELDS), code)
+            if "checked" in entry:
+                checked = entry["checked"]
+                self.assertIsInstance(checked, str, code)
+                self.assertTrue(checked.strip(), f"{code}.checked is empty")
+                self.assertTrue(checked[0].islower(), f"{code}.checked must start lower case")
+                self.assertFalse(checked.rstrip().endswith("."), f"{code}.checked ends in '.'")
+                self.assertNotIn("@", checked, code)
             for name in TEXT_FIELDS:
                 self.assertIsInstance(entry[name], str, f"{code}.{name}")
                 self.assertTrue(entry[name].strip(), f"{code}.{name} is empty")

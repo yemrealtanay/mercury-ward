@@ -19,9 +19,27 @@ To show findings one by one (W-03/W-04) without rendering a whole report:
 
 | Function | Input | Output |
 | --- | --- | --- |
-| `reports.business.finding_context(item)` | one `serialize_scan(scan)["findings"]` item (reads `code`, `severity`) | masked: library texts only (`title`, `impact`, `priority`, `priority_label`, `who_fixes`, `severity`); no evidence, location or description |
-| `reports.technical.finding_context(item)` | one `serialize_scan(scan)["findings"]` item | `code`, `severity`, title/location/description and evidence passed through `scanners.redact`, plus the library texts (`technical`, `why_it_matters`, `fix`, `references`) |
+| `reports.business.finding_context(item)` | one `serialize_scan(scan)["findings"]` item (reads `code`, `severity`, `location`) | masked: library texts only (`title`, `impact`, `priority`, `priority_label`, `who_fixes`, `severity`) plus `checked` (see below); no evidence values or description |
+| `reports.technical.finding_context(item)` | one `serialize_scan(scan)["findings"]` item | `code`, `severity`, title/location/description and evidence passed through `scanners.redact`, plus the library texts (`technical`, `why_it_matters`, `fix`, `references`) and `checked` |
 | `reports.technical.skipped_context(item)` | one `coverage["checks_skipped"]` item | `{"check", "reason"}`, redacted |
+
+### "What we checked" line
+
+Every report (business, technical, and both combined reports) shows one short
+sentence under a finding, for example *"Checked https://example.co.uk/: the
+Strict-Transport-Security header was not present."* It is built by
+`reports.evidence.evidence_line(item)` only from data the finding already has
+(no new request):
+
+- the address is the finding's `location` reduced to `scheme://host/path` (no
+  user info, query string or fragment; a token-like path segment reduces it to
+  the site address), or a bare hostname / `host:port`; it is redacted with
+  `scanners.redact`. For `privacy-names.*` and `privacy-data-leaks.*` only the
+  site address is shown, because a page path could name a person;
+- the text is the optional `checked` field of `explanations/findings.yaml`,
+  or the library `title` when there is none; never scanner text or evidence
+  values;
+- a finding without a usable location (or with an unknown code) gets no line.
 
 The ownership check belongs to the caller: only pass findings of a scan the
 user owns (or staff). `_finding` / `_skipped` are deprecated aliases of these

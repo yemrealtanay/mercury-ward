@@ -15,9 +15,10 @@ Rules, the same as for one scan:
   whole scanner; a scan that had not finished when the group was reported
   (time limit) adds one skipped entry as well. Nothing that did not run is
   shown as clean;
-* the business report keeps its rules: library texts only, no evidence,
-  location, description, code or check name, and skipped checks only as
-  plain reasons (:func:`reports.business.skip_reasons`);
+* the business report keeps its rules: library texts only, no evidence
+  values, description, code or check name (the location only as the
+  redacted "what we checked" line, :mod:`reports.evidence`), and skipped
+  checks only as plain reasons (:func:`reports.business.skip_reasons`);
 * the technical report redacts titles, locations, descriptions, evidence,
   check names, reasons and errors with ``scanners.redact``;
 * the summary is rule-based (``explanations/summary.yaml``), no AI. There is
@@ -215,9 +216,11 @@ def build_business_context(scans: Iterable[Scan],
     if audience not in business.AUDIENCES:
         raise ValueError(f"Unknown audience {audience!r}; expected one of {business.AUDIENCES}.")
     items = group(scans)
-    # Only code and severity reach the business helpers: no scanner text.
+    # Only code, severity and location reach the business helpers; the
+    # location is used only for the redacted "what we checked" line.
     findings = business.sort_findings(
-        business.finding_context({"code": i["code"], "severity": i["severity"]})
+        business.finding_context({"code": i["code"], "severity": i["severity"],
+                                  "location": i.get("location")})
         for i in _finding_items(items))
     light = business.traffic_light(f["severity"] for f in findings)
     coverage = combined_coverage(items)
