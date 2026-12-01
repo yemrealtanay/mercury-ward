@@ -8,6 +8,7 @@ from .base import BaseScanner, FindingData, ScanResult, ScannerValidationError
 from .registry import ScannerRegistry, scanners
 
 # Import built-in scanners for their registration side effect.
+from . import admin_exposure  # noqa: E402,F401
 from . import asset_discovery  # noqa: E402,F401
 from . import cookie_flags  # noqa: E402,F401
 from . import email_security  # noqa: E402,F401
