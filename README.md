@@ -177,11 +177,12 @@ Shell), WeasyPrint, Docker.
 
 ## Deployment
 
-One `Dockerfile` builds two images: **full** (with the browser, for development and CI) and
-**app** (browser-free, for hosts that do not allow Chromium's sandbox). The production setup
+One `Dockerfile` builds two images: **full** (with the browser: development, CI and the
+worker) and **app** (browser-free: processes that never open a page). The production setup
 on Railway (web, worker, beat, PostgreSQL, Redis) is described step by step in
 [docs/deploy-railway.md](docs/deploy-railway.md), including every environment variable.
 All variables are listed with safe defaults in [`.env.example`](.env.example).
+Open items for Iceberg before and after going live: [docs/iceberg-handover.md](docs/iceberg-handover.md).
 
 ## Contributing
 

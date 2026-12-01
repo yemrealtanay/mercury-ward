@@ -28,6 +28,8 @@ from explanations.loader import get_explanation
 from scanners.redact import redact_text, redact_value
 from scanners.registry import scanners
 
+from .evidence import evidence_line
+
 TEMPLATE_DIR = Path(__file__).resolve().parent / "templates"
 TEMPLATE_NAME = "reports/technical.html"
 
@@ -134,6 +136,8 @@ def finding_context(item: Dict[str, Any]) -> Dict[str, Any]:
         "why_it_matters": explanation["why_it_matters"],
         "fix": explanation["fix"],
         "references": [str(ref) for ref in explanation.get("references") or []],
+        # Same one-sentence "what we checked" line as the business report.
+        "checked": evidence_line(item),
     }
 
 

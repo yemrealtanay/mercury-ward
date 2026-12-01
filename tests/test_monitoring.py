@@ -278,6 +278,26 @@ class SummaryTests(MonitoringTestCase):
         monitoring.finish_runs(self.now)
         self.assertIn(f"https://app.mercuryward.co.uk/domains/{HOST}/", mail.outbox[0].body)
 
+    @override_settings(WEB_BASE_URL="")
+    def test_brand_is_two_words_without_link(self):
+        self.assert_brand()
+
+    @override_settings(WEB_BASE_URL="https://app.mercuryward.co.uk/")
+    def test_brand_is_two_words_with_link(self):
+        self.assert_brand()
+
+    def assert_brand(self):
+        # User-visible brand is "Mercury Ward"; only URLs keep "mercuryward".
+        run = self.start_run()
+        self.finish(run)
+        monitoring.finish_runs(self.now)
+        message = mail.outbox[0]
+        self.assertIn("Mercury Ward", message.subject)
+        self.assertIn("Mercury Ward", message.body)
+        for text in [message.subject, message.body]:
+            self.assertNotIn("Mercuryward", text)
+            self.assertNotIn("MercuryWard", text)
+
     def test_sent_once(self):
         run = self.start_run()
         self.finish(run)

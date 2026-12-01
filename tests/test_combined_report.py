@@ -21,7 +21,11 @@ from reports import combined
 from scanners import browser, privacy_trackers
 
 EVIDENCE_MARKER = "EVIDENCE-MARKER-123"
-LOCATION_MARKER = "https://example.co.uk/secret-path-xyz"
+QUERY_MARKER = "QUERY-MARKER-XYZ"
+LOCATION_MARKER = f"https://example.co.uk/page?token={QUERY_MARKER}"
+#: The only part of the location the reports may show ("what we checked").
+CHECKED_LINE = ("Checked https://example.co.uk/page: the Strict-Transport-Security "
+                "header was not present.")
 DESCRIPTION_MARKER = "SCANNER-DESCRIPTION-XYZ"
 PERSONAL_EMAIL = "jane.doe@victim-mail.co.uk"
 
@@ -117,10 +121,21 @@ class BusinessReportTests(CombinedReportTestCase):
 
     def test_no_scanner_text_reaches_the_business_report(self):
         html = self.html()
-        for marker in (EVIDENCE_MARKER, LOCATION_MARKER, DESCRIPTION_MARKER, PERSONAL_EMAIL,
-                       "Scanner title HSTS", "http-headers.hsts-missing", "http-headers:hsts",
-                       "tls-certificate:chain", "lookup failed", "ScannerRunError"):
+        for marker in (EVIDENCE_MARKER, QUERY_MARKER, "?token=", DESCRIPTION_MARKER,
+                       PERSONAL_EMAIL, "Scanner title HSTS", "http-headers.hsts-missing",
+                       "http-headers:hsts", "tls-certificate:chain", "lookup failed",
+                       "ScannerRunError"):
             self.assertNotIn(marker, html)
+
+    def test_checked_line_only_for_findings_with_a_location(self):
+        html = self.html()
+        self.assertEqual(html.count('class="checked"'), 1)  # CSP finding has no location
+        self.assertIn(CHECKED_LINE, html)
+
+    def test_technical_report_has_the_same_checked_line(self):
+        html = render_combined_report(self.scans, "technical", "html").decode()
+        self.assertIn(CHECKED_LINE, html)
+        self.assertEqual(html.count('<p class="checked">'), 1)
 
     def test_browser_checks_are_shown_as_not_carried_out(self):
         html = self.html()

@@ -11,10 +11,14 @@ Rules this module keeps:
 * **Texts come from** ``explanations/findings.yaml`` (``business_*``,
   ``priority``, ``who_fixes``) keyed by the finding code, never from AI. An
   unknown code gets a safe, general text.
-* **No technical detail.** Evidence, locations, descriptions, finding codes,
+* **No technical detail.** Evidence values, descriptions, finding codes,
   scanner titles and check names are never put into the context, so the
-  template cannot show them. Skipped checks appear only as a count plus a
-  plain reason chosen from a fixed list (:data:`SKIP_REASONS`).
+  template cannot show them. The one exception is the short "what we checked"
+  line under each finding (:mod:`reports.evidence`): the address that was
+  checked (reduced to ``scheme://host/path``, redacted) and a library
+  sentence; findings without a usable address get no line. Skipped checks
+  appear only as a count plus a plain reason chosen from a fixed list
+  (:data:`SKIP_REASONS`).
 * **The target is masked** with ``redact_text`` exactly as in the technical
   report.
 * **Not sector-specific.** ``audience`` is a hook for sector wording in V2;
@@ -32,6 +36,7 @@ from django.template import Context, Engine
 from apps.scans.api import serialize_scan
 from explanations.loader import BUSINESS_PLACEHOLDER, PRIORITIES, get_explanation
 
+from .evidence import evidence_line
 from .technical import SEVERITY_ORDER, _target, _when
 
 TEMPLATE_DIR = Path(__file__).resolve().parent / "templates"
@@ -256,9 +261,12 @@ def finding_context(item: Dict[str, Any]) -> Dict[str, Any]:
     """Template row for one finding of the business report.
 
     ``item`` is one element of ``serialize_scan(scan)["findings"]`` (only
-    ``code`` and ``severity`` are read). Only library texts and the severity;
-    nothing the scanner wrote (no evidence, location or description).
-    Ownership is not checked here: that is the caller's job.
+    ``code``, ``severity`` and ``location`` are read). Only library texts and
+    the severity, plus the one-sentence "what we checked" line
+    (:func:`reports.evidence.evidence_line`: the location reduced to a safe
+    address, redacted, and a library sentence). Nothing else the scanner wrote
+    (no evidence values or description). Ownership is not checked here: that
+    is the caller's job.
     """
     explanation = get_explanation(item["code"])
     severity = item["severity"] if item["severity"] in SEVERITY_ORDER else "info"
@@ -274,6 +282,7 @@ def finding_context(item: Dict[str, Any]) -> Dict[str, Any]:
         "priority": priority,
         "priority_label": PRIORITY_LABELS[priority],
         "who_fixes": texts["who_fixes"],
+        "checked": evidence_line(item),
     }
 
 

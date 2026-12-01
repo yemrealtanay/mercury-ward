@@ -303,7 +303,7 @@ def _email(run: MonitorRun, digest: Digest, recipient: str) -> None:
     }
     status = digest.headline or "Checks could not run"
     message = EmailMessage(
-        subject=f"Mercuryward {context['period']} check of {hostname}: {status}",
+        subject=f"Mercury Ward {context['period']} check of {hostname}: {status}",
         body=render_to_string("web/email/monitor_digest.txt", context),
         from_email=getattr(settings, "DEFAULT_FROM_EMAIL", None),
         to=[recipient],

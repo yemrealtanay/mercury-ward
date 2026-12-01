@@ -8,6 +8,7 @@
 | `tls-certificate` | Passive | certificate-expiry, hostname-match, certificate-chain, negotiated-protocol | weak-protocols-and-ciphers (done by the **active** `tls-check`) |
 | `tls-check` | **Active** (verified host only) | protocols, cipher-categories, forward-secrecy, certificate-dates, certificate-hostname, certificate-chain, certificate-key, certificate-signature | always: tls-vulnerabilities (RoE), certificate-revocation (third parties); any check without a complete testssl.sh result (e.g. 180 s time limit reached) |
 | `exposed-files` | **Active** (verified host only) | `/` (directory listing), `/.env`, `/.git/HEAD`, `/.git/config`, `/.svn/entries`, `/.DS_Store`, `/backup.zip`, `/backup.sql`, `/db.sql`, `/wp-config.php.bak`, `/config.php.bak`, `/.htpasswd`, `/server-status`, `/ftp/` | a path whose request failed or was refused (e.g. redirect to another host), answered 429/5xx, or did not fit the request/time budget; `soft-404-reference` if the random-path request failed |
+| `admin-exposure` | **Active** (verified host only) | `/wp-login.php`, `/wp-admin/`, `/administrator/`, `/user/login`, `/admin/`, `/admin/login/`, `/phpmyadmin/`, `/adminer.php`, `/cpanel` | a path whose request failed or was refused, answered 429/5xx, or did not fit the request/time budget; `site-root` / `soft-404-reference` when those requests failed |
 | `nuclei-checks` | **Active** (verified host only) | the 13 nuclei templates listed below (one check per template id) | a template whose request failed, that got no result (host skipped after errors, time limit) or whose result was not on the pinned address |
 | `software-versions` | Passive | server-header, x-powered-by-header, html-meta-generator, html-script-and-link-names, known-vulnerabilities (local data), unsupported-versions | html checks when the page is not a 2xx HTML page; `known-vulnerabilities:<product>` when no version (or only a major version) is shown or there is no local data; `known-vulnerabilities:complete-data` while only seed data is installed |
 | `privacy-trackers` | Passive (browser) | first-load-without-interaction, tracker-requests, tracker-cookies, third-party-cookies | always: consent-banner-interaction (done by `privacy-consent`), other-pages; `tracker-catalogue:complete-data` while only seed data is installed; requests-not-sent, complete-page-load, all-requests, late-requests when they apply; every check when the browser sandbox is unavailable |
@@ -65,6 +66,38 @@ Notes:
     Expected on Juice Shop v20.4.0: one finding, `exposed-files.directory-listing`
     on `/ftp/`; every other path answers 200 with the app page and is
     recognised as a catch-all (no false alarm); 15 requests.
+
+## `admin-exposure`: public admin and login pages
+
+Finds well-known admin and login panels that show a login form to anyone.
+A public login page is not a vulnerability on its own; the finding suggests
+limiting who can reach it (IP allow-list, two-factor sign-in, a non-default
+address). The path list lives in `PROBES` in `scanners/admin_exposure.py`
+(at most 12 entries, today 9).
+
+- **Active, like `exposed-files`**: it requests addresses a normal visitor
+  would not open, so it runs only for a verified owner and inside the active
+  scan scope (`self.fetch`, verified host only). The public check, which runs
+  passive scanners only, never runs it.
+- **GET only, nothing submitted**: no form is sent, no user name or password
+  is tried. Traffic: the site root (same-host redirects only, finds http vs
+  https), one random path as soft-404 reference, then one `GET` per path with
+  a 0.5 s pause and no redirects followed. At most `MAX_REQUESTS` (16, counting
+  the root's possible redirects) requests and 120 s per scan; at most 64 KB of each page is read. A 429 stops the scan.
+- **False alarms**: a page counts only if it answers 200, has a password
+  field inside a form, carries the panel's own markers (WordPress, Joomla,
+  Drupal, Django admin, phpMyAdmin/Adminer, cPanel/WHM/Plesk; for `/admin/`,
+  `/admin/login/` and `/administrator/` also login wording in the title) and
+  differs from the answer for the random path. The comparison ignores the
+  path, digits and long token-like values, so a catch-all login page with a
+  fresh CSRF token per request is still recognised.
+- **Contents are never stored**: findings hold only `path`, `status_code` and
+  a fixed `reason`. One finding per panel kind.
+- Severities: database admin tools and hosting control panels medium; every
+  other panel low.
+- Overlap: `nuclei-checks` has templates for the WordPress, Joomla and cPanel
+  login pages; the two scanners can report the same page under their own
+  codes. `admin-exposure` adds the soft-404 check and the other panels.
 
 ## `nuclei-checks` (S2-05): selected nuclei templates
 
@@ -407,7 +440,7 @@ final_url, timing, limits hit, aborted requests).
 - Sandbox on; fresh non-persistent context; downloads off; service workers
   blocked; permissions denied; dialogs dismissed; User-Agent is
   `SCANNER_USER_AGENT`, locale en-GB, time zone Europe/London.
-- Limits: 45 s, 300 requests, 3 MB per response, 30 MB total, 5 s settle
+- Limits: 45 s, 300 requests, 10 MB for the page itself, 3 MB per other response, 30 MB total, 5 s settle
   (network idle) after `load`.
 - Stored: request URL without query values (names only), method, type,
   host, outcome, fixed reason; cookie name, domain, path, lifetime, flags and

@@ -11,6 +11,7 @@ from apps.scans.tasks import run_scan
 from explanations import loader
 from explanations.loader import REQUIRED_FIELDS, TEXT_FIELDS, get_explanation
 from scanners import (
+    admin_exposure,
     asset_discovery,
     cookie_flags,
     email_security,
@@ -52,6 +53,7 @@ SCANNER_MODULES = {
     "privacy-notice": privacy_notice,
     "insecure-forms": insecure_forms,
     "privacy-names": privacy_names,
+    "admin-exposure": admin_exposure,
 }
 ALL_CODES = [code for module in SCANNER_MODULES.values() for code in module.FINDING_CODES]
 
@@ -235,6 +237,17 @@ def _emitted_privacy_names_codes():
             .findings}
 
 
+def _emitted_admin_exposure_codes():
+    from tests import test_scanner_admin_exposure as t
+
+    bodies = {"/wp-login.php": t.WP_LOGIN, "/administrator/": t.JOOMLA,
+              "/user/login": t.DRUPAL, "/admin/login/": t.DJANGO,
+              "/phpmyadmin/": t.PMA, "/cpanel": t.CPANEL, "/admin/": t.GENERIC}
+    probes = {p.path: p for p in admin_exposure.PROBES}
+    return {admin_exposure.classify(probes[path], 200, body).code
+            for path, body in bodies.items()}
+
+
 class FindingCodeTests(SimpleTestCase):
     def test_codes_are_unique_well_formed_and_prefixed_with_slug(self):
         self.assertEqual(len(ALL_CODES), len(set(ALL_CODES)))
@@ -261,6 +274,7 @@ class FindingCodeTests(SimpleTestCase):
             "privacy-notice": _emitted_privacy_notice_codes(),
             "insecure-forms": _emitted_insecure_forms_codes(),
             "privacy-names": _emitted_privacy_names_codes(),
+            "admin-exposure": _emitted_admin_exposure_codes(),
         }
         for slug, codes in emitted.items():
             self.assertNotIn("", codes, f"{slug} emitted a finding without a code")
@@ -281,7 +295,14 @@ class ExplanationLibraryTests(SimpleTestCase):
         for code in ALL_CODES:
             self.assertTrue(loader.has_explanation(code), f"missing explanation for {code}")
             entry = get_explanation(code)
-            self.assertEqual(set(entry), set(REQUIRED_FIELDS), code)
+            self.assertEqual(set(entry) - set(loader.OPTIONAL_FIELDS), set(REQUIRED_FIELDS), code)
+            if "checked" in entry:
+                checked = entry["checked"]
+                self.assertIsInstance(checked, str, code)
+                self.assertTrue(checked.strip(), f"{code}.checked is empty")
+                self.assertTrue(checked[0].islower(), f"{code}.checked must start lower case")
+                self.assertFalse(checked.rstrip().endswith("."), f"{code}.checked ends in '.'")
+                self.assertNotIn("@", checked, code)
             for name in TEXT_FIELDS:
                 self.assertIsInstance(entry[name], str, f"{code}.{name}")
                 self.assertTrue(entry[name].strip(), f"{code}.{name} is empty")

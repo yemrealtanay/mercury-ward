@@ -53,6 +53,7 @@
   .item.border-fix_now { border-left-color: var(--red); } .item.border-fix_soon { border-left-color: var(--amber); }
   .who { color: var(--muted); margin: 6px 0 0; }
   .who strong { color: var(--ink); }
+  .checked { color: var(--muted); font-size: 9pt; margin: 6px 0 0; word-break: break-all; }
 
   ol.todo { margin: 0 0 12px; padding-left: 22px; }
   ol.todo li { margin-bottom: 6px; }
@@ -114,6 +115,7 @@
     <h3><span class="tag tag-{{ f.priority }}">{{ f.priority_label }}</span> {{ f.title }}</h3>
     <p><strong>What this means for your business:</strong> {{ f.impact }}</p>
     <p class="who"><strong>Who can fix this:</strong> {{ f.who_fixes }}</p>
+    {% if f.checked %}<p class="checked">{{ f.checked }}</p>{% endif %}
   </article>
   {% empty %}
   <div class="empty">

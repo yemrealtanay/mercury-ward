@@ -29,6 +29,10 @@ REQUIRED_FIELDS = (
 ) + BUSINESS_FIELDS
 #: Text fields (everything except ``references``).
 TEXT_FIELDS = tuple(f for f in REQUIRED_FIELDS if f != "references")
+#: Optional text fields. ``checked``: lower-case sentence part for the
+#: reports' "what we checked" line (``reports.evidence``); without it the
+#: line uses the ``title``.
+OPTIONAL_FIELDS = ("checked",)
 
 PLACEHOLDER_TEXT = "No explanation available yet."
 

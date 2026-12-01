@@ -122,6 +122,29 @@ class RunTests(AutoVerifyTestCase):
         self.assertEqual(autoverify.run_due(self.now + timedelta(days=1))["checked"], 0)
         self.assertEqual(len(mail.outbox), 1)
 
+    @override_settings(WEB_BASE_URL="")
+    def test_brand_is_two_words_without_link(self):
+        self.assert_brand()
+
+    @override_settings(WEB_BASE_URL="https://app.mercuryward.co.uk/")
+    def test_brand_is_two_words_with_link(self):
+        self.assert_brand()
+
+    def assert_brand(self):
+        # User-visible brand is "Mercury Ward"; the DNS record name and URLs
+        # keep "mercuryward".
+        row, auto = self.pending()
+        self.record_published(row)
+        self.due(auto)
+        autoverify.run_due(self.now)
+        message = mail.outbox[0]
+        self.assertIn("Mercury Ward", message.subject)
+        self.assertIn("Mercury Ward", message.body)
+        self.assertIn(f"_mercuryward.{HOST}", message.body)
+        for text in [message.subject, message.body]:
+            self.assertNotIn("Mercuryward", text)
+            self.assertNotIn("MercuryWard", text)
+
     def test_wrong_token_is_not_verified(self):
         row, auto = self.pending()
         self.lookup.side_effect = None
