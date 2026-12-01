@@ -53,7 +53,7 @@
   .item.border-fix_now { border-left-color: var(--red); } .item.border-fix_soon { border-left-color: var(--amber); }
   .who { color: var(--muted); margin: 6px 0 0; }
   .who strong { color: var(--ink); }
-  .checked { color: var(--muted); font-size: 9pt; margin: 6px 0 0; word-break: break-all; }
+  .cookies { margin: 0 0 12px; }
 
   ol.todo { margin: 0 0 12px; padding-left: 22px; }
   ol.todo li { margin-bottom: 6px; }
@@ -110,12 +110,18 @@
 
 <section>
   <h2>What we found</h2>
+  {% if cookies %}
+  <div class="summary-box cookies">
+    <p><strong>Cookies:</strong> {{ cookies.text }}</p>
+    <p><strong>What to do:</strong> {{ cookies.what_to_do }}</p>
+  </div>
+  {% endif %}
   {% for f in findings %}
   <article class="item border-{{ f.priority }}">
     <h3><span class="tag tag-{{ f.priority }}">{{ f.priority_label }}</span> {{ f.title }}</h3>
-    <p><strong>What this means for your business:</strong> {{ f.impact }}</p>
+    <p><strong>What this means for you:</strong> {{ f.impact }}</p>
+    <p><strong>What to do:</strong> {{ f.what_to_do }}</p>
     <p class="who"><strong>Who can fix this:</strong> {{ f.who_fixes }}</p>
-    {% if f.checked %}<p class="checked">{{ f.checked }}</p>{% endif %}
   </article>
   {% empty %}
   <div class="empty">

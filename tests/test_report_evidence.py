@@ -108,12 +108,15 @@ class ReportsShowTheLineTests(TestCase):
         Finding.objects.create(scan=self.scan, severity="low",
                                code="http-headers.referrer-policy-missing", title="t")
 
-    def test_business_and_technical_reports(self):
+    def test_technical_report_only(self):
         expected = ("Checked https://example.co.uk/: the Strict-Transport-Security header "
                     "was not present.")
-        for kind in ("business", "technical"):
-            html = render_report(self.scan, kind, "html").decode()
-            self.assertIn(expected, html, kind)
-            self.assertEqual(html.count('<p class="checked">'), 1, kind)
-            if kind == "business":
-                self.assertNotIn("SID-SECRET", html)
+        html = render_report(self.scan, "technical", "html").decode()
+        self.assertIn(expected, html)
+        self.assertEqual(html.count('<p class="checked">'), 1)
+        # The business report shows plain texts only (no header names, no address).
+        html = render_report(self.scan, "business", "html").decode()
+        self.assertNotIn(expected, html)
+        self.assertNotIn('class="checked"', html)
+        self.assertNotIn("Strict-Transport-Security", html)
+        self.assertNotIn("SID-SECRET", html)

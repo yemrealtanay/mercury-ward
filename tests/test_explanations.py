@@ -37,6 +37,17 @@ from scanners.base import (
 from scanners import page_html
 from scanners.registry import scanners
 
+#: Plain texts use no abbreviations (two or more capital letters in a row).
+ABBREVIATION = re.compile(r"\b[A-Z]{2,}s?\b")
+#: Technical words a business owner should not meet in a plain text.
+PLAIN_JARGON = re.compile(
+    r"(?i)\b(headers?|json|https?|cookie flags?|flags?|encryption|encrypted|ciphers?|"
+    r"protocols?|(?:dns|txt|domain|mx) records?|tls|ssl|dns|spf|dkim|dmarc|mta-sts|hsts|csp|xss|url|"
+    r"ip address(?:es)?|httponly|samesite|plugins?|tags?|scripts? tags?|server tokens?)\b"
+)
+#: "cookie" is the one allowed term; where it first appears this follows it.
+COOKIE_EXPLANATION = "small file"
+
 SCANNER_MODULES = {
     "http-headers": http_headers,
     "email-security": email_security,
@@ -312,12 +323,55 @@ class ExplanationLibraryTests(SimpleTestCase):
             for url in refs:
                 self.assertTrue(url.startswith("https://"), f"{code}: bad reference {url}")
 
-    def test_plain_text_is_short(self):
-        """Business text: at most three sentences."""
+    def test_every_code_has_complete_plain_texts(self):
+        """``plain``: title, what it means, what to do; all filled in."""
+        self.assertTrue(ALL_CODES)
         for code in ALL_CODES:
             plain = get_explanation(code)["plain"]
-            sentences = [s for s in re.split(r"(?<=[.!?])\s+", plain.strip()) if s]
-            self.assertLessEqual(len(sentences), 3, code)
+            self.assertIsInstance(plain, dict, f"{code}.plain must be a mapping")
+            self.assertEqual(set(plain), set(loader.PLAIN_FIELDS), code)
+            for name in loader.PLAIN_FIELDS:
+                self.assertIsInstance(plain[name], str, f"{code}.plain.{name}")
+                self.assertTrue(plain[name].strip(), f"{code}.plain.{name} is empty")
+            # The fallback is never used for a real code.
+            self.assertNotEqual(loader.plain_texts(code), loader.PLAIN_PLACEHOLDER, code)
+
+    def test_plain_texts_are_short(self):
+        for code in ALL_CODES:
+            texts = loader.plain_texts(code)
+            words = texts["title"].split()
+            self.assertLessEqual(len(words), loader.PLAIN_TITLE_MAX_WORDS,
+                                 f"{code}.plain.title: {texts['title']}")
+            self.assertFalse(texts["title"].endswith("."), f"{code}.plain.title ends in '.'")
+            for name in ("what_it_means", "what_to_do"):
+                sentences = [s for s in re.split(r"(?<=[.!?])\s+", texts[name]) if s]
+                self.assertTrue(1 <= len(sentences) <= 2,
+                                f"{code}.plain.{name}: {len(sentences)} sentences")
+
+    def test_plain_texts_have_no_abbreviations_or_technical_terms(self):
+        for code in ALL_CODES:
+            for name, text in loader.plain_texts(code).items():
+                where = f"{code}.plain.{name}: {text}"
+                self.assertIsNone(ABBREVIATION.search(text), where)
+                self.assertIsNone(PLAIN_JARGON.search(text), where)
+
+    def test_plain_texts_explain_cookie_where_it_first_appears(self):
+        for code in ALL_CODES:
+            texts = loader.plain_texts(code)
+            self.assertNotRegex(texts["title"], r"(?i)cookie", f"{code}.plain.title")
+            text = " ".join(texts[name] for name in loader.PLAIN_FIELDS)
+            first = re.search(r"(?i)cookie", text)
+            if first:
+                self.assertIn(COOKIE_EXPLANATION, text[first.start():first.start() + 60],
+                              f"{code}: explain cookies where they first appear")
+
+    def test_plain_jargon_check_itself_works(self):
+        for bad in ("Turn on HSTS.", "Add an SPF record.", "Set the header.", "Send JSON.",
+                    "Use TLS 1.3.", "Set the cookie flag.", "Fix the DNS record."):
+            self.assertTrue(ABBREVIATION.search(bad) or PLAIN_JARGON.search(bad), bad)
+        for good in ("Tell your web developer: please use the secure connection.",
+                     "Turn on two-step sign-in.", "Ask your privacy adviser."):
+            self.assertFalse(ABBREVIATION.search(good) or PLAIN_JARGON.search(good), good)
 
     def test_yaml_has_no_orphan_codes(self):
         self.assertEqual(set(loader.all_codes()) - set(ALL_CODES), set())
@@ -326,7 +380,7 @@ class ExplanationLibraryTests(SimpleTestCase):
         for code in ("does-not-exist.unknown", "", None):
             entry = get_explanation(code)
             self.assertEqual(entry["title"], loader.PLACEHOLDER_TEXT)
-            self.assertEqual(entry["plain"], loader.PLACEHOLDER_TEXT)
+            self.assertEqual(entry["plain"], loader.PLAIN_PLACEHOLDER)
             self.assertEqual(entry["references"], [])
 
     def test_returned_entry_is_a_copy(self):

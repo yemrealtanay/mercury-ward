@@ -7,7 +7,8 @@ Overall status: {{ light_label }} - {{ light_headline }}
 {{ summary.text }}
 {% if summary.top_actions %}
 What to do first:
-{% for item in summary.top_actions %}{{ forloop.counter }}. [{{ item.priority_label }}] {{ item.title }} ({{ item.who_fixes }})
+{% for item in summary.top_actions %}{{ forloop.counter }}. [{{ item.priority_label }}] {{ item.title }}
+   {{ item.what_to_do }}
 {% endfor %}{% endif %}
 {{ summary.coverage_note }}
 

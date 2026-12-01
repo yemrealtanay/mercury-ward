@@ -61,6 +61,7 @@
     <p><span class="chip chip-{{ item.priority }}">{{ item.priority_label }}</span>{% if item.count > 1 %} <span class="hint">found {{ item.count }} times</span>{% endif %}</p>
     <h3>{{ item.title }}</h3>
     <p>{{ item.impact }}</p>
+    <p>{{ item.what_to_do }}</p>
     <p class="hint">Who fixes it: {{ item.who_fixes }}</p>
   </article>
   {% endfor %}

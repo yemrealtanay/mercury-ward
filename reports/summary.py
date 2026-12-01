@@ -8,7 +8,8 @@ web UI::
       "light": "red" | "amber" | "green",
       "headline": str,                # one sentence, matches the traffic light
       "counts": {"critical": n, "high": n, "medium": n, "low": n, "info": n, "total": n},
-      "top_actions": [{"title", "priority", "priority_label", "who_fixes"}],  # max 3
+      "top_actions": [{"title", "what_to_do", "priority", "priority_label",
+                       "who_fixes"}],  # max 3
       "coverage_note": str,
       "changes_since_last": None | {
           "previous_scan_date": str,

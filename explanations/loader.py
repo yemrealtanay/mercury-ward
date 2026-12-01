@@ -18,17 +18,22 @@ import yaml
 
 YAML_PATH = Path(__file__).resolve().parent / "findings.yaml"
 
-#: Business report fields (S3-01), plain language for business owners.
-BUSINESS_FIELDS = ("business_title", "business_impact", "priority", "who_fixes")
+#: Business report fields (S3-01): how urgent, and who can fix it.
+BUSINESS_FIELDS = ("priority", "who_fixes")
 #: Allowed ``priority`` values, most urgent first.
 PRIORITIES = ("fix_now", "fix_soon", "good_to_fix")
+#: The ``plain`` mapping: the only finding texts shown to business owners
+#: (business report, public check e-mail, result page). No jargon.
+PLAIN_FIELDS = ("title", "what_it_means", "what_to_do")
+#: The longest ``plain.title``, in words.
+PLAIN_TITLE_MAX_WORDS = 8
 
 #: Every entry must define all of these.
 REQUIRED_FIELDS = (
     "title", "technical", "plain", "why_it_matters", "fix", "references",
 ) + BUSINESS_FIELDS
-#: Text fields (everything except ``references``).
-TEXT_FIELDS = tuple(f for f in REQUIRED_FIELDS if f != "references")
+#: Text fields (everything except ``references`` and the ``plain`` mapping).
+TEXT_FIELDS = tuple(f for f in REQUIRED_FIELDS if f not in ("references", "plain"))
 #: Optional text fields. ``checked``: lower-case sentence part for the
 #: reports' "what we checked" line (``reports.evidence``); without it the
 #: line uses the ``title``.
@@ -40,18 +45,22 @@ PLACEHOLDER_TEXT = "No explanation available yet."
 #: priority here is only a floor; the business report raises it from the
 #: finding's severity.
 BUSINESS_PLACEHOLDER: Dict[str, str] = {
-    "business_title": "Something on your website needs a closer look",
-    "business_impact": (
-        "Our automated check noticed something that may need attention. "
-        "Your web developer can find the details in the technical report."
-    ),
     "priority": "good_to_fix",
     "who_fixes": "Your web developer",
+}
+
+#: Safe plain texts for a code that is not in the YAML (or a missing field).
+PLAIN_PLACEHOLDER: Dict[str, str] = {
+    "title": "Something on your website needs a closer look",
+    "what_it_means": "Our automated check noticed something that may need attention.",
+    "what_to_do": ("Send the technical report to your web developer. It has the details "
+                   "they need."),
 }
 
 _PLACEHOLDER: Dict[str, Any] = {
     **{name: PLACEHOLDER_TEXT for name in TEXT_FIELDS},
     **BUSINESS_PLACEHOLDER,
+    "plain": dict(PLAIN_PLACEHOLDER),
     "references": [],
 }
 
@@ -84,6 +93,18 @@ def get_explanation(code: str) -> Dict[str, Any]:
     if entry is None:
         return copy.deepcopy(_PLACEHOLDER)
     return copy.deepcopy(entry)
+
+
+def plain_texts(code: str) -> Dict[str, str]:
+    """``{"title", "what_it_means", "what_to_do"}`` for ``code``, whitespace folded.
+
+    A missing code, a missing ``plain`` mapping or an empty field falls back
+    to :data:`PLAIN_PLACEHOLDER` (field by field); never raises.
+    """
+    entry = get_explanation(code).get("plain")
+    entry = entry if isinstance(entry, dict) else {}
+    return {name: " ".join(str(entry.get(name) or "").split()) or PLAIN_PLACEHOLDER[name]
+            for name in PLAIN_FIELDS}
 
 
 def has_explanation(code: str) -> bool:

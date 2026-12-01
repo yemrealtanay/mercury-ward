@@ -16,6 +16,7 @@ from django.test import SimpleTestCase
 
 from apps.scans.models import Target
 from explanations.loader import get_explanation
+from explanations.loader import plain_texts as get_explanation_plain
 from scanners import cve_data
 from scanners import software_versions as sv
 from scanners.base import ScannerRunError
@@ -454,9 +455,10 @@ class AnalysisTests(SimpleTestCase):
         for code in sv.FINDING_CODES:
             entry = get_explanation(code)
             self.assertNotEqual(entry["title"], "No explanation available yet.", code)
-            for name in ("business_title", "business_impact", "who_fixes", "plain"):
-                self.assertNotIn("CVE", entry[name], f"{code}.{name}")
-                self.assertNotIn("CVSS", entry[name], f"{code}.{name}")
+            texts = dict(get_explanation_plain(code), who_fixes=entry["who_fixes"])
+            for name, text in texts.items():
+                self.assertNotIn("CVE", text, f"{code}.{name}")
+                self.assertNotIn("CVSS", text, f"{code}.{name}")
 
 
 # ---------------------------------------------------------------------------
