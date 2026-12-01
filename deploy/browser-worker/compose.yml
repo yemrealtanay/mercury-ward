@@ -1,0 +1,49 @@
+# The browser worker: runs only the three browser checks (privacy-trackers,
+# privacy-consent, privacy-data-leaks) for a deployment whose other services
+# cannot run Chromium with its sandbox (Railway). Guide:
+# docs/deploy-browser-worker.md
+#
+#   cd /opt/mercury-ward/deploy/browser-worker
+#   cp browser-worker.env.example .env   # then fill it in
+#   docker compose up -d --build
+#
+# It takes tasks from the Celery queue BROWSER_QUEUE (default "browser") only;
+# the deployment sends them there when BROWSER_SCANS=queue on every service.
+
+name: mercuryward-browser
+
+services:
+  browser-worker:
+    build:
+      context: ../..
+      args:
+        # The full image: Chrome Headless Shell, checksum-verified (amd64 only).
+        MW_IMAGE_VARIANT: full
+    image: mercuryward-browser:local
+    command: ["sh", "/app/docker/start.sh", "browser-worker"]
+    env_file: .env
+    environment:
+      # Fixed here so a copy of the Railway variables cannot change them.
+      BROWSER_SCANS: queue
+      ACTIVE_SCANS_ENABLED: "False"
+      SCAN_ALLOW_PRIVATE_TARGETS: "False"
+      LAB_TARGETS: ""
+    # Chromium's sandbox needs user namespaces, which Docker's default seccomp
+    # profile blocks. This profile is Docker's default plus clone/unshare/setns.
+    # The scanners never run Chromium without its sandbox.
+    security_opt:
+      - seccomp=../../docker/chromium-seccomp.json
+    # Host network: the Railway database and Redis are reached through the
+    # host's Tailscale connection (Tailscale Forwarder, MagicDNS name).
+    network_mode: host
+    # Chromium uses shared memory; Docker's default 64 MB is too small for
+    # large pages.
+    shm_size: "512m"
+    mem_limit: "1500m"
+    init: true
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"

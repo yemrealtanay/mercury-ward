@@ -1,0 +1,10 @@
+[Unit]
+Description=Mercury Ward browser worker: follow origin/main
+Wants=network-online.target docker.service
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh /opt/mercury-ward/deploy/browser-worker/update.sh
+# A build takes a few minutes on a small machine.
+TimeoutStartSec=1800

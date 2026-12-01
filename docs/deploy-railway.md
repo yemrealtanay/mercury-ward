@@ -331,6 +331,8 @@ visitors share one counter for the per-address limits).
 
 ## Browser checks (optional, separate server)
 
+Step-by-step guide: [deploy-browser-worker.md](deploy-browser-worker.md).
+
 The three browser checks need Chromium with its sandbox, which Railway does
 not allow. They can run on a separate server that does (a small VM, for
 example on AWS EC2, x86/amd64 because Chrome for Testing has no Linux arm64

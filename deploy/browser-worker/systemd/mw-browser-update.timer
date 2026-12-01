@@ -1,0 +1,11 @@
+[Unit]
+Description=Check origin/main for the Mercury Ward browser worker every 10 minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=10min
+RandomizedDelaySec=30s
+Persistent=true
+
+[Install]
+WantedBy=timers.target
