@@ -1,12 +1,12 @@
 {% extends "web/base.html" %}
 {% load static %}
-{% block title %}Log in · Mercuryward{% endblock %}
+{% block title %}Log in · Mercury Ward{% endblock %}
 {% block content %}
 <div class="auth">
   <form class="auth-card" method="post" action="{% url 'web:login' %}" novalidate>
     {% csrf_token %}
     <img class="mark" src="{% static 'web/img/mark.svg' %}" alt="" width="56" height="64">
-    <h1>Mercuryward</h1>
+    <h1>Mercury Ward</h1>
     <p class="sub">Log in to check your websites.</p>
 
     {% if locked %}

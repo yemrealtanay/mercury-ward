@@ -329,7 +329,7 @@ class TargetMaskingTests(ReportFixtures, TestCase):
         self.assertIn("[REDACTED:password]", text)
         self.assertIn("[REDACTED:password]", title)
         # The footer (from string-set) is part of the walked text.
-        self.assertIn("Mercuryward technical report", text)
+        self.assertIn("Mercury Ward technical report", text)
 
 
 # --------------------------------------------------------------------------- #

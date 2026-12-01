@@ -250,7 +250,7 @@ class ScannerRunTests(SimpleTestCase):
         self.assertIs(scanners.get("privacy-trackers"), PrivacyTrackersScanner)
 
 
-@override_settings(SCAN_ALLOW_PRIVATE_TARGETS=False)
+@override_settings(SCAN_ALLOW_PRIVATE_TARGETS=False, BROWSER_SCANS="local")
 class WorkerCoverageOnFailureTests(TestCase):
     def test_failed_scan_keeps_skipped_checks(self):
         user = get_user_model().objects.create_user("pt-user", password="x")

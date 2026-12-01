@@ -700,6 +700,7 @@ class PrivacyDataLeaksScanner(BaseScanner):
     name = "Visitor data shared with other companies"
     target_kinds = ("url", "domain")
     is_active = False
+    uses_browser = True
 
     #: Overridable in tests.
     data_path = None

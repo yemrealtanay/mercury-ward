@@ -19,6 +19,13 @@ time; ``item`` is one element of ``serialize_scan(scan)["findings"]`` (or of
 The business row has no evidence, location or description. The old names
 ``_finding`` / ``_skipped`` are deprecated aliases.
 
+Combined reports (public check): one report for a group of scans of the same
+target, see :mod:`reports.combined`. The single-scan functions above are
+unchanged::
+
+    render_combined_report(scans, kind, fmt) -> bytes   # ValueError, ReportNotReady
+    combined_summary(scans) -> dict                     # same keys as report_summary
+
 ``report_summary`` is the rule-based summary (no AI) described in
 :mod:`reports.summary`: headline, counts, top actions, coverage note, what
 changed since the same user's previous scan, and a short plain text.
@@ -102,6 +109,37 @@ def report_summary(scan) -> dict:
     from .summary import build_summary
 
     return build_summary(scan)
+
+
+def render_combined_report(scans, kind: str, fmt: str) -> bytes:
+    """One ``kind`` report (``html`` or ``pdf``) for a group of scans of one target.
+
+    Raises ``ValueError`` for an unknown kind or format, no scans or scans of
+    different targets, and :class:`ReportNotReady` when no scan succeeded.
+    """
+    if kind not in REPORT_KINDS:
+        raise ValueError(f"Unknown report kind {kind!r}; expected one of {REPORT_KINDS}.")
+    if fmt not in REPORT_FORMATS:
+        raise ValueError(f"Unknown report format {fmt!r}; expected one of {REPORT_FORMATS}.")
+    from . import combined
+
+    scans = list(scans)
+    if kind == "business":
+        html = combined.render_business_html(scans)
+    else:
+        html = combined.render_technical_html(scans)
+    if fmt == "html":
+        return html.encode("utf-8")
+    from .pdf import html_to_pdf
+
+    return html_to_pdf(html)
+
+
+def combined_summary(scans) -> dict:
+    """Rule-based summary of a group of scans (see :func:`reports.combined.build_summary`)."""
+    from .combined import build_summary
+
+    return build_summary(scans)
 
 
 def _scan_is_reportable(scan) -> bool:
