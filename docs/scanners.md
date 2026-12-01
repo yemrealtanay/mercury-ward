@@ -16,6 +16,7 @@
 | `privacy-data-leaks` | Passive (browser, no clicks) | personal-data-in-third-party-urls, test-values-in-third-party-urls, test-values-in-request-bodies, hashed-test-values | always: other-pages, typed-form-data, other-encodings, personal-data-in-request-bodies, referrer-header; `tracker-catalogue:complete-data` while seed data is installed; the three test-value checks when the page could not be loaded with the test values or a redirect removed them; complete-page-load / all-requests per visit when a limit was hit; every check when the browser sandbox is unavailable |
 | `privacy-notice` | Passive (no browser) | privacy-policy-link, privacy-policy-reachable, cookie-information, contact-details, rights-and-regulator | always: other-pages, policy-content; privacy-policy-link / contact-details / cookie-information when the page looks built by JavaScript; privacy-policy-reachable when the link is on another site or redirects there; cookie-information and rights-and-regulator when no policy text could be read; more-policy-pages; every check when the page is not a 2xx HTML page |
 | `insecure-forms` | Passive (no browser) | forms-on-page, form-targets, page-encryption | always: forms-built-by-scripts, other-pages; every check when the page is not a 2xx HTML page |
+| `privacy-names` | Passive (no browser) | names-in-page-text | always: other-pages, names-in-images-and-files; a page that looks built by JavaScript, did not answer 2xx HTML or redirects to another site (`names-in-page-text:<page>`); every check when no page text could be read |
 
 Notes:
 
@@ -745,6 +746,38 @@ policy page built by JavaScript is not used for content signals. English
 words only. A word check says nothing about whether a notice is complete,
 correct or lawful; texts say "we could not find" and "check with your
 privacy adviser".
+
+
+## `privacy-names`: people's names on the website
+
+Ported from Iceberg X Mercury Ward V1 (`detectors/names.js`, list
+`data/first_names.txt`, now `scanners/data/privacy/first_names.txt`).
+Passive, **no browser**, `GET` only through `safe_get`:
+
+- The home page (redirects followed as by a visitor, 512 KB of HTML), then
+  at most **4** more pages **on the same host** taken from its links whose
+  text or path suggests people (team, people, staff, about, who we are,
+  contact, testimonials, reviews, leadership, directors). Each is fetched
+  once, redirects followed by us on the same host (at most 2 hops), 0.5 s
+  apart. So at most 5 pages per scan; V1's sitemap crawl (up to 500 URLs)
+  is not ported.
+- Visible text only (`page_html`, no scripts/styles/templates). A name is
+  two capitalised words separated by spaces: the first a known first name,
+  the second not an address, company or common word (`NOT_SURNAME`: Road,
+  Ltd, Services, Your, Policy, ...). Possessive `'s` is dropped; in "Rachel
+  Riley Neil King" a surname never starts another name.
+- **Names are never stored, logged or reported.** Findings and metadata
+  carry only counts and the page as host and path; a path segment that
+  contains a first name (`/team/sarah-jones`) is shown as `…`.
+
+| Code | Severity | When |
+| --- | --- | --- |
+| `names-on-pages` | info | at least one name on a page read; evidence: number of different names and, per page, its count |
+
+Always `info`: a name on a website is usually intended (team page,
+signature, review), and the word list can be wrong both ways. Pages built
+by JavaScript are skipped with that reason, never reported as "no names".
+English text only; the first-name list is seed data.
 
 ## `insecure-forms` (S4-03): forms that send data without encryption
 

@@ -1,0 +1,10 @@
+{% extends "public/base.html" %}
+{% block title %}Link not valid{% endblock %}
+{% block main_class %} pub-status{% endblock %}
+{% block content %}
+<svg class="mark" role="img" aria-label="Mercury Ward logo"><use href="#mw-mark"/></svg>
+<h1>This link cannot be used</h1>
+<p>The link is not valid any more: it has already been used, it is older than
+  {{ confirmation_hours }} hours, or it was changed.</p>
+<a class="back" href="{% url 'public:check' %}">&larr; Request a new check</a>
+{% endblock %}

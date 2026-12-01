@@ -108,6 +108,10 @@ SEND_TECHNICAL = (
 #: reasons often quote a browser error, which would otherwise match the
 #: general "no usable answer" keywords below.
 SKIP_REASONS = (
+    # The browser-free image (hosted without Chromium's sandbox).
+    (("runs without a browser", "browser-free image"),
+     "The checks that load your website like a visitor need our test browser, "
+     "which this service does not run at the moment, so they were not carried out."),
     # Every Chromium start failure ends "does not run without the sandbox",
     # so only the sandbox's own failure is matched here.
     (("with its sandbox", "no usable sandbox", "sandbox not available",

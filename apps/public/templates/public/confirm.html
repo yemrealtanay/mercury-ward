@@ -1,0 +1,14 @@
+{% extends "public/base.html" %}
+{% block title %}Start the check{% endblock %}
+{% block main_class %} pub-status{% endblock %}
+{% block content %}
+<svg class="mark" role="img" aria-label="Mercury Ward logo"><use href="#mw-mark"/></svg>
+<h1>Start the check of {{ hostname }}</h1>
+{% if refused %}<p class="pub-alert" role="alert">{{ refused }}</p>{% endif %}
+<p>Press the button to start the passive checks of <strong>{{ hostname }}</strong>. The result
+  comes to the e-mail address you confirmed, usually within a few minutes.</p>
+<form method="post" class="pub-form">
+  {% csrf_token %}
+  <button type="submit" class="pub-button">Start the check</button>
+</form>
+{% endblock %}

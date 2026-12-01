@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f7f6f9">
+  <meta name="theme-color" content="#060509">
   <meta name="referrer" content="same-origin">
-  <title>{% block title %}Mercuryward{% endblock %}</title>
-  <link rel="icon" type="image/svg+xml" href="{% static 'web/img/mark.svg' %}">
+  <title>{% block title %}Mercury Ward{% endblock %}</title>
+  <link rel="icon" type="image/svg+xml" href="{% static 'web/img/favicon.svg' %}">
   <link rel="preload" href="{% static 'web/fonts/inter-latin-400-normal.woff2' %}" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{% static 'web/css/app.css' %}">
   {% block head %}{% endblock %}
@@ -18,7 +18,7 @@
     <div class="wrap">
       <a class="brand" href="{% url 'web:home' %}">
         <img src="{% static 'web/img/mark.svg' %}" alt="" width="26" height="30">
-        <span>Mercuryward</span>
+        <span>Mercury Ward</span>
       </a>
       {% if user.is_authenticated %}
       <nav class="nav" aria-label="Main">
@@ -34,6 +34,10 @@
           <button type="submit" class="btn-ghost">Log out</button>
         </form>
       </div>
+      {% else %}
+      <a class="initiative" href="{% url 'public:check' %}#built-by">
+        <span><span class="long">An </span><b>Iceberg X</b><span class="long"> initiative</span></span>
+      </a>
       {% endif %}
     </div>
   </header>
@@ -54,7 +58,7 @@
 
   <footer>
     <div class="wrap">
-      <span>Mercuryward · An Iceberg X initiative</span>
+      <span>Mercury Ward · An Iceberg X initiative</span>
       <span>An awareness tool. This is not a penetration test and not legal advice.</span>
     </div>
   </footer>

@@ -277,7 +277,7 @@ def analyse(capture: browser.PageCapture, catalogue: TrackerCatalogue, *,
             title=f"{count} third-party cookie(s) not in the tracker list are set on the first visit",
             description=(
                 "Cookies from other companies' domains were set when the page first loaded, "
-                "and they are not in Mercuryward's tracker list. Their purpose is unknown; "
+                "and they are not in Mercury Ward's tracker list. Their purpose is unknown; "
                 "check what they do and whether they need consent. " + NOT_LEGAL_ADVICE),
             location=location,
             evidence={"cookie_count": count, "domains": domains[:MAX_UNKNOWN_DOMAINS],
@@ -318,6 +318,7 @@ class PrivacyTrackersScanner(BaseScanner):
     name = "Trackers before consent"
     target_kinds = ("url", "domain")
     is_active = False
+    uses_browser = True
 
     #: Overridable in tests.
     data_path = None

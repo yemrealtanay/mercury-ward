@@ -1,4 +1,4 @@
-# Mercuryward – notes for Claude Code
+# Mercury Ward – notes for Claude Code
 
 Open-source (MIT) security scanning and reporting platform by the Iceberg X Cyber Security Team.
 Target users: small businesses without a security team. Two reports: technical (developers) and
@@ -27,6 +27,10 @@ the repo; the rules below are the ones that matter in code. Design docs: `docs/s
     or no checks at all), do NOT merge: stop and ask. Never use `--admin` or any option that
     skips checks. (The repo is private on the free plan, so GitHub branch protection is not
     available; this rule replaces it. Do not try to set up branch protection.)
+- Sync to Iceberg: Iceberg's public repo (remote `iceberg`, `yemrealtanay/mercury-ward`) is the
+  publication repo. After every merge to `main`, once CI on `main` is green, run
+  `git push iceberg main:develop`. If the push is rejected, NEVER use `--force`: stop and ask.
+  Never push to `iceberg/main`: Iceberg moves `develop` to `main` themselves.
 
 ## Stack
 Python 3.12, Django 5.2 monolith, Celery + Redis, PostgreSQL 16, Docker Compose (Windows host,
@@ -82,7 +86,10 @@ docker compose exec -T web python manage.py test     # must pass, needs no inter
   product is for all small and medium businesses; no sector-specific wording in reports.
 - The report summary is rule-based, no AI (RoE: customer findings never go to an AI tool or
   any outside service). An optional AI summary is a V2 topic.
-- Brand spelling: "Mercuryward" (one word).
+- Brand spelling: "Mercury Ward" (two words), the same as Iceberg's repo. This applies to
+  user-visible text (web UI, reports, e-mails, explanations, README, docs). Code identifiers,
+  the `mercuryward/` package, environment variable names, the User-Agent product token and
+  URLs keep `mercuryward` / `Mercuryward`.
 - CVE data is local; a scan makes no request to an outside service to match versions. The data
   in the repo is seed data; run `manage.py update_cve_data` before release
   (`scanners/data/cve/README.md`).
@@ -93,7 +100,10 @@ docker compose exec -T web python manage.py test     # must pass, needs no inter
 ## Status
 - Sprint 4 (privacy / GDPR): Done.
 - Sprint 5 (web UI, Nuri): In progress – W-01 to W-04 done; W-05, W-06, W-07 next.
-- Sprint 6 (CI + Railway): In progress – step 1 GitHub Actions CI (`tests.yml`).
+- Sprint 6 (CI + Railway): In progress – step 1 GitHub Actions CI (`tests.yml`) done; step 2
+  Railway preparation (browser-free image, production settings, SendGrid HTTP backend, staff
+  deployment check page, `docs/deploy-railway.md`). Railway is run by Iceberg from
+  `yemrealtanay/mercury-ward` (we push our `main` there as `develop`; Iceberg merges to `main`).
 - Next tasks: to be decided by Göktuğ.
 
 ## Follow-up (open)
@@ -102,9 +112,14 @@ docker compose exec -T web python manage.py test     # must pass, needs no inter
 - The server version shows up in both an http-headers and a software-versions finding; merge
   them in the report.
 - Before release: real data with `update_cve_data`, and check the seed end-of-life dates.
-- Railway may not support the custom seccomp profile; the browser scanners then fail safely
-  there. Option: move the browser into a separate service (Sprint 6).
-- The image is 1.83 GB (Chromium); watch the Railway build time.
+- Railway: V1 runs the browser-free image (`Dockerfile` variant `app`); the three browser
+  scanners refuse there with a reason. Chromium is never run with `--no-sandbox`. Option for
+  later: the browser in a separate service on a host that allows the seccomp profile.
+- Railway stops reading `railway.json` on 2027-01-01 (config as code is deprecated, new
+  services cannot use it). Iceberg enters the values in the service settings; optional
+  follow-up: `.railway/railway.ts` (Railway's Infrastructure as Code).
+- Client address on Railway: measure with `/ops/client-ip/` (DIAG_CLIENT_IP_ENABLED), then set
+  `WEB_TRUSTED_PROXY_HOPS`; Railway documents only `X-Real-IP`, so `clientip.py` may need it.
 - CMP selectors, the tracker catalogue and the session-cookie list are seed data; check them
   against vendor documentation before release.
 - Parallel test runs clash when they share the same test database; in CI and parallel sessions

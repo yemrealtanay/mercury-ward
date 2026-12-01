@@ -20,6 +20,7 @@ from scanners import (
     nuclei_checks,
     privacy_consent,
     privacy_data_leaks,
+    privacy_names,
     privacy_notice,
     privacy_trackers,
     software_versions,
@@ -50,6 +51,7 @@ SCANNER_MODULES = {
     "privacy-data-leaks": privacy_data_leaks,
     "privacy-notice": privacy_notice,
     "insecure-forms": insecure_forms,
+    "privacy-names": privacy_names,
 }
 ALL_CODES = [code for module in SCANNER_MODULES.values() for code in module.FINDING_CODES]
 
@@ -226,6 +228,13 @@ def _emitted_insecure_forms_codes():
             | {f.code for f in insecure_forms.analyse("https://x.test/", page)["findings"]})
 
 
+def _emitted_privacy_names_codes():
+    from tests.test_scanner_privacy_names import HTML, SITE, page, scan
+
+    return {f.code for f in scan({SITE + "/": (200, HTML, page("<p>Ask Sarah Jones.</p>"))})[0]
+            .findings}
+
+
 class FindingCodeTests(SimpleTestCase):
     def test_codes_are_unique_well_formed_and_prefixed_with_slug(self):
         self.assertEqual(len(ALL_CODES), len(set(ALL_CODES)))
@@ -251,6 +260,7 @@ class FindingCodeTests(SimpleTestCase):
             "privacy-data-leaks": _emitted_privacy_data_leaks_codes(),
             "privacy-notice": _emitted_privacy_notice_codes(),
             "insecure-forms": _emitted_insecure_forms_codes(),
+            "privacy-names": _emitted_privacy_names_codes(),
         }
         for slug, codes in emitted.items():
             self.assertNotIn("", codes, f"{slug} emitted a finding without a code")
