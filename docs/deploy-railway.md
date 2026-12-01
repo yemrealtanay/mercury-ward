@@ -26,15 +26,12 @@ Railway project
 ```
 
 All three app services are built from the same `Dockerfile` in the
-repository. On Railway it builds the **browser-free image** automatically
-(see step 5). One deliberate limit: the three privacy checks that open the
+repository. On Railway it builds the **browser-free image** automatically;
+web and beat use it. The **worker** builds the **full image** instead
+(`MW_IMAGE_VARIANT=full`), because the three privacy checks that open the
 website in a browser (privacy-trackers, privacy-consent, privacy-data-leaks)
-do not run on Railway. Railway's standard services do not allow the security
-setting (a seccomp profile) that the browser's sandbox needs, and Mercury
-Ward never runs the browser without its sandbox. Those checks are listed as
-"not carried out" in the reports, with the reason. All other checks,
-including the browser-free privacy checks (cookie-flags, privacy-notice,
-insecure-forms), work normally.
+run there. Mercury Ward never runs the browser without its sandbox, and on
+Railway the sandbox works: see [Browser checks on Railway](#browser-checks-on-railway).
 
 Active (deeper) checks stay **switched off** (`ACTIVE_SCANS_ENABLED=False`)
 until there is written approval for them. Do not change that value.
@@ -62,7 +59,7 @@ You need:
 | E-mail | "SMTP is only available on the Pro plan and above." Free, Trial and Hobby plans "must use transactional email services with HTTPS APIs". | Mercury Ward sends e-mail through SendGrid's HTTPS API, like V1. |
 | Client address | The edge sets `X-Real-IP` "for identifying client's remote IP" and `X-Forwarded-Proto` ("always indicates `https`"). `X-Forwarded-For` is not mentioned. | Step 10 measures what really arrives before the rate limits trust any header. |
 | Custom domain | Railway gives "a `CNAME` record ... and a `TXT` record used to verify domain ownership. Both records are required". | Iceberg adds **both** records for `app.mercuryward.co.uk`. |
-| Build variables | Railway variables reach a Dockerfile build only when the Dockerfile declares them with `ARG`. | The Dockerfile declares `RAILWAY_ENVIRONMENT_NAME` and `MW_IMAGE_VARIANT` and picks the browser-free image from them. |
+| Build variables | Railway variables reach a Dockerfile build only when the Dockerfile declares them with `ARG`. | The Dockerfile declares `RAILWAY_ENVIRONMENT_NAME` and `MW_IMAGE_VARIANT` and picks the browser-free image from them, unless `MW_IMAGE_VARIANT=full` (the worker). |
 
 ## Step 1 – Connect the repository
 
@@ -173,7 +170,7 @@ secret value to the Mercury Ward team.
 | `WEB_HSTS_SECONDS` | all three (shared) | `3600` for the first week, then delete it (the default is one year). Browsers remember HSTS; a short value first keeps a mistake easy to undo. | no |
 | `WEB_HSTS_INCLUDE_SUBDOMAINS` | all three (shared) | `True` (covers only names under `app.mercuryward.co.uk`) | no |
 | `ACTIVE_SCANS_ENABLED` | all three (shared) | `False`. Stays `False` until written approval. | no |
-| `BROWSER_SCANS` | all three (shared) | leave unset (= `off` in the browser-free image: the browser checks are not offered). `queue` only with a separate browser worker, see [Browser checks](#browser-checks-optional-separate-server). | no |
+| `BROWSER_SCANS` | all three (shared) | `local`: the browser checks are offered and the worker runs them. Unset means `off` in the browser-free image (web and beat), so set it explicitly. Set it only after the worker runs the full image. | no |
 | `WEB_TRUSTED_PROXY_HOPS` | all three (shared) | `0` until step 10 says otherwise | no |
 | `DIAG_CLIENT_IP_ENABLED` | web | `True` only during steps 9–10, then `False` | no |
 | `SENDGRID_API_KEY` | all three (shared) | V1's SendGrid API key | **yes, sealed** |
@@ -182,7 +179,7 @@ secret value to the Mercury Ward team.
 | `PUBLIC_LEADS_NOTIFY_EMAIL` | worker | optional: address for a short notice per new lead (contact consent given; no report attached) | no |
 | `PUBLIC_PRIVACY_CONTACT_EMAIL` | web | contact address shown on `/privacy/` | no |
 | `PUBLIC_SCAN_REQUIRE_EMAIL_CONFIRMATION`, `PUBLIC_CONFIRMATION_HOURS`, `PUBLIC_SCAN_TIMEOUT_MINUTES`, `PUBLIC_LEAD_RETENTION_DAYS`, `PUBLIC_UNCONFIRMED_RETENTION_DAYS`, `PUBLIC_LIMIT_*` | – | leave unset (defaults: `True`, 24 h, 30 min, 365 days, 7 days; limits in `.env.example`) | no |
-| `MW_IMAGE_VARIANT` | all three (shared) | `app` (the browser-free image; also chosen automatically on Railway, this makes it explicit) | no |
+| `MW_IMAGE_VARIANT` | web and beat: `app` · worker: **`full`** | `app` is the browser-free image (also chosen automatically on Railway); the worker needs `full` for the browser checks. Not a shared variable. | no |
 | `DJANGO_SUPERUSER_USERNAME`, `DJANGO_SUPERUSER_PASSWORD`, `DJANGO_SUPERUSER_EMAIL` | web, **first deploy only** | the first staff account (step 9). Delete all three after the first login. | password: **yes, sealed** |
 | `GUNICORN_WORKERS` | web | `2` (web processes; more needs more memory) | no |
 | `GUNICORN_TIMEOUT` | web | `60` (seconds per request) | no |
@@ -285,13 +282,12 @@ Do these right after the first deploy, in this order.
    (for example `mercuryward.co.uk`) → *Quick check*. The scan must go from
    *Queued* to *Done* within a few minutes. This shows the worker runs
    checks.
-6. **Browser checks are not offered:** on the same domain page the three
-   browser checks (privacy-trackers, privacy-consent, privacy-data-leaks)
-   show a disabled *Run* button and "This check loads the website in our
-   test browser, which this service does not run at the moment". The quick
-   check and the public check leave them out. That is the expected result on
-   Railway (`BROWSER_SCANS` unset = `off` in the browser-free image); the
-   deployment check page shows *Browser checks: off*.
+6. **Browser checks run:** on the same domain start *Trackers before
+   consent*, *Cookie banner check* and *Visitor data shared with other
+   companies*. Each must end as *Done*, with checks listed under "What was
+   checked". The deployment check page shows *Browser checks: local*. (It
+   shows *Image: app* and *Browser installed: no*: that page is answered by
+   the web service, which has no browser; the worker has it.)
 7. **E-mail:** on a domain's verification panel use *Send to my web
    person* with your own address. The e-mail must arrive (from `MAIL_FROM`).
 
@@ -329,26 +325,42 @@ visitors share one counter for the per-address limits).
 4. **Switch the page off:** set `DIAG_CLIENT_IP_ENABLED=False` (or delete
    it). Check that `/ops/client-ip/` now says "page not found".
 
-## Browser checks (optional, separate server)
+## Browser checks on Railway
 
-The three browser checks need Chromium with its sandbox, which Railway does
-not allow. They can run on a separate server that does (a small VM, for
-example on AWS EC2, x86/amd64 because Chrome for Testing has no Linux arm64
-build):
+The three browser checks run Chromium with its sandbox in the worker. Docker
+hosts need a custom seccomp profile for that (`docker/chromium-seccomp.json`,
+used locally and in CI), which Railway services cannot set. Railway does not
+need it: each replica runs in its own virtual machine, user namespaces are
+enabled, and Chromium sets up both layers of its sandbox there.
 
-- `BROWSER_SCANS=queue` on **every** service (web, worker, beat) and on the
-  browser worker. The website then offers the browser checks again and sends
-  them to the Celery queue `BROWSER_QUEUE` (default `browser`); the Railway
-  worker never takes them.
-- The browser worker runs the **full** image (`MW_IMAGE_VARIANT=full`) with
-  `sh /app/docker/start.sh browser-worker` and the seccomp profile
-  `docker/chromium-seccomp.json`, and needs the same `SECRET_KEY`,
-  `DATABASE_URL`, `REDIS_URL` and other values as the worker.
-- Switch to `queue` only after the browser worker answers; otherwise the
-  browser checks wait in the queue and are marked failed after
-  `SCAN_STUCK_QUEUED_MINUTES`.
+Measured on 2026-12-01 with `docker/browser_sandbox_check.py` (Chrome Headless
+Shell 159.0.8154.6, kernel `6.18.60-railway`):
 
-Until then leave `BROWSER_SCANS` unset (`off` in the browser-free image).
+| Check | Result |
+| --- | --- |
+| Chromium starts with `chromium_sandbox=True` | yes |
+| Renderer in its own PID namespaces (`NSpid`) | `1028 4 1` (two nested namespaces) |
+| Renderer's own seccomp-bpf filter | `Seccomp_filters` 2 (Railway's 1 + Chromium's 1) |
+| `NoNewPrivs` on every Chromium child | 1 |
+
+Setup, in this order:
+
+1. **worker:** `MW_IMAGE_VARIANT=full`, deploy. The build downloads the
+   checksum-verified browser (a few minutes longer).
+2. **Shared:** `BROWSER_SCANS=local` on web, worker and beat, deploy.
+3. Step 9 item 6.
+
+To check the sandbox again (for example after Railway changes its platform),
+run on the worker, for example with `railway ssh`:
+
+```bash
+python /app/docker/browser_sandbox_check.py
+```
+
+It prints `SANDBOXED` and exits 0, or says what is missing and exits 1. If it
+ever fails, set `BROWSER_SCANS=off` until it is understood: the scanners
+refuse to run Chromium without its sandbox anyway, so the checks would only
+fail.
 
 ## Active checks stay off
 

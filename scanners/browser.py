@@ -97,6 +97,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import inspect
 import logging
 import os
 import re
@@ -116,6 +117,10 @@ MAX_TOTAL_SECONDS = 45.0
 MAX_REQUESTS = 300
 SETTLE_SECONDS = 5.0
 MAX_RESOURCE_BYTES = 3_000_000
+#: The page itself (top-level document) may be larger than its resources: some
+#: sites inline images or SVG and send several MB of HTML when the client does
+#: not ask for compression (netguard never does). Counted in MAX_TOTAL_BYTES too.
+MAX_DOCUMENT_BYTES = 10_000_000
 MAX_TOTAL_BYTES = 30_000_000
 MAX_REDIRECTS = 5
 MAX_CONCURRENT_FETCHES = 6
@@ -208,7 +213,7 @@ class BrowserUnavailable(ScannerRunError):
 
 
 #: Reason given by the browser-free image ("app" variant of the Dockerfile,
-#: used where the host does not allow Chromium's sandbox, e.g. Railway).
+#: for processes that never open a page, e.g. web and beat on Railway).
 NO_BROWSER_IMAGE_REASON = (
     "This server runs without a browser (browser-free image), so the page was "
     "not loaded in a browser. The browser never runs without its sandbox."
@@ -234,7 +239,9 @@ class FetchedResource:
         return next((v for k, v in self.headers if k.lower() == name), None)
 
 
-#: ``fetcher(url, timeout) -> FetchedResource``; one hop, no redirects.
+#: ``fetcher(url, timeout) -> FetchedResource``; one hop, no redirects. A
+#: fetcher that also takes ``max_bytes`` gets the size limit of each request
+#: (the default one does); others keep their own.
 #: Raises ScannerValidationError for a refused host, ScannerRunError otherwise.
 Fetcher = Callable[[str, float], FetchedResource]
 
@@ -244,11 +251,11 @@ Fetcher = Callable[[str, float], FetchedResource]
 Inspector = Callable[[str, str, Optional[bytes]], Optional[bool]]
 
 
-def fetch_once(url: str, timeout: float) -> FetchedResource:
+def fetch_once(url: str, timeout: float, max_bytes: int = MAX_RESOURCE_BYTES) -> FetchedResource:
     """Default fetcher: one ``GET`` through ``netguard.safe_get``, no redirects."""
     response = netguard.safe_get(
         url, timeout=min(REQUEST_TIMEOUT_SECONDS, max(timeout, 0.5)),
-        total_seconds=max(timeout, 0.5), max_bytes=MAX_RESOURCE_BYTES,
+        total_seconds=max(timeout, 0.5), max_bytes=max_bytes,
         follow_redirects=False,
     )
     items = list(getattr(response, "header_items", None) or response.headers.items())
@@ -454,6 +461,21 @@ def _post_body(request) -> Optional[bytes]:
 # Capture
 # ---------------------------------------------------------------------------
 
+def size_limit(resource_type: str, frame: str) -> int:
+    """Bytes one response may have: more for the page itself than for its resources."""
+    return MAX_DOCUMENT_BYTES if (resource_type == "document" and frame == "main") \
+        else MAX_RESOURCE_BYTES
+
+
+def _takes_max_bytes(fetcher) -> bool:
+    try:
+        params = inspect.signature(fetcher).parameters
+    except (TypeError, ValueError):
+        return False
+    return "max_bytes" in params or any(
+        p.kind is inspect.Parameter.VAR_KEYWORD for p in params.values())
+
+
 class _Session:
     """State of one capture: counters, limits and the request log."""
 
@@ -462,6 +484,7 @@ class _Session:
                  inspector: Optional[Inspector] = None):
         self.capture = capture
         self.fetcher = fetcher
+        self.fetcher_takes_max_bytes = _takes_max_bytes(fetcher)
         self.inspector = inspector
         self.deadline = deadline
         self.max_requests = max_requests
@@ -575,7 +598,9 @@ class _Session:
                                     REASON_TIME_LIMIT)
                         return None, current
                     timeout = min(REQUEST_TIMEOUT_SECONDS, self.remaining())
-                    resource = await asyncio.to_thread(self.fetcher, current, timeout)
+                    sized = ({"max_bytes": size_limit(resource_type, frame)}
+                             if self.fetcher_takes_max_bytes else {})
+                    resource = await asyncio.to_thread(self.fetcher, current, timeout, **sized)
             except ScannerValidationError:
                 self.record(current, method, resource_type, frame, "aborted", REASON_NOT_PUBLIC)
                 return None, current

@@ -112,9 +112,11 @@ docker compose exec -T web python manage.py test     # must pass, needs no inter
 - The server version shows up in both an http-headers and a software-versions finding; merge
   them in the report.
 - Before release: real data with `update_cve_data`, and check the seed end-of-life dates.
-- Railway: V1 runs the browser-free image (`Dockerfile` variant `app`); the three browser
-  scanners refuse there with a reason. Chromium is never run with `--no-sandbox`. Option for
-  later: the browser in a separate service on a host that allows the seccomp profile.
+- Railway: Chromium runs there with its full sandbox (each replica is its own VM, user
+  namespaces and seccomp are active), so the three browser scanners run. The worker uses the
+  full image (`MW_IMAGE_VARIANT=full`) with `BROWSER_SCANS=local`; details and the sandbox
+  check are in `docs/deploy-railway.md`, "Browser checks on Railway". Chromium is never run
+  with `--no-sandbox`.
 - Railway stops reading `railway.json` on 2027-01-01 (config as code is deprecated, new
   services cannot use it). Iceberg enters the values in the service settings; optional
   follow-up: `.railway/railway.ts` (Railway's Infrastructure as Code).
