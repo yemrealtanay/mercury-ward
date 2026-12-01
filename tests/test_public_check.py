@@ -117,7 +117,12 @@ class FormPageTests(PublicTestCase):
         for url in pages:
             response = self.client.get(url)
             html = response.content.decode()
-            self.assertNotIn("<script", html, url)
+            # Scripts only as files from our own static folder, never inline.
+            scripts = re.findall(r"<script\b([^>]*)>(.*?)</script>", html, re.S)
+            self.assertEqual(html.count("<script"), len(scripts), url)
+            for attrs, body in scripts:
+                self.assertRegex(attrs, r'src="/static/[^"]+\.js"', url)
+                self.assertEqual(body.strip(), "", url)
             self.assertNotIn("<style", html, url)
             self.assertNotIn("style=", html, url)
             self.assertIn("script-src 'self'", response["Content-Security-Policy"], url)
