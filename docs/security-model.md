@@ -1,6 +1,6 @@
 # Security model
 
-Mercuryward detects and explains; it never attacks. This note is the reference
+Mercury Ward detects and explains; it never attacks. This note is the reference
 for what a scanner may do and how the code enforces it.
 
 ## Passive vs active
@@ -272,10 +272,19 @@ links to other hosts are recorded, not fetched. `insecure-forms` never
 submits a form. Neither stores field names, values, e-mail addresses or
 phone numbers: only that they exist, field types and host/path.
 
-Open points: Railway may not allow a custom seccomp profile; until that is
-checked the browser-based privacy scanners (privacy-trackers,
-privacy-consent, privacy-data-leaks) must be treated as unavailable there
-(they fail safely, see above). There is no linux/arm64 Chrome for Testing
+**Hosting without the sandbox profile (Railway).** Railway's standard
+services do not allow a custom seccomp profile, so V1 on Railway runs the
+**browser-free image** (`Dockerfile` variant `app`, docs/deploy-railway.md):
+no Chromium, no browser libraries, `MW_IMAGE_VARIANT=app`. The three
+browser-based privacy scanners (privacy-trackers, privacy-consent,
+privacy-data-leaks) then refuse **before Playwright starts**
+(`browser.image_has_no_browser()`), mark every check as skipped with the
+reason "This server runs without a browser (browser-free image) … The
+browser never runs without its sandbox", and the business report explains
+it in plain words. Chromium is never started with `--no-sandbox`. CI runs
+the whole suite in this image as well (`test-browserless` job).
+
+Open points: There is no linux/arm64 Chrome for Testing
 build, so on arm64 images the browser is not installed and they fail the same
 way. The browser-free privacy scanners (cookie-flags, privacy-notice,
 insecure-forms) are not affected: they need no seccomp profile and run in
@@ -339,10 +348,75 @@ via `celery beat`, or `manage.py cleanup`):
 
 The audit log page (`/audit/`) shows each user their own entries only.
 
-Open points: exactly one `celery beat` must run in production (on Railway a
-separate service or `celery worker -B` on a single worker, or a cron job
-running `manage.py cleanup`); `WEB_TRUSTED_PROXY_HOPS=1` must be checked
-against Railway's edge before it is set.
+Open points: exactly one `celery beat` must run in production (on Railway
+the separate `beat` service with one replica, docs/deploy-railway.md);
+`WEB_TRUSTED_PROXY_HOPS` must be measured against Railway's edge before it
+is set. Railway documents `X-Real-IP` for the client address and does not
+mention `X-Forwarded-For`; the staff-only deployment check page
+(`/ops/client-ip/`, off unless `DIAG_CLIENT_IP_ENABLED`, 404 for non-staff,
+nothing logged or stored) shows both headers and `client_ip()` for that
+measurement. If only `X-Real-IP` carries the address, `clientip.py` needs a
+follow-up change.
+
+## Production settings (Sprint 6)
+
+With `DEBUG=False` the settings refuse to load (so no process starts) when
+`SECRET_KEY` is missing, a repository placeholder or weaker than Django's
+deploy check allows; when `ALLOWED_HOSTS` is empty or contains `*`; or when
+`WEB_CSRF_TRUSTED_ORIGINS` is empty or has a non-`https://` origin. A blank
+variable counts as unset (so an empty `WEB_SECURE_COOKIES` cannot switch
+secure cookies off). `manage.py check --deploy --fail-level WARNING` passes
+with the production values; the one silenced warning is `security.W021`
+(HSTS preload), because a preload entry covers the whole registrable domain
+and is the domain owner's decision. The pre-deploy step runs that check
+before the migrations, so an unsafe configuration never goes live.
+`/healthz` is answered by `HealthzMiddleware` before the host check (Railway
+probes from `healthcheck.railway.app`) but still gets every security header.
+Static files are served by WhiteNoise in production only.
+
+## Public check without an account (apps/public)
+
+The form at `/check/` replaces Iceberg's V1 form. Anyone can use it, so it
+is stricter than the logged-in interface:
+
+- **Passive only, no account.** Only registered scanners with
+  `is_active = False` that take a domain are started, with `Scan.user = None`
+  and operator `public:<request id>` (never the e-mail or IP address). The
+  service refuses an active scanner even if asked for one, and
+  `assert_scan_allowed` refuses every active scanner without a logged-in user,
+  in the web process and again in the worker.
+- **Public targets only.** IP addresses, single labels, internal suffixes
+  (`.local`, `.internal`, …) and names with any non-public address are
+  refused, **also when `SCAN_ALLOW_PRIVATE_TARGETS` is on**: lab targets such
+  as `juice-shop` can never be checked this way. The check runs on the form
+  and again when the checks start (a DNS change in between starts nothing).
+- **Double opt-in.** Nothing runs until the link in the confirmation e-mail
+  is used (`PUBLIC_SCAN_REQUIRE_EMAIL_CONFIRMATION`, default on), so results
+  cannot be sent to someone else's address and the form is no spam tool. The
+  link is a `TimestampSigner` token (salted, `SECRET_KEY`) over the request id
+  and a nonce; only the nonce's SHA-256 is stored and cleared on use, so a
+  link works once, expires after `PUBLIC_CONFIRMATION_HOURS` (24) and cannot
+  confirm another request. GET shows a button; only the POST starts the
+  checks, so mail filters that open links start nothing. The confirmation
+  e-mail contains no form text except the hostname. Turning it off is for
+  local development only: with `DEBUG=False` the deploy check
+  (`check --deploy`, run by predeploy) fails with `public.E001`
+  (`apps/public/checks.py`), so such a release does not start.
+- **Limits** (hashed keys, `apps.core.ratelimit`): every form post per IP
+  (before any DNS lookup), requests (= confirmation e-mails) per IP an hour,
+  per e-mail address and per website a day, and the shared per-target and
+  per-IP scan limits when the link is used. Honeypot field and CSRF.
+- **Links in e-mails** go only to `PUBLIC_SITE_URL` (https, never a shared
+  `*.railway.app` name); without it the form is off.
+- **Leads** exist only when the separate, never pre-ticked contact box was
+  ticked and the e-mail confirmed; only leads are shown to staff (read-only
+  admin list, CSV with formula escaping, optional short notice without any
+  report). Consent version and time are stored.
+- **No IP address is stored.** Retention: unconfirmed requests 7 days,
+  confirmed requests 90 days (with their scans), leads
+  `PUBLIC_LEAD_RETENTION_DAYS` (365); run by the W-05 maintenance, which also
+  sends result e-mails that were not sent (after the 30-minute time limit).
+- `/privacy/` is a **draft** until Iceberg's legal review.
 
 ## Continuous monitoring (W-06) — Done
 

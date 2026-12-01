@@ -29,7 +29,9 @@ from django.core.mail import EmailMessage
 from django.template.loader import render_to_string
 
 from apps.scans.models import AuditLog, Scan, Target, normalize_hostname
-from apps.scans.policy import ScanNotAllowed, assert_scan_allowed, lab_target_hostnames
+from apps.scans.policy import (
+    ScanNotAllowed, assert_scan_allowed, lab_target_hostnames, scanner_available,
+)
 from apps.scans.tasks import enqueue_scan
 from apps.scans.verification import txt_record_name, txt_record_value
 from scanners import netguard
@@ -213,10 +215,14 @@ def relative_record_name(hostname: str, zone: str) -> str:
 # ---------------------------------------------------------------------------
 
 def passive_domain_scanners() -> List[str]:
-    """Slugs of every registered passive scanner that takes a domain target."""
+    """Slugs of every passive scanner that takes a domain target and can run here.
+
+    Browser scanners are left out while BROWSER_SCANS is "off".
+    """
     return sorted(
         cls.slug for cls in scanners.all()
         if not getattr(cls, "is_active", False) and "domain" in getattr(cls, "target_kinds", ())
+        and scanner_available(cls)
     )
 
 
@@ -328,7 +334,7 @@ def send_web_person_email(*, user, hostname: str, token: str, recipient: str,
         "record_value": txt_record_value(token),
     }
     message = EmailMessage(
-        subject=f"Please add a DNS record for {hostname} (Mercuryward)",
+        subject=f"Please add a DNS record for {hostname} (Mercury Ward)",
         body=render_to_string("web/email/web_person.txt", context),
         from_email=getattr(settings, "DEFAULT_FROM_EMAIL", None),
         to=[recipient],

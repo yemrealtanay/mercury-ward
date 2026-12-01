@@ -1,0 +1,8 @@
+{% extends "public/base.html" %}
+{% block title %}Your check is running{% endblock %}
+{% block content %}
+<h1>Your check is running</h1>
+<p>We are running the passive checks now. You will get one e-mail with the results, usually
+  within a few minutes and at the latest after about {{ timeout_minutes }} minutes.</p>
+<p>You can close this page.</p>
+{% endblock %}

@@ -1,0 +1,12 @@
+{% extends "public/base.html" %}
+{% block title %}Start the check{% endblock %}
+{% block content %}
+<h1>Start the check of {{ hostname }}</h1>
+{% if refused %}<p class="pub-alert" role="alert">{{ refused }}</p>{% endif %}
+<p>Press the button to start the passive checks of <strong>{{ hostname }}</strong>. The result
+  comes to the e-mail address you confirmed, usually within a few minutes.</p>
+<form method="post" class="pub-form">
+  {% csrf_token %}
+  <button type="submit" class="pub-button">Start the check</button>
+</form>
+{% endblock %}

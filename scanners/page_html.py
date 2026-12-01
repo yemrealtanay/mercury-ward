@@ -74,8 +74,9 @@ class ParsedPage:
 
 
 class _Parser(HTMLParser):
-    def __init__(self) -> None:
+    def __init__(self, keep_case: bool = False) -> None:
         super().__init__(convert_charrefs=True)
+        self.keep_case = keep_case
         self.page = ParsedPage()
         self._text: List[str] = []
         self._text_len = 0
@@ -187,7 +188,9 @@ class _Parser(HTMLParser):
 
     def finish(self) -> ParsedPage:
         self._close_link()
-        self.page.text = normalise("".join(self._text))[:MAX_TEXT_CHARS]
+        text = "".join(self._text)
+        self.page.text = (_SPACE_RE.sub(" ", text).strip() if self.keep_case
+                          else normalise(text))[:MAX_TEXT_CHARS]
         self.page.noscript_text = normalise("".join(self._noscript_text))[:2000]
         return self.page
 
@@ -207,8 +210,10 @@ def decode(body: bytes, content_type: str = "") -> str:
     return body.decode("utf-8", errors="replace")
 
 
-def parse(html: str) -> ParsedPage:
-    parser = _Parser()
+def parse(html: str, *, keep_case: bool = False) -> ParsedPage:
+    """Parse ``html``. ``keep_case=True`` keeps the visible text's letter case
+    (spaces are still collapsed); link texts are always lower case."""
+    parser = _Parser(keep_case=keep_case)
     try:
         parser.feed(html)
         parser.close()

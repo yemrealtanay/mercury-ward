@@ -1,0 +1,10 @@
+{% extends "public/base.html" %}
+{% block title %}Check your inbox{% endblock %}
+{% block content %}
+<h1>Check your inbox</h1>
+<p>If the details were correct, we have sent you an e-mail with a confirmation link. Open it
+  within {{ confirmation_hours }} hours and press "Start the check".</p>
+<p>Nothing is checked until you confirm. If the e-mail does not arrive within a few minutes,
+  look in your spam folder.</p>
+<p><a href="{% url 'public:check' %}">Back to the form</a></p>
+{% endblock %}

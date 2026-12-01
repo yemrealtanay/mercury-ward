@@ -1,0 +1,64 @@
+{% extends "public/base.html" %}
+{% block title %}Privacy notice{% endblock %}
+{% block content %}
+<p class="pub-draft" role="note"><strong>Draft:</strong> this notice must not be published before
+  Iceberg's legal review.</p>
+
+<h1>Privacy notice for the website check</h1>
+<p>This notice explains what we collect when you ask for a website check at
+  <a href="{% url 'public:check' %}">the check page</a>, why, how long we keep it and who sees it.</p>
+
+<h2>Who we are</h2>
+<p>Mercury Ward is an open-source initiative of the Iceberg X Cyber Security Team, run by
+  Iceberg Digital. Iceberg Digital decides how this data is used (the controller).</p>
+
+<h2>What we collect</h2>
+<ul>
+  <li><strong>Your details from the form:</strong> e-mail address, name and company (both
+    optional) and the website address you want checked.</li>
+  <li><strong>Your choices:</strong> that you confirmed you may have the website checked, whether
+    you agreed to be contacted, which version of these texts you saw and when.</li>
+  <li><strong>The results of the check:</strong> what our passive checks saw on the website.
+    Secrets and personal data found on the website are masked before anything is stored.</li>
+  <li><strong>Not your IP address.</strong> To stop the form being misused we count requests per
+    network, but only as a scrambled (hashed) counter that is deleted on its own after at most a
+    day. The address itself is never stored.</li>
+</ul>
+
+<h2>Why we use it</h2>
+<ul>
+  <li>To send the confirmation link and then the results to you, and only to you. The check
+    starts only after you open the link, so nobody can have results sent to someone else's
+    address.</li>
+  <li>To keep the service safe: limits per e-mail address, per website and per network, and a
+    record of which checks ran on which website (the audit log; it names the request, never
+    your e-mail address).</li>
+  <li>Only if you ticked the separate box: so that Mercury Ward / Iceberg Digital can contact you
+    about the results. You can withdraw this at any time by writing to us.</li>
+</ul>
+
+<h2>How long we keep it</h2>
+<ul>
+  <li>Requests that were never confirmed: deleted after {{ unconfirmed_days }} days.</li>
+  <li>Confirmed requests and the results of the checks: deleted after {{ scan_days }} days.</li>
+  <li>If you agreed to be contacted: your name, company, e-mail address, the website and its
+    overall result are kept for {{ lead_days }} days from your confirmation, then deleted.</li>
+</ul>
+
+<h2>Who sees it</h2>
+<ul>
+  <li>You, by e-mail. We do not publish results.</li>
+  <li>Iceberg staff see your details only if you agreed to be contacted.</li>
+  <li>Service providers that run the service for us: the hosting provider (Railway) and the
+    e-mail provider (SendGrid). Results are never sent to an AI tool or any other outside
+    service.</li>
+</ul>
+
+<h2>Your rights and contact</h2>
+<p>You can ask for a copy of your data, ask us to correct or delete it, and object to its use.
+  {% if contact_email %}Write to <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>.
+  {% else %}[Contact address to be confirmed by Iceberg.]{% endif %}
+  You can also complain to the Information Commissioner's Office (ico.org.uk).</p>
+
+<p>This is an automated check, not a penetration test, and this notice is not legal advice.</p>
+{% endblock %}
