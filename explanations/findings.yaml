@@ -2881,3 +2881,223 @@ privacy-names.names-on-pages:
   priority: good_to_fix
   who_fixes: >-
     You or the person who looks after your website's content
+
+# --------------------------------------------------------------------------
+# admin-exposure (active, verified host only)
+# --------------------------------------------------------------------------
+
+admin-exposure.wordpress-login:
+  title: WordPress login page is publicly reachable
+  technical: >-
+    A GET request to a default WordPress address (/wp-login.php or /wp-admin/)
+    returned 200 with a login form (password field and WordPress markers). No
+    form was submitted.
+  plain: >-
+    The sign-in page for your website's admin area can be opened by anyone.
+    This is common and not a fault on its own, but it is where automated
+    password-guessing usually starts.
+  why_it_matters: >-
+    A public login page is the main target of automated credential stuffing
+    and password-guessing; weak or reused passwords are then the only barrier.
+  fix: >-
+    Turn on two-factor sign-in for every admin account, and where possible
+    limit /wp-login.php and /wp-admin/ to known IP addresses or move the login
+    to a non-default address. Use unique, long passwords.
+  references:
+    - https://developer.wordpress.org/advanced-administration/security/hardening/
+    - https://owasp.org/www-community/attacks/Credential_stuffing
+    - https://www.ncsc.gov.uk/collection/top-tips-for-staying-secure-online/turn-on-2-step-verification
+  business_title: >-
+    The sign-in page for your website's admin area can be opened by anyone
+  business_impact: >-
+    This is common and not a fault on its own. Limiting who can reach the page
+    and turning on two-step sign-in makes it much harder for someone to guess
+    their way in.
+  priority: good_to_fix
+  who_fixes: >-
+    Your web developer
+
+admin-exposure.joomla-admin:
+  title: Joomla administrator login is publicly reachable
+  technical: >-
+    A GET request to /administrator/ returned 200 with the Joomla
+    administrator login form (password field and Joomla markers). No form was
+    submitted.
+  plain: >-
+    The sign-in page for your website's admin area can be opened by anyone.
+    This is common and not a fault on its own, but it is where automated
+    password-guessing usually starts.
+  why_it_matters: >-
+    A public administrator login is the main target of automated
+    password-guessing; weak or reused passwords are then the only barrier.
+  fix: >-
+    Turn on Joomla's multi-factor authentication for every administrator and,
+    where possible, limit /administrator/ to known IP addresses (for example
+    in the web server configuration).
+  references:
+    - https://docs.joomla.org/Security_Checklist/Joomla!_Setup
+    - https://owasp.org/www-community/attacks/Credential_stuffing
+    - https://www.ncsc.gov.uk/collection/top-tips-for-staying-secure-online/turn-on-2-step-verification
+  business_title: >-
+    The sign-in page for your website's admin area can be opened by anyone
+  business_impact: >-
+    This is common and not a fault on its own. Limiting who can reach the page
+    and turning on two-step sign-in makes it much harder for someone to guess
+    their way in.
+  priority: good_to_fix
+  who_fixes: >-
+    Your web developer
+
+admin-exposure.drupal-login:
+  title: Drupal login page is publicly reachable
+  technical: >-
+    A GET request to /user/login returned 200 with the Drupal login form
+    (password field and Drupal markers). No form was submitted.
+  plain: >-
+    The sign-in page for your website can be opened by anyone. This is common
+    and not a fault on its own, but it is where automated password-guessing
+    usually starts.
+  why_it_matters: >-
+    If administrator accounts sign in on the same public page, weak or reused
+    passwords are the only barrier against automated password-guessing.
+  fix: >-
+    Turn on two-factor sign-in (for example the TFA module) for every
+    administrator account, use flood control, and where the site has no
+    public user accounts limit /user/login to known IP addresses.
+  references:
+    - https://www.drupal.org/docs/administering-a-drupal-site/security-in-drupal
+    - https://owasp.org/www-community/attacks/Credential_stuffing
+    - https://www.ncsc.gov.uk/collection/top-tips-for-staying-secure-online/turn-on-2-step-verification
+  business_title: >-
+    The sign-in page for your website can be opened by anyone
+  business_impact: >-
+    This is common and not a fault on its own. Turning on two-step sign-in for
+    the people who manage the website makes it much harder for someone to
+    guess their way in.
+  priority: good_to_fix
+  who_fixes: >-
+    Your web developer
+
+admin-exposure.django-admin:
+  title: Django admin login is publicly reachable
+  technical: >-
+    A GET request to /admin/ or /admin/login/ returned 200 with the Django
+    admin login form (password field and Django admin markers). No form was
+    submitted.
+  plain: >-
+    The sign-in page for your website's admin area can be opened by anyone,
+    at its default address. This is common and not a fault on its own, but it
+    is where automated password-guessing usually starts.
+  why_it_matters: >-
+    The default /admin/ address is well known; a public admin login is the
+    main target of automated password-guessing.
+  fix: >-
+    Move the admin to a non-default URL, limit it to known IP addresses or a
+    VPN, and add two-factor sign-in for staff accounts.
+  references:
+    - https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/
+    - https://owasp.org/www-community/attacks/Credential_stuffing
+    - https://www.ncsc.gov.uk/collection/top-tips-for-staying-secure-online/turn-on-2-step-verification
+  business_title: >-
+    The sign-in page for your website's admin area can be opened by anyone
+  business_impact: >-
+    This is common and not a fault on its own. Limiting who can reach the page
+    and turning on two-step sign-in makes it much harder for someone to guess
+    their way in.
+  priority: good_to_fix
+  who_fixes: >-
+    Your web developer
+
+admin-exposure.generic-admin-login:
+  title: Admin login page is publicly reachable
+  technical: >-
+    A GET request to a common admin address (/admin/, /admin/login/ or
+    /administrator/) returned 200 with a login form (password field, login
+    wording in the page title). The product was not identified. No form was
+    submitted.
+  plain: >-
+    A sign-in page at a well-known admin address can be opened by anyone.
+    This is common and not a fault on its own, but it is where automated
+    password-guessing usually starts.
+  why_it_matters: >-
+    Well-known admin addresses are tried first by automated password-guessing
+    tools.
+  fix: >-
+    If this is an admin area, limit it to known IP addresses or a VPN, turn on
+    two-factor sign-in and consider a non-default address. If it is a normal
+    customer login, no action is needed beyond strong sign-in protection.
+  references:
+    - https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html
+    - https://owasp.org/www-community/attacks/Credential_stuffing
+    - https://www.ncsc.gov.uk/collection/top-tips-for-staying-secure-online/turn-on-2-step-verification
+  business_title: >-
+    A sign-in page at a well-known admin address can be opened by anyone
+  business_impact: >-
+    This is common and not a fault on its own. If it is where your website is
+    managed, limiting who can reach it and turning on two-step sign-in makes
+    it much harder for someone to guess their way in.
+  priority: good_to_fix
+  who_fixes: >-
+    Your web developer
+
+admin-exposure.database-admin:
+  title: Database admin tool login is publicly reachable
+  technical: >-
+    A GET request to /phpmyadmin/ or /adminer.php returned 200 with the login
+    form of phpMyAdmin or Adminer (password field and tool markers). No form
+    was submitted.
+  plain: >-
+    The sign-in page of a tool that manages your website's database can be
+    opened by anyone. Nothing was broken into, but such tools are usually
+    kept private.
+  why_it_matters: >-
+    A database admin tool gives full access to every stored record once
+    someone signs in; a public login invites password-guessing, and outdated
+    versions of these tools have had known vulnerabilities.
+  fix: >-
+    Remove the tool if it is not needed, or limit it to known IP addresses or
+    a VPN (or put an extra password in front of it), and keep it up to date.
+  references:
+    - https://docs.phpmyadmin.net/en/latest/setup.html#securing-your-phpmyadmin-installation
+    - https://owasp.org/www-community/attacks/Credential_stuffing
+    - https://www.ncsc.gov.uk/collection/top-tips-for-staying-secure-online/turn-on-2-step-verification
+  business_title: >-
+    The sign-in page of your website's database tool can be opened by anyone
+  business_impact: >-
+    Nothing was broken into, but this tool gives access to all the information
+    your website stores. It is usually kept private so that only your web
+    developer can reach it.
+  priority: fix_soon
+  who_fixes: >-
+    Your web developer or hosting provider
+
+admin-exposure.hosting-panel:
+  title: Hosting control panel login is publicly reachable
+  technical: >-
+    A GET request to /cpanel returned 200 with a hosting control panel login
+    form (password field and cPanel, WHM or Plesk markers). No form was
+    submitted.
+  plain: >-
+    The sign-in page of your hosting control panel can be opened from your
+    website's address. Nothing was broken into, but this panel controls your
+    whole hosting account.
+  why_it_matters: >-
+    The control panel manages files, databases, e-mail and backups of the
+    whole hosting account; a public login invites password-guessing.
+  fix: >-
+    Turn on two-factor sign-in for the control panel account, use a unique
+    long password, and ask the hosting provider whether access can be limited
+    to known IP addresses.
+  references:
+    - https://docs.cpanel.net/cpanel/security/two-factor-authentication/
+    - https://owasp.org/www-community/attacks/Credential_stuffing
+    - https://www.ncsc.gov.uk/collection/top-tips-for-staying-secure-online/turn-on-2-step-verification
+  business_title: >-
+    The sign-in page of your hosting account can be opened from your website
+  business_impact: >-
+    Nothing was broken into, but this page controls your whole hosting
+    account. Turning on two-step sign-in makes it much harder for someone to
+    guess their way in.
+  priority: fix_soon
+  who_fixes: >-
+    Your hosting provider
