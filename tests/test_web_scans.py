@@ -13,6 +13,7 @@ from apps.scans import verification
 from apps.scans.models import AuditLog, DomainVerification, Finding, Scan, Target
 from apps.web import views_scans
 from apps.web.models import Domain
+from explanations.loader import plain_texts
 from scanners.http_headers import check_headers
 from scanners.registry import scanners
 
@@ -245,7 +246,7 @@ class ScanPageTests(ScanTestCase):
                                evidence={"note": "contact admin@example.co.uk"})
         html = self.page(scan).content.decode()
         self.assertLess(html.index("chip-medium"), html.index("chip-low"))
-        self.assertIn("Your website does not limit where its code can come from", html)  # plain
+        self.assertIn(plain_texts("http-headers.csp-missing")["title"], html)  # plain
         self.assertIn("http-headers.csp-missing", html)                                   # technical
         self.assertIn("Content-Security-Policy-Report-Only", html)                         # fix text
         self.assertIn("https://developer.mozilla.org/en-US/docs/Web/HTTP/CSP", html)       # reference

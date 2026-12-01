@@ -21,7 +21,7 @@ from django.utils.html import escape
 
 import reports
 from apps.scans.models import Scan, Target
-from explanations.loader import get_explanation
+from explanations.loader import get_explanation, plain_texts
 from reports import ReportNotReady, render_report, report_summary
 from reports import summary as summary_mod
 from reports.business import LIGHTS, build_context
@@ -55,7 +55,7 @@ def tearDownModule():
 
 
 def title(code):
-    return get_explanation(code)["business_title"].strip()
+    return plain_texts(code)["title"]
 
 
 class SummaryFixtures(ReportFixtures):
@@ -196,7 +196,8 @@ class TopActionTests(SummaryFixtures, TestCase):
         self.assertEqual({a["title"] for a in actions[:2]}, {title(ENV), title(GIT)})
         self.assertEqual(actions[2]["title"], title(CSP))
         for action in actions:
-            self.assertEqual(set(action), {"title", "priority", "priority_label", "who_fixes"})
+            self.assertEqual(set(action), {"title", "what_to_do", "priority", "priority_label",
+                                           "who_fixes"})
         # Same order as the business report's to-do list.
         self.assertEqual([a["title"] for a in actions],
                          [t["title"] for t in build_context(scan)["todo"][:3]])

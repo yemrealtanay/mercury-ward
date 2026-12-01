@@ -18,6 +18,7 @@ from apps.web import domains as dom
 from apps.web import monitoring
 from apps.web.models import Domain, Monitor, MonitorRun
 from apps.web.tasks import run_monitoring
+from explanations.loader import plain_texts
 from scanners.registry import scanners
 
 PASSWORD = "correct horse battery staple 42"
@@ -25,8 +26,8 @@ HOST = "example.co.uk"
 PUBLIC_IP = "93.184.216.34"
 HSTS = "http-headers.hsts-missing"
 CSP = "http-headers.csp-missing"
-HSTS_TITLE = "Visitors are not always kept on the secure version of your website"
-CSP_TITLE = "Your website does not limit where its code can come from"
+HSTS_TITLE = plain_texts("http-headers.hsts-missing")["title"]
+CSP_TITLE = plain_texts("http-headers.csp-missing")["title"]
 
 
 class MonitoringTestCase(TestCase):

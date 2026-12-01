@@ -23,7 +23,7 @@ from scanners import browser, privacy_trackers
 EVIDENCE_MARKER = "EVIDENCE-MARKER-123"
 QUERY_MARKER = "QUERY-MARKER-XYZ"
 LOCATION_MARKER = f"https://example.co.uk/page?token={QUERY_MARKER}"
-#: The only part of the location the reports may show ("what we checked").
+#: The only part of the location the technical report may show ("what we checked").
 CHECKED_LINE = ("Checked https://example.co.uk/page: the Strict-Transport-Security "
                 "header was not present.")
 DESCRIPTION_MARKER = "SCANNER-DESCRIPTION-XYZ"
@@ -127,12 +127,13 @@ class BusinessReportTests(CombinedReportTestCase):
                        "ScannerRunError"):
             self.assertNotIn(marker, html)
 
-    def test_checked_line_only_for_findings_with_a_location(self):
+    def test_business_report_has_no_checked_line(self):
         html = self.html()
-        self.assertEqual(html.count('class="checked"'), 1)  # CSP finding has no location
-        self.assertIn(CHECKED_LINE, html)
+        self.assertNotIn('class="checked"', html)
+        self.assertNotIn(CHECKED_LINE, html)
+        self.assertNotIn("Strict-Transport-Security", html)
 
-    def test_technical_report_has_the_same_checked_line(self):
+    def test_technical_report_has_the_checked_line(self):
         html = render_combined_report(self.scans, "technical", "html").decode()
         self.assertIn(CHECKED_LINE, html)
         self.assertEqual(html.count('<p class="checked">'), 1)

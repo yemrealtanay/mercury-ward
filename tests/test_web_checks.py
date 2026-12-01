@@ -15,13 +15,14 @@ from apps.scans.models import Finding, Scan, Target
 from apps.web import checks, monitoring, tasks
 from apps.web.models import CheckReportFile, Domain, Monitor, WebsiteCheck
 from apps.web.views_reports import REPORT_CSP
+from explanations.loader import plain_texts
 
 from .test_web_skeleton import NoInlineCodeTests
 
 PASSWORD = "correct horse battery staple 42"
 HOST = "example.co.uk"
 PUBLIC_IP = "93.184.216.34"
-HSTS_TITLE = "Visitors are not always kept on the secure version of your website"
+HSTS_TITLE = plain_texts("http-headers.hsts-missing")["title"]
 
 
 class CheckTestCase(TestCase):
