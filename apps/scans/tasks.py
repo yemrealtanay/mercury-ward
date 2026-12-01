@@ -19,7 +19,7 @@ from scanners.redact import redact_scan_result, redact_text, redact_value
 from scanners.registry import scanners
 
 from .models import AuditLog, DiscoveredAsset, Finding, Scan
-from .policy import ScanNotAllowed, assert_scan_allowed, browser_scans_mode
+from .policy import ScanNotAllowed, assert_scan_allowed, browser_scans_mode, uses_browser
 
 logger = logging.getLogger(__name__)
 
@@ -191,7 +191,7 @@ def scan_queue(slug: str):
     """
     if browser_scans_mode() != "queue" or not scanners.has(slug):
         return None
-    if not getattr(scanners.get(slug), "uses_browser", False):
+    if not uses_browser(scanners.get(slug)):
         return None
     return settings.BROWSER_QUEUE
 

@@ -51,9 +51,18 @@ def browser_scans_available() -> bool:
     return browser_scans_mode() != "off"
 
 
+def uses_browser(scanner) -> bool:
+    """True only for a scanner (class or instance) that sets ``uses_browser = True``.
+
+    Compared with ``is True`` so that anything else (a test double, a string)
+    never counts as a browser scanner.
+    """
+    return getattr(scanner, "uses_browser", False) is True
+
+
 def scanner_available(scanner) -> bool:
     """False for a browser scanner (class or instance) while BROWSER_SCANS is off."""
-    return not getattr(scanner, "uses_browser", False) or browser_scans_available()
+    return not uses_browser(scanner) or browser_scans_available()
 
 
 def target_hostname(target) -> str:

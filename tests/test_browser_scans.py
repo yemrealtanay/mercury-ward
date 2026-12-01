@@ -21,7 +21,7 @@ from apps.scans import tasks
 from apps.scans.models import AuditLog, Scan, Target
 from apps.scans.policy import (
     BROWSER_SCANS_OFF_REASON, ScanNotAllowed, assert_scan_allowed, browser_scans_available,
-    scanner_available,
+    scanner_available, uses_browser,
 )
 from apps.web import domains as dom
 from apps.web.views_scans import scanner_options
@@ -33,6 +33,14 @@ BROWSER_SLUGS = {"privacy-trackers", "privacy-consent", "privacy-data-leaks"}
 
 
 class RegistryTests(TestCase):
+    def test_only_a_literal_true_marks_a_browser_scanner(self):
+        # A test double answers every attribute with a truthy mock: not a browser scanner.
+        self.assertFalse(uses_browser(mock.MagicMock()))
+        self.assertFalse(uses_browser(object()))
+        self.assertTrue(uses_browser(scanners.get("privacy-trackers")))
+        with override_settings(BROWSER_SCANS="off"):
+            self.assertTrue(scanner_available(mock.MagicMock()))
+
     def test_exactly_the_three_browser_scanners_use_the_browser(self):
         marked = {cls.slug for cls in scanners.all() if getattr(cls, "uses_browser", False)}
         self.assertEqual(marked, BROWSER_SLUGS)
