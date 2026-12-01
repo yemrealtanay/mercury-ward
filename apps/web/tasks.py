@@ -1,4 +1,4 @@
-"""Background work of the web interface (W-04): PDF reports."""
+"""Background work of the web interface: PDF reports (W-04), monitoring (W-06)."""
 
 from __future__ import annotations
 
@@ -55,3 +55,11 @@ def enqueue_report_pdf(row) -> None:
                 status=ReportFile.Status.FAILED, finished_at=timezone.now())
 
     transaction.on_commit(_send)
+
+
+@shared_task
+def run_monitoring() -> dict:
+    """Scheduled passive checks and their summary e-mails (W-06, :mod:`.monitoring`)."""
+    from . import monitoring
+
+    return monitoring.run()

@@ -418,6 +418,35 @@ is stricter than the logged-in interface:
   sends result e-mails that were not sent (after the 30-minute time limit).
 - `/privacy/` is a **draft** until Iceberg's legal review.
 
+## Continuous monitoring (W-06) — Done
+
+A user can set a website to be checked **weekly or monthly**
+(`apps/web/monitoring.py`, task `apps.web.tasks.run_monitoring` every 15
+minutes from `celery beat`).
+
+- **Passive only.** A run starts the same passive checks as the quick check
+  through `start_quick_check`, so the policy gate, the audit log (operator
+  `monitor:<name>`) and the per-user and per-target scan limits apply as for
+  a click; the IP limit does not (no client). Active checks are never
+  scheduled, and `due_scanners()` drops any active scanner even if one were
+  listed as passive by mistake. A run the limits refuse is tried again an
+  hour later.
+- **No double runs.** The monitor row is locked (`FOR UPDATE SKIP LOCKED`)
+  and moved to its next date in the same transaction. Turning monitoring off
+  and on does not bring the next run forward: the first run is now only if
+  the last one is older than the period.
+- **The summary e-mail** is built from the rule-based summary (S3-04):
+  traffic light, counts, and the library titles of new and resolved items
+  compared with the previous check of the same account, target and scanner.
+  No scanner text (evidence, locations, URLs) goes into it. Checks that
+  could not run are named, never shown as safe. It goes only to the
+  account's own e-mail address, at most `MONITOR_EMAILS_PER_RECIPIENT` (10)
+  a day per address; without an address the result is shown on the website
+  page only. It is sent when all the run's checks have ended, or after
+  `MONITOR_RUN_TIMEOUT_MINUTES` (180) at the latest.
+- Removing the website from the list removes its monitor; monitoring runs
+  follow the 90-day retention.
+
 ## Planned (tracked in the project plan)
 
 - Audit log retention (24 months, D2).

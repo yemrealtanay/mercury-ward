@@ -40,11 +40,12 @@ from apps.core import ratelimit
 from apps.core.clientip import client_ip
 from apps.scans import verification
 from apps.scans.models import DomainVerification, Scan, Target
+from reports.business import LIGHTS
 from scanners.registry import scanners
 
 from . import domains as dom
-from . import views_scans
-from .models import Domain
+from . import monitoring, views_scans
+from .models import Domain, Monitor
 
 logger = logging.getLogger("apps.web.domains")
 
@@ -89,6 +90,11 @@ class WebPersonForm(forms.Form):
         widget=forms.EmailInput(attrs={"placeholder": "name@your-web-agency.co.uk",
                                        "autocomplete": "email"}),
     )
+
+
+class MonitorForm(forms.Form):
+    frequency = forms.ChoiceField(label="Repeat the quick check",
+                                  choices=Monitor.Frequency.choices)
 
 
 def _user_domain(request, hostname: str) -> Domain:
@@ -162,9 +168,17 @@ def domain_detail(request, hostname):
     names = {cls.slug: cls.name for cls in scanners.all()}
     for scan in scans:
         scan.display_name = names.get(scan.scanner, scan.scanner)
+    monitor = Monitor.objects.filter(domain=domain).first()
+    monitor_runs = list(monitor.runs.all()[:5]) if monitor else []
+    for run in monitor_runs:
+        run.light_headline = LIGHTS.get(run.light, {}).get("headline", "")
     context = {
         "active": "domains",
         "domain": domain,
+        "monitor": monitor,
+        "monitor_runs": monitor_runs,
+        "monitor_form": MonitorForm(initial={
+            "frequency": monitor.frequency if monitor else Monitor.Frequency.OFF}),
         "verification": row,
         "show_token": show_token,
         "token_value": verification.txt_record_value(row.token) if show_token else "",
@@ -292,6 +306,24 @@ def send_web_person(request, hostname):
         return redirect(_detail_url(domain) + "#verify")
     messages.success(request, "E-mail sent. We will not send it to anyone else.")
     return redirect(_detail_url(domain) + "#verify")
+
+
+@require_POST
+@login_required
+def monitor_set(request, hostname):
+    """Switch weekly / monthly monitoring on or off (W-06, :mod:`.monitoring`)."""
+    domain = _user_domain(request, hostname)
+    form = MonitorForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, "Please choose how often to repeat the check.")
+        return redirect(_detail_url(domain) + "#monitoring")
+    monitor = monitoring.set_frequency(domain, form.cleaned_data["frequency"])
+    if monitor.frequency == Monitor.Frequency.OFF:
+        messages.info(request, f"Monitoring of {domain.hostname} is off.")
+    else:
+        messages.success(request, f"Monitoring of {domain.hostname} is on "
+                                  f"({monitor.get_frequency_display().lower()}).")
+    return redirect(_detail_url(domain) + "#monitoring")
 
 
 @require_POST

@@ -65,3 +65,61 @@ class ReportFile(models.Model):
 
     def __str__(self) -> str:
         return f"{self.kind} {self.fmt} for scan {self.scan_id} ({self.status})"
+
+
+class Monitor(models.Model):
+    """Scheduled passive checks of one website (W-06).
+
+    Weekly or monthly, the scheduler (:mod:`apps.web.monitoring`) runs the
+    same passive checks as the quick check, through the same policy gate,
+    audit log and limits, and e-mails a short summary to the account's
+    e-mail address. Active checks are never scheduled (V1 scope).
+    """
+
+    class Frequency(models.TextChoices):
+        OFF = "off", "Off"
+        WEEKLY = "weekly", "Every week"
+        MONTHLY = "monthly", "Every month"
+
+    domain = models.OneToOneField(Domain, on_delete=models.CASCADE, related_name="monitor")
+    frequency = models.CharField(max_length=10, choices=Frequency.choices,
+                                 default=Frequency.OFF)
+    next_run_at = models.DateTimeField(null=True, blank=True)
+    last_run_at = models.DateTimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["frequency", "next_run_at"],
+                                name="web_monitor_due_idx")]
+
+    def __str__(self) -> str:
+        return f"{self.domain.hostname} ({self.frequency})"
+
+
+class MonitorRun(models.Model):
+    """One scheduled run: the scans it started and whether the summary went out."""
+
+    class Status(models.TextChoices):
+        RUNNING = "running", "Checks running"
+        SENT = "sent", "Summary e-mailed"
+        NOT_SENT = "not_sent", "Summary not e-mailed"
+        POSTPONED = "postponed", "Postponed"
+
+    monitor = models.ForeignKey(Monitor, on_delete=models.CASCADE, related_name="runs")
+    started_at = models.DateTimeField(default=timezone.now)
+    finished_at = models.DateTimeField(null=True, blank=True)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.RUNNING)
+    #: Traffic light of the run's results ("red", "amber", "green"; empty
+    #: while running or when no check succeeded).
+    light = models.CharField(max_length=10, blank=True)
+    #: Plain reason shown on the domain page (no scanner output).
+    note = models.CharField(max_length=255, blank=True)
+    scans = models.ManyToManyField("scans.Scan", blank=True, related_name="monitor_runs")
+
+    class Meta:
+        ordering = ["-started_at"]
+        indexes = [models.Index(fields=["status", "started_at"],
+                                name="web_monitorrun_status_idx")]
+
+    def __str__(self) -> str:
+        return f"run of {self.monitor_id} at {self.started_at:%Y-%m-%d %H:%M} ({self.status})"

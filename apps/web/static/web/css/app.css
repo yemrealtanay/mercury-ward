@@ -315,3 +315,8 @@ a.link-btn:hover { color: var(--text); }
 @media (max-width: 640px) {
   .audit-table th:nth-child(5), .audit-table td:nth-child(5) { display: none; }
 }
+
+/* ───────── W-06: monitoring ───────── */
+.chip-light-red { color: var(--high); border-color: #fecaca; background: #fef2f2; }
+.chip-light-amber { color: var(--med); border-color: #fde68a; background: #fffbeb; }
+.chip-light-green { color: var(--pass); border-color: #bbf7d0; background: #f0fdf4; }

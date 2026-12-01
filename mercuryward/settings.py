@@ -130,6 +130,11 @@ CELERY_BEAT_SCHEDULE = {
         'task': 'apps.scans.tasks.run_maintenance',
         'schedule': 15 * 60,
     },
+    # W-06: start due weekly/monthly passive checks, e-mail finished summaries.
+    'monitoring': {
+        'task': 'apps.web.tasks.run_monitoring',
+        'schedule': 15 * 60,
+    },
 }
 # Scans, findings, discovered assets and PDF reports are deleted after this
 # many days; the audit log keeps its own (longer) period.
@@ -381,6 +386,14 @@ SCAN_LIMIT_PER_IP = int(os.environ.get('SCAN_LIMIT_PER_IP', 240 * _SCAN_LIMIT_SC
 # "Send to my web person" e-mails per recipient address a day, all accounts
 # together (W-05); per account the limits are 5 a day and 3 per domain.
 WEB_MAIL_LIMIT_PER_RECIPIENT = int(os.environ.get('WEB_MAIL_LIMIT_PER_RECIPIENT', '3'))
+
+# Monitoring (W-06, apps/web/monitoring.py): summary e-mails a day per address,
+# and how long a run waits for its checks before the summary goes out anyway.
+MONITOR_EMAILS_PER_RECIPIENT = int(os.environ.get('MONITOR_EMAILS_PER_RECIPIENT', '10'))
+MONITOR_RUN_TIMEOUT_MINUTES = int(os.environ.get('MONITOR_RUN_TIMEOUT_MINUTES', '180'))
+# Public address of the web interface for links in e-mails, e.g.
+# https://app.mercuryward.co.uk (no link in e-mails when empty).
+WEB_BASE_URL = os.environ.get('WEB_BASE_URL', '').strip()
 
 # E-mail (W-02 "send to my web person"; later W-06/W-07 notifications).
 # In DEBUG mails go to files in WEB_EMAIL_FILE_PATH, not to the console, so a
