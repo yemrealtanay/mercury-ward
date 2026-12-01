@@ -407,7 +407,7 @@ final_url, timing, limits hit, aborted requests).
 - Sandbox on; fresh non-persistent context; downloads off; service workers
   blocked; permissions denied; dialogs dismissed; User-Agent is
   `SCANNER_USER_AGENT`, locale en-GB, time zone Europe/London.
-- Limits: 45 s, 300 requests, 3 MB per response, 30 MB total, 5 s settle
+- Limits: 45 s, 300 requests, 10 MB for the page itself, 3 MB per other response, 30 MB total, 5 s settle
   (network idle) after `load`.
 - Stored: request URL without query values (names only), method, type,
   host, outcome, fixed reason; cookie name, domain, path, lifetime, flags and
