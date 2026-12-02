@@ -3,6 +3,8 @@
 Pure functions and rendered reports; no network.
 """
 
+import secrets
+
 from django.test import SimpleTestCase, TestCase
 
 from apps.scans.models import Finding, Scan, Target
@@ -21,8 +23,11 @@ class SafeWhereTests(SimpleTestCase):
         self.assertEqual(safe_where("http://example.co.uk:8080/"), "http://example.co.uk:8080/")
 
     def test_user_info_is_dropped(self):
-        self.assertEqual(safe_where("https://admin:hunter2@example.co.uk/x"),
-                         "https://example.co.uk/x")
+        # User name and password are put together here (made per run), so the
+        # file holds no literal credential URL.
+        userinfo = "admin" + ":" + secrets.token_urlsafe(12)
+        url = "https://" + userinfo + "@" + "example.co.uk/x"
+        self.assertEqual(safe_where(url), "https://example.co.uk/x")
 
     def test_hostnames_and_host_port(self):
         self.assertEqual(safe_where("example.co.uk"), "example.co.uk")

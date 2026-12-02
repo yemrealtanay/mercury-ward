@@ -1,6 +1,7 @@
 """Staff-only deployment check page /ops/client-ip/ (DIAG_CLIENT_IP_ENABLED)."""
 
 import logging
+import secrets
 from unittest import mock
 
 from django.contrib.auth import get_user_model
@@ -20,8 +21,10 @@ class DiagPageTests(TestCase):
     @classmethod
     def setUpTestData(cls):
         users = get_user_model()
-        cls.staff = users.objects.create_user("diag-staff", password="pw-diag-1", is_staff=True)
-        cls.member = users.objects.create_user("diag-member", password="pw-diag-2")
+        # Throw-away passwords made per run (the tests log in with force_login).
+        cls.staff = users.objects.create_user("diag-staff", password=secrets.token_urlsafe(16),
+                                              is_staff=True)
+        cls.member = users.objects.create_user("diag-member", password=secrets.token_urlsafe(16))
 
     def get(self, **headers):
         with _quiet_checks():

@@ -179,8 +179,11 @@ def render_business_html(scan, audience: str = DEFAULT_AUDIENCE) -> str:
 def build_context(scan, audience: str = DEFAULT_AUDIENCE) -> Dict[str, Any]:
     if audience not in AUDIENCES:
         raise ValueError(f"Unknown audience {audience!r}; expected one of {AUDIENCES}.")
+    from apps.scans.feedback import codes_for_scan
+
     data = serialize_scan(scan)
-    findings = sort_findings(finding_context(item) for item in data["findings"])
+    active, marked = split_not_applicable(data["findings"], codes_for_scan(scan))
+    findings = sort_findings(finding_context(item) for item in active)
     severities = [f["severity"] for f in findings]
     light = traffic_light(severities)
     coverage = data.get("coverage") or {}
@@ -196,6 +199,7 @@ def build_context(scan, audience: str = DEFAULT_AUDIENCE) -> Dict[str, Any]:
         "light_info": LIGHTS[light],
         "green_caveat": GREEN_CAVEAT,
         "findings": findings,
+        "not_applicable": not_applicable_rows(marked),
         "todo": _todo(findings),
         "send_technical": SEND_TECHNICAL,
         "checks_run_count": len(checks_run),
@@ -205,7 +209,46 @@ def build_context(scan, audience: str = DEFAULT_AUDIENCE) -> Dict[str, Any]:
         "disclaimer": DISCLAIMER,
         "summary": _summary(scan, audience),
         "cookies": cookie_summary([scan]),
+        "not_applicable_heading": NOT_APPLICABLE_HEADING,
+        "not_applicable_note": NOT_APPLICABLE_NOTE,
     }
+
+
+def split_not_applicable(items: Iterable[Dict[str, Any]], codes: Iterable[str]):
+    """``(active, marked)``: findings whose code the user marked "not applicable" go to ``marked``.
+
+    Marked findings are not deleted: the reports list them in their own
+    section and leave them out of the traffic light, counts and to-do lists.
+    A finding without a code is never marked.
+    """
+    codes = frozenset(c for c in codes if c)
+    active, marked = [], []
+    for item in items:
+        (marked if item.get("code") in codes else active).append(item)
+    return active, marked
+
+
+def not_applicable_rows(items: Iterable[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """One plain title per marked finding code (with how often it was found), sorted.
+
+    Only library texts: never the user's note, a location or scanner text.
+    """
+    rows: Dict[str, Dict[str, Any]] = {}
+    for item in items:
+        code = item.get("code") or ""
+        row = rows.get(code)
+        if row is None:
+            rows[code] = {"title": plain_texts(code)["title"], "count": 1}
+        else:
+            row["count"] += 1
+    return sorted(rows.values(), key=lambda r: r["title"])
+
+
+NOT_APPLICABLE_HEADING = "Marked as not applicable by the user"
+NOT_APPLICABLE_NOTE = (
+    "These items were found, but you told us they do not apply to your website. They are "
+    "not counted in the overall status. You can undo this on your result page."
+)
 
 
 def cookie_summary(scans: Iterable[Any]) -> Dict[str, Any] | None:

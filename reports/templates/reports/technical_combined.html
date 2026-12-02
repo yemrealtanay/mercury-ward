@@ -146,6 +146,16 @@
   {% endfor %}
 </section>
 
+{% if not_applicable %}
+<section>
+  <h2>{{ not_applicable_heading }}</h2>
+  <p>Found by the scan, but the owner marked these as not applicable to their website. They are not counted in the summary above.</p>
+  <table>
+    <tr><th>Severity</th><th>Code</th><th>Title</th><th>Found</th></tr>
+    {% for item in not_applicable %}<tr><td><span class="badge sev-{{ item.severity }}">{{ item.severity|capfirst }}</span></td><td><code>{{ item.code }}</code></td><td>{{ item.title }}</td><td>{{ item.count }}</td></tr>{% endfor %}
+  </table>
+</section>
+{% endif %}
 <section>
   <h2>Scope</h2>
   {% if not coverage_reported %}

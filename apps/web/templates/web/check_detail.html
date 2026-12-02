@@ -63,8 +63,38 @@
     <p>{{ item.impact }}</p>
     <p>{{ item.what_to_do }}</p>
     <p class="hint">Who fixes it: {{ item.who_fixes }}</p>
+    {% if item.finding_id and item.codes %}
+    <details>
+      <summary>This does not apply to my website</summary>
+      <form method="post" action="{% url 'web:check-mark-not-applicable' check.id %}">
+        {% csrf_token %}
+        <input type="hidden" name="finding" value="{{ item.finding_id }}">
+        <label for="note-{{ forloop.counter }}">Note for yourself (optional, only you can see it)</label>
+        <textarea id="note-{{ forloop.counter }}" name="note" maxlength="500" rows="2"></textarea>
+        <button type="submit" class="btn">Mark as not applicable</button>
+      </form>
+    </details>
+    {% endif %}
   </article>
   {% endfor %}
+</section>
+{% endif %}
+
+{% if result.not_applicable %}
+<section class="panel" id="not-applicable">
+  <h2>Marked as not applicable by you</h2>
+  <p class="hint">These were found, but you told us they do not apply to your website. They do not count in the overall status.</p>
+  <ul>
+    {% for item in result.not_applicable %}
+    <li><strong>{{ item.title }}</strong>{% if item.note %}<br><span class="hint">Your note: {{ item.note }}</span>{% endif %}
+      <form method="post" action="{% url 'web:check-unmark-not-applicable' check.id %}">
+        {% csrf_token %}
+        <input type="hidden" name="finding" value="{{ item.finding_id }}">
+        <button type="submit" class="btn-ghost">Undo</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
 </section>
 {% endif %}
 
