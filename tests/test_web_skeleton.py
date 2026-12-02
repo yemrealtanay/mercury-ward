@@ -17,7 +17,7 @@ from apps.web.middleware import CONTENT_SECURITY_POLICY
 from scanners.http_headers import check_headers
 
 PASSWORD = "correct horse battery staple 42"
-MENU_PAGES = ["web:domains", "web:scans", "web:reports", "web:audit"]
+MENU_PAGES = ["web:domains", "web:checks", "web:reports", "web:scans", "web:audit"]
 
 
 class WebTestCase(TestCase):
@@ -161,33 +161,37 @@ class AccessTests(WebTestCase):
 
     def test_menu_is_shown_with_active_page(self):
         self.client.force_login(self.user)
-        html = self.client.get(reverse("web:scans")).content.decode()
-        for label in ["Domains", "Scans", "Reports", "Audit log"]:
+        # W-08: three plain menu items; the technical lists are footer links.
+        html = self.client.get(reverse("web:checks")).content.decode()
+        for label in ["My websites", "Results", "Reports", "Activity log", "Single checks"]:
             self.assertIn(f">{label}</a>", html)
+        for label in ["Domains", "Scans", "Audit log"]:
+            self.assertNotIn(f">{label}</a>", html)
+        self.assertIn(f'href="{reverse("web:checks")}" aria-current="page"', html)
+        html = self.client.get(reverse("web:scans")).content.decode()
         self.assertIn(f'href="{reverse("web:scans")}" aria-current="page"', html)
 
     def test_menu_is_hidden_on_login_page(self):
         html = self.client.get(reverse("web:login")).content.decode()
-        self.assertNotIn(">Audit log</a>", html)
+        self.assertNotIn(">Activity log</a>", html)
+        self.assertNotIn(">My websites</a>", html)
 
-    def test_dashboard_counts_only_own_objects(self):
-        from apps.scans.models import DomainVerification, Scan, Target
+    def test_home_sends_signed_in_users_to_their_websites(self):
+        from apps.web.models import Domain
 
         bob = get_user_model().objects.create_user("bob", password=PASSWORD)
-        target = Target.objects.create(name="example.com", kind="domain", value="example.com")
-        Scan.objects.create(target=target, scanner="http-headers", user=bob)
-        DomainVerification.objects.create(user=bob, hostname="example.com", token="x")
+        Domain.objects.create(user=bob, hostname="example.com")
         self.client.force_login(self.user)
         response = self.client.get(reverse("web:home"))
-        self.assertEqual(response.context["scan_count"], 0)
-        self.assertEqual(response.context["domain_count"], 0)
+        self.assertRedirects(response, reverse("web:domains"))
+        self.assertNotContains(self.client.get(reverse("web:domains")), "example.com")
 
     def test_brand_name_is_two_words(self):
         # The brand is "Mercury Ward" (two words), the same spelling as the reports
         # and Iceberg's repo; the old one-word spelling must not come back.
         pages = [self.client.get(reverse("web:login"))]
         self.client.force_login(self.user)
-        pages += [self.client.get(reverse(name)) for name in ["web:home", *MENU_PAGES]]
+        pages += [self.client.get(reverse(name)) for name in MENU_PAGES]
         for response in pages:
             name = response.request["PATH_INFO"]
             self.assertEqual(response.status_code, 200, name)
@@ -213,7 +217,7 @@ class LoginTests(WebTestCase):
 
     def test_successful_login_redirects_to_dashboard(self):
         response = self.login_post()
-        self.assertRedirects(response, reverse("web:home"))
+        self.assertRedirects(response, reverse("web:domains"))
         self.assertEqual(int(self.client.session[SESSION_KEY]), self.user.pk)
 
     def test_session_key_is_rotated_on_login(self):
@@ -254,12 +258,12 @@ class LoginTests(WebTestCase):
             self.client.logout()
             response = self.login_post(next=target)
             self.assertEqual(response.status_code, 302, target)
-            self.assertEqual(response["Location"], reverse("web:home"), target)
+            self.assertEqual(response["Location"], reverse("web:domains"), target)
 
     def test_logged_in_user_visiting_login_is_redirected(self):
         self.client.force_login(self.user)
         response = self.client.get(reverse("web:login"))
-        self.assertRedirects(response, reverse("web:home"))
+        self.assertRedirects(response, reverse("web:domains"))
 
     def test_password_is_never_logged(self):
         with self.assertLogs("apps.web.auth", level="INFO") as logs:
@@ -295,7 +299,7 @@ class LogoutTests(WebTestCase):
     def test_logout_by_post_with_token(self):
         client = Client(enforce_csrf_checks=True)
         client.force_login(self.user)
-        page = client.get(reverse("web:home"))
+        page = client.get(reverse("web:domains"))
         token = page.context["csrf_token"]
         response = client.post(reverse("web:logout"), {"csrfmiddlewaretoken": str(token)})
         self.assertRedirects(response, reverse("web:login"), fetch_redirect_response=False)

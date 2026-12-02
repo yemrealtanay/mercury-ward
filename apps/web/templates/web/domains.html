@@ -1,39 +1,54 @@
 {% extends "web/base.html" %}
-{% block title %}Domains · Mercury Ward{% endblock %}
+{% block title %}My websites · Mercury Ward{% endblock %}
 {% block content %}
-<span class="eyebrow">Domains</span>
+<span class="eyebrow">My websites</span>
 <h1>Your <em>websites</em></h1>
-<p class="lead">Add a website to check it. Security and privacy checks need no verification; you only prove ownership if you want deeper checks later.</p>
+<p class="lead">Press <strong>Check now</strong> to see what your website shows to the world and what to fix first. It takes a minute or two and needs nothing from you.</p>
 
-<form class="panel form-inline" method="post" action="{% url 'web:domains' %}" novalidate>
+<div id="sites-live" data-live-region>
+{% if items %}
+<ul class="site-list">
+  {% for item in items %}
+  <li class="card site-card{% if item.result.light %} light-{{ item.result.light }}{% endif %}">
+    <div class="site-main">
+      <a class="site-name" href="{% url 'web:domain-detail' item.domain.hostname %}">{{ item.domain.hostname }}</a>
+      {% if not item.check %}
+      <p class="site-state">Not checked yet.</p>
+      {% elif not item.result.progress.finished %}
+      <p class="site-state" role="status">Checking now… {{ item.result.progress.done }} of {{ item.result.progress.total }} done.</p>
+      {% elif item.result.light %}
+      <p class="site-state"><span class="light-dot light-dot-{{ item.result.light }}" aria-hidden="true"></span>{{ item.result.headline }}
+        <span class="hint">· {{ item.check.started_at|date:"j M Y" }}</span></p>
+      {% else %}
+      <p class="site-state">The last check could not finish. <span class="hint">· {{ item.check.started_at|date:"j M Y" }}</span></p>
+      {% endif %}
+    </div>
+    <div class="site-actions">
+      {% if item.check %}<a class="btn-ghost link-btn" href="{% url 'web:check-detail' item.check.id %}">{% if item.result.progress.finished %}See result{% else %}Watch progress{% endif %}</a>{% endif %}
+      <form method="post" action="{% url 'web:domain-quick-check' item.domain.hostname %}">
+        {% csrf_token %}
+        <button type="submit" class="btn">Check now</button>
+      </form>
+    </div>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<div class="panel empty">
+  <h2>Add your first website</h2>
+  <p>Type its address below, for example <strong>youragency.co.uk</strong>. You do not need to prove anything to run a check.</p>
+</div>
+{% endif %}
+</div>
+
+<form class="panel form-inline add-site" method="post" action="{% url 'web:domains' %}" novalidate>
   {% csrf_token %}
   <div class="field grow">
-    <label for="{{ form.hostname.id_for_label }}">{{ form.hostname.label }}</label>
+    <label for="{{ form.hostname.id_for_label }}">Add a website</label>
     {{ form.hostname }}
     {{ form.hostname.errors }}
   </div>
   <button type="submit" class="btn">Add website</button>
 </form>
-
-{% if items %}
-<ul class="domain-list">
-  {% for item in items %}
-  <li>
-    <a class="card domain-row" href="{% url 'web:domain-detail' item.domain.hostname %}">
-      <span class="domain-name">{{ item.domain.hostname }}</span>
-      {% if item.verified %}
-      <span class="chip chip-pass">Verified</span>
-      {% else %}
-      <span class="chip chip-info">Not verified</span>
-      {% endif %}
-    </a>
-  </li>
-  {% endfor %}
-</ul>
-<p class="hint">{{ items|length }} of {{ max_domains }} websites.</p>
-{% else %}
-<div class="panel empty">
-  <p>No websites yet. Add your first one above.</p>
-</div>
-{% endif %}
+{% if items %}<p class="hint">{{ items|length }} of {{ max_domains }} websites.</p>{% endif %}
 {% endblock %}

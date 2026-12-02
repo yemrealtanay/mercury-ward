@@ -182,6 +182,7 @@ worker) and **app** (browser-free: processes that never open a page). The produc
 on Railway (web, worker, beat, PostgreSQL, Redis) is described step by step in
 [docs/deploy-railway.md](docs/deploy-railway.md), including every environment variable.
 All variables are listed with safe defaults in [`.env.example`](.env.example).
+Open items for Iceberg before and after going live: [docs/iceberg-handover.md](docs/iceberg-handover.md).
 
 ## Contributing
 

@@ -6,33 +6,55 @@
 # Fields (all required):
 #   title           short neutral heading
 #   technical       for developers: what exactly was observed
-#   plain           for business owners: 2-3 calm sentences, no jargon, no scare words
+#   plain           for business owners, see below
 #   why_it_matters  the realistic impact
 #   fix             concrete next step
 #   references      up to 3 https:// links to official / standards sources
 #
-# Business report fields (S3-01), for a non-technical business owner or
-# manager in UK English. No technical terms and no sector-specific words: say
-# "your business", "your customers", "your website".
-#   business_title   plain heading
-#   business_impact  1-2 sentences: what this means for your business
+# Plain texts, the only finding texts in the business report, the public
+# check's e-mail and the result page. Written for someone who is not at home
+# with computers, in UK English, calm, not sector-specific ("your business",
+# "your customers", "your website"). No abbreviations and no technical terms
+# (header names, protocol names, record types, "JSON"...). The one allowed
+# term is "cookie", explained where it first appears in the entry:
+# "cookies (small files a website saves in a visitor's browser)".
+#   plain:
+#     title          at most 8 words: what we found
+#     what_it_means  1-2 short sentences: what this means for you
+#     what_to_do     1-2 sentences: what to do, or "Tell your web developer: ..."
+#
+# Business report fields (S3-01):
 #   priority         fix_now | fix_soon | good_to_fix
 #   who_fixes        who can fix it (usually your web developer or hosting provider)
+#
+# Optional:
+#   checked          lower-case sentence part, no full stop, for the reports'
+#                    "what we checked" line: "Checked <address>: <checked>."
+#                    Calm and factual; never a secret, name or e-mail address.
+#                    Without it the line uses the title.
 
 # --------------------------------------------------------------------------
 # http-headers
 # --------------------------------------------------------------------------
 
 http-headers.hsts-missing:
+  checked: >-
+    the Strict-Transport-Security header was not present
   title: Browsers are not told to always use HTTPS
   technical: >-
     The response has no Strict-Transport-Security header, so browsers may still
     make a first request over plain HTTP and can be downgraded by an attacker
     on the network path.
-  plain: >-
-    Your website does not tell browsers to always use the secure (HTTPS)
-    version. On public Wi-Fi a visitor could be quietly sent to an insecure
-    connection instead.
+  plain:
+    title: >-
+      Visitors are not always kept on secure connections
+    what_it_means: >-
+      On public Wi-Fi, a visitor could be moved to an unprotected connection
+      without noticing. Anything they type into your website could then be
+      seen by someone else.
+    what_to_do: >-
+      Tell your web developer: please make browsers always use the secure
+      connection for this website.
   why_it_matters: >-
     Without HSTS, login cookies and form data can be intercepted during an
     HTTP-to-HTTPS downgrade.
@@ -42,24 +64,26 @@ http-headers.hsts-missing:
   references:
     - https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Strict-Transport-Security
     - https://www.rfc-editor.org/rfc/rfc6797
-  business_title: >-
-    Visitors are not always kept on the secure version of your website
-  business_impact: >-
-    On public Wi-Fi, a visitor could be moved to an unprotected connection
-    without noticing. Anything they type into your website, such as a login or
-    a contact form, could then be seen by someone else.
   priority: fix_soon
   who_fixes: >-
     Your web developer or hosting provider
 
 http-headers.hsts-max-age-zero:
+  checked: >-
+    the Strict-Transport-Security header sets max-age=0
   title: HTTPS enforcement is switched off (max-age=0)
   technical: >-
     A Strict-Transport-Security header is present but sets max-age=0, which
     tells browsers to forget any stored HSTS policy for this host.
-  plain: >-
-    Your website has the "always use HTTPS" setting, but it is set to expire
-    immediately. In practice the protection is turned off.
+  plain:
+    title: >-
+      A protection for secure visits is switched off
+    what_it_means: >-
+      The setting that keeps visitors on the secure connection is there, but
+      it is set to expire straight away. Your visitors get no benefit from it.
+    what_to_do: >-
+      Tell your web developer: please switch the secure-connection setting
+      back on with a long duration.
   why_it_matters: >-
     Returning visitors lose the protection against HTTP downgrades that HSTS
     is meant to provide.
@@ -69,25 +93,27 @@ http-headers.hsts-max-age-zero:
   references:
     - https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Strict-Transport-Security
     - https://www.rfc-editor.org/rfc/rfc6797
-  business_title: >-
-    A protection that keeps visitors on the secure version of your website is
-    switched off
-  business_impact: >-
-    The setting is there, but it is set to expire straight away, so your
-    visitors get no benefit from it.
   priority: good_to_fix
   who_fixes: >-
     Your web developer or hosting provider
 
 http-headers.csp-missing:
+  checked: >-
+    the Content-Security-Policy header was not present
   title: No Content Security Policy
   technical: >-
     The response has no Content-Security-Policy header, so the browser places
     no restriction on where scripts, styles and frames may be loaded from.
-  plain: >-
-    Your website does not give browsers a list of trusted sources for its
-    code. If someone manages to insert a harmful script, nothing stops the
-    browser from running it.
+  plain:
+    title: >-
+      Your website does not limit its code sources
+    what_it_means: >-
+      If someone managed to slip harmful code into one of your pages, your
+      visitors' browsers would run it. An extra safety net would make that
+      much harder.
+    what_to_do: >-
+      Tell your web developer: please add a list of trusted sources for the
+      website's code. The technical report has the details.
   why_it_matters: >-
     A CSP is an important second line of defence against cross-site scripting
     (XSS), which can steal sessions or change what visitors see.
@@ -97,24 +123,26 @@ http-headers.csp-missing:
   references:
     - https://developer.mozilla.org/en-US/docs/Web/HTTP/CSP
     - https://cheatsheetseries.owasp.org/cheatsheets/Content_Security_Policy_Cheat_Sheet.html
-  business_title: >-
-    Your website does not limit where its code can come from
-  business_impact: >-
-    If someone managed to slip harmful code into one of your pages, your
-    visitors' browsers would run it. This extra safety net makes that kind of
-    attack much harder.
   priority: fix_soon
   who_fixes: >-
     Your web developer
 
 http-headers.csp-report-only:
+  checked: >-
+    the Content-Security-Policy header is only sent in report-only mode
   title: Content Security Policy is only in report mode
   technical: >-
     Only Content-Security-Policy-Report-Only is sent. Violations are reported
     but not blocked; no enforcing Content-Security-Policy header is present.
-  plain: >-
-    Your website has a list of trusted code sources, but it is only being
-    tested and not enforced yet. Harmful scripts would still run.
+  plain:
+    title: >-
+      A safety net for your code is untested
+    what_it_means: >-
+      The protection is set up but not switched on yet. Harmful code would
+      still run for your visitors.
+    what_to_do: >-
+      Tell your web developer: once the test shows no problems, please switch
+      the protection fully on.
   why_it_matters: >-
     Report-only mode gives visibility but no protection against cross-site
     scripting.
@@ -124,23 +152,26 @@ http-headers.csp-report-only:
   references:
     - https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Content-Security-Policy-Report-Only
     - https://cheatsheetseries.owasp.org/cheatsheets/Content_Security_Policy_Cheat_Sheet.html
-  business_title: >-
-    A safety net for your website's code is only being tested
-  business_impact: >-
-    The protection is set up but not switched on yet, so harmful code would
-    still run for your visitors.
   priority: good_to_fix
   who_fixes: >-
     Your web developer
 
 http-headers.x-content-type-options-missing:
+  checked: >-
+    the X-Content-Type-Options header was not present
   title: Browsers may guess file types
   technical: >-
     X-Content-Type-Options is missing or not set to "nosniff", so browsers may
     MIME-sniff responses and treat them as a different content type.
-  plain: >-
-    Your website does not tell browsers to trust the declared type of each
-    file. A browser could treat an uploaded file as code.
+  plain:
+    title: >-
+      Browsers may misread files on your website
+    what_it_means: >-
+      A browser could treat an uploaded file as something it can run. One
+      small setting stops this.
+    what_to_do: >-
+      Tell your web developer: please tell browsers not to guess what kind of
+      file they are opening.
   why_it_matters: >-
     MIME sniffing can turn user-uploaded content into executable script.
   fix: >-
@@ -148,23 +179,26 @@ http-headers.x-content-type-options-missing:
   references:
     - https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/X-Content-Type-Options
     - https://cheatsheetseries.owasp.org/cheatsheets/HTTP_Headers_Cheat_Sheet.html
-  business_title: >-
-    Browsers may misread files on your website
-  business_impact: >-
-    A browser could treat an uploaded file as something it can run. A one-line
-    setting stops this.
   priority: good_to_fix
   who_fixes: >-
     Your web developer
 
 http-headers.clickjacking-protection-missing:
+  checked: >-
+    neither an X-Frame-Options header nor a frame-ancestors rule was present
   title: Pages can be embedded by other websites
   technical: >-
     Neither X-Frame-Options nor a CSP frame-ancestors directive is set, so any
     site can load this page in a frame.
-  plain: >-
-    Other websites can show your pages inside their own. This can be used to
-    trick visitors into clicking buttons on your site without realising it.
+  plain:
+    title: >-
+      Other websites can show your pages inside theirs
+    what_it_means: >-
+      A fake website could display your pages and trick your customers into
+      clicking things they did not mean to.
+    what_to_do: >-
+      Tell your web developer: please stop other websites from showing your
+      pages inside their own.
   why_it_matters: >-
     Clickjacking can lead users to change settings or confirm actions they did
     not intend.
@@ -174,24 +208,27 @@ http-headers.clickjacking-protection-missing:
   references:
     - https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/X-Frame-Options
     - https://cheatsheetseries.owasp.org/cheatsheets/Clickjacking_Defense_Cheat_Sheet.html
-  business_title: >-
-    Other websites can show your pages inside their own
-  business_impact: >-
-    A fake website could display your pages and trick your customers into
-    clicking things they did not mean to.
   priority: good_to_fix
   who_fixes: >-
     Your web developer
 
 http-headers.x-frame-options-weak:
+  checked: >-
+    the X-Frame-Options header did not limit which sites may show the page in a frame
   title: Frame protection uses an unsupported value
   technical: >-
     X-Frame-Options has a value other than DENY or SAMEORIGIN (for example the
     obsolete ALLOW-FROM), and no CSP frame-ancestors directive is set.
     Browsers ignore such values.
-  plain: >-
-    Your website tries to stop other sites from embedding it, but uses a
-    setting modern browsers ignore. The protection is not working.
+  plain:
+    title: >-
+      Protection against copied page displays is not working
+    what_it_means: >-
+      The setting uses a value that modern browsers ignore. Other websites can
+      still show your pages inside their own.
+    what_to_do: >-
+      Tell your web developer: please replace this setting with one that
+      modern browsers follow.
   why_it_matters: >-
     The page can still be framed for clickjacking.
   fix: >-
@@ -200,24 +237,27 @@ http-headers.x-frame-options-weak:
   references:
     - https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/X-Frame-Options
     - https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Content-Security-Policy/frame-ancestors
-  business_title: >-
-    Protection against your pages being shown on other websites is not working
-  business_impact: >-
-    The setting uses a value that modern browsers ignore, so other websites
-    can still show your pages inside their own.
   priority: good_to_fix
   who_fixes: >-
     Your web developer
 
 http-headers.referrer-policy-missing:
+  checked: >-
+    the Referrer-Policy header was not present
   title: No Referrer-Policy
   technical: >-
     No Referrer-Policy header is sent, so the browser default decides how much
     of the page URL is shared with other sites in the Referer header.
-  plain: >-
-    Your website does not control what address information is shared when
-    visitors click a link to another site. Addresses can sometimes contain
-    private details.
+  plain:
+    title: >-
+      Your website may share page addresses with others
+    what_it_means: >-
+      When a visitor follows a link away from your website, the address of the
+      page they came from can be passed on. Addresses sometimes contain
+      private details.
+    what_to_do: >-
+      Tell your web developer: please limit how much of the page address is
+      passed on to other websites.
   why_it_matters: >-
     URLs with tokens, search terms or internal paths can leak to third
     parties.
@@ -226,25 +266,26 @@ http-headers.referrer-policy-missing:
   references:
     - https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Referrer-Policy
     - https://cheatsheetseries.owasp.org/cheatsheets/HTTP_Headers_Cheat_Sheet.html
-  business_title: >-
-    Your website may share page addresses with other websites
-  business_impact: >-
-    When a visitor follows a link away from your website, the address of the
-    page they came from can be passed on. Addresses sometimes contain private
-    details.
   priority: good_to_fix
   who_fixes: >-
     Your web developer
 
 http-headers.server-version-disclosure:
+  checked: >-
+    the Server header included a software version
   title: Server software version is visible
   technical: >-
     The Server header includes a product name with an exact version number
     (for example nginx/1.25.3).
-  plain: >-
-    Your web server announces exactly which software version it runs. This
-    does not cause harm by itself, but it makes it easier for someone to look
-    up known weaknesses.
+  plain:
+    title: >-
+      Your website shows which software version it runs
+    what_it_means: >-
+      This does no harm by itself, but it makes it easier for someone to look
+      up known weaknesses. Keeping the software up to date matters most.
+    what_to_do: >-
+      Tell your web developer or hosting provider: please hide the version
+      number and keep the software updated.
   why_it_matters: >-
     Version banners help automated tools pick exploits for outdated software.
     Keeping the software updated matters more than hiding the banner.
@@ -254,11 +295,6 @@ http-headers.server-version-disclosure:
   references:
     - https://cheatsheetseries.owasp.org/cheatsheets/HTTP_Headers_Cheat_Sheet.html
     - https://nginx.org/en/docs/http/ngx_http_core_module.html#server_tokens
-  business_title: >-
-    Your website shows which software version it runs
-  business_impact: >-
-    This does no harm by itself, but it makes it easier for someone to look up
-    known weaknesses. Keeping the software up to date matters most.
   priority: good_to_fix
   who_fixes: >-
     Your web developer or hosting provider
@@ -268,11 +304,20 @@ http-headers.server-version-disclosure:
 # --------------------------------------------------------------------------
 
 email-security.spf-missing:
+  checked: >-
+    no SPF record was found for the domain
   title: No SPF record
   technical: No SPF (v=spf1) TXT record is published for the domain.
-  plain: >-
-    Your domain does not list which servers may send email in its name. This
-    makes it easier for others to send fake emails that look like yours.
+  plain:
+    title: >-
+      Others can easily fake emails in your name
+    what_it_means: >-
+      Your domain does not say which services may send email for you. Fake
+      invoices or messages could reach your customers, and your real emails
+      are more likely to land in spam.
+    what_to_do: >-
+      Ask whoever manages your domain and email to publish the list of
+      services allowed to send email for you.
   why_it_matters: >-
     Spoofed invoices and phishing emails from your domain can reach customers,
     and your real email is more likely to land in spam.
@@ -281,12 +326,6 @@ email-security.spf-missing:
     listing every service that sends mail for you.
   references:
     - https://www.rfc-editor.org/rfc/rfc7208
-  business_title: >-
-    Others can more easily send fake emails in your business's name
-  business_impact: >-
-    Your domain does not say which services may send email for you. Fake
-    invoices or messages could reach your customers, and your real emails are
-    more likely to land in spam.
   priority: fix_soon
   who_fixes: >-
     Whoever manages your domain and email (often your IT support or email
@@ -297,19 +336,19 @@ email-security.spf-multiple-records:
   technical: >-
     Multiple v=spf1 TXT records are published. RFC 7208 treats this as a
     permanent error, so SPF fails for every message.
-  plain: >-
-    Your domain has two or more conflicting sender lists. Receiving mail
-    servers treat this as broken, so your sender list has no effect.
+  plain:
+    title: >-
+      Your list of allowed email senders is duplicated
+    what_it_means: >-
+      Email services treat the two conflicting lists as broken. Fake emails
+      are not stopped and your own emails may land in spam.
+    what_to_do: >-
+      Ask whoever manages your domain and email to merge the lists into one.
   why_it_matters: >-
     Legitimate mail may be marked as spam and spoofing is not blocked.
   fix: Merge all entries into a single v=spf1 record and delete the others.
   references:
     - https://www.rfc-editor.org/rfc/rfc7208#section-4.5
-  business_title: >-
-    Your list of allowed email senders is duplicated and does not work
-  business_impact: >-
-    Email services treat the conflicting lists as broken, so fake emails are
-    not stopped and your own emails may land in spam.
   priority: fix_soon
   who_fixes: >-
     Whoever manages your domain and email (often your IT support or email
@@ -321,9 +360,15 @@ email-security.spf-invalid:
     The SPF record exists but fails to parse or evaluate (syntax error,
     unresolvable include, or similar). See the finding description for the
     exact error.
-  plain: >-
-    Your domain's list of allowed email senders contains an error. Receiving
-    servers cannot use it.
+  plain:
+    title: >-
+      Your list of email senders has an error
+    what_it_means: >-
+      Email services cannot use the list, so it does not protect you against
+      fake emails. It may also stop your real emails from arriving.
+    what_to_do: >-
+      Ask whoever manages your domain and email to correct the list. The
+      technical report shows the error.
   why_it_matters: >-
     A broken SPF record gives no spoofing protection and can hurt delivery of
     your real email.
@@ -332,11 +377,6 @@ email-security.spf-invalid:
     provider's tools.
   references:
     - https://www.rfc-editor.org/rfc/rfc7208
-  business_title: >-
-    Your list of allowed email senders contains an error
-  business_impact: >-
-    Email services cannot use the list, so it does not protect you against
-    fake emails and may hurt delivery of your real ones.
   priority: fix_soon
   who_fixes: >-
     Whoever manages your domain and email (often your IT support or email
@@ -347,20 +387,21 @@ email-security.spf-allows-all:
   technical: >-
     The SPF record ends with "+all", which authorises any host on the internet
     to send mail for the domain.
-  plain: >-
-    Your domain's sender list says that any server in the world may send email
-    as you. That makes the list useless against fake emails.
+  plain:
+    title: >-
+      Anyone can send email as your business
+    what_it_means: >-
+      Your list of allowed senders includes everyone, so fake emails in your
+      name pass the check. Your customers could receive convincing fake
+      messages from you.
+    what_to_do: >-
+      Ask whoever manages your domain and email to change the list so that
+      only your real email services are allowed.
   why_it_matters: >-
     Spoofed mail passes SPF checks, which also weakens DMARC.
   fix: Replace "+all" with "-all" (or "~all" while testing).
   references:
     - https://www.rfc-editor.org/rfc/rfc7208#section-5.1
-  business_title: >-
-    Your email settings let anyone send email as your business
-  business_impact: >-
-    Your list of allowed senders includes everyone, so fake emails in your
-    name pass the check. Your customers could receive convincing fake messages
-    from you.
   priority: fix_now
   who_fixes: >-
     Whoever manages your domain and email (often your IT support or email
@@ -371,19 +412,20 @@ email-security.spf-neutral-all:
   technical: >-
     The SPF record ends with "?all", so receivers get no guidance for servers
     that are not listed.
-  plain: >-
-    Your domain's sender list does not say what to do with unknown senders.
-    Fake emails are not rejected because of it.
+  plain:
+    title: >-
+      Your email settings do not reject unknown senders
+    what_it_means: >-
+      Fake emails in your business's name are not rejected because of this
+      setting.
+    what_to_do: >-
+      Ask whoever manages your domain and email to reject senders that are not
+      on your list, once all your real services are on it.
   why_it_matters: >-
     The record gives very little protection against spoofing.
   fix: Use "-all" (or "~all" while testing) once all real senders are listed.
   references:
     - https://www.rfc-editor.org/rfc/rfc7208#section-5.1
-  business_title: >-
-    Your email settings do not say what to do with unknown senders
-  business_impact: >-
-    Fake emails in your business's name are not rejected because of this
-    setting.
   priority: good_to_fix
   who_fixes: >-
     Whoever manages your domain and email (often your IT support or email
@@ -394,9 +436,15 @@ email-security.spf-too-many-lookups:
   technical: >-
     Evaluating the SPF record requires more than 10 DNS lookups (include, a,
     mx, ptr, exists, redirect). Receivers return a permanent error (permerror).
-  plain: >-
-    Your domain's sender list refers to too many other lists. Receiving
-    servers stop checking and treat it as broken.
+  plain:
+    title: >-
+      Your list of email senders is too long
+    what_it_means: >-
+      Email services give up checking it and treat it as broken. Fake emails
+      are not stopped and your own may land in spam.
+    what_to_do: >-
+      Ask whoever manages your domain and email to shorten the list by
+      removing services you no longer use.
   why_it_matters: >-
     SPF fails for all mail, which hurts delivery and removes spoofing
     protection.
@@ -405,22 +453,25 @@ email-security.spf-too-many-lookups:
     lookups or fewer.
   references:
     - https://www.rfc-editor.org/rfc/rfc7208#section-4.6.4
-  business_title: >-
-    Your list of allowed email senders is too long to be checked
-  business_impact: >-
-    Email services give up checking it and treat it as broken. Fake emails are
-    not stopped and your own may land in spam.
   priority: fix_soon
   who_fixes: >-
     Whoever manages your domain and email (often your IT support or email
     provider)
 
 email-security.dmarc-missing:
+  checked: >-
+    no DMARC record was found for the domain
   title: No DMARC record
   technical: No DMARC (v=DMARC1) TXT record is published at _dmarc.<domain>.
-  plain: >-
-    Your domain does not tell receiving mail servers what to do with emails
-    that fail authenticity checks. You also receive no reports about misuse.
+  plain:
+    title: >-
+      Nothing tells email services to stop fake emails
+    what_it_means: >-
+      Fake emails that use your business's name are usually delivered. You
+      also get no reports when someone tries.
+    what_to_do: >-
+      Ask whoever manages your domain and email to add an instruction for
+      handling fake emails, starting in watch-only mode.
   why_it_matters: >-
     Without DMARC, spoofed mail is usually delivered and abuse of your domain
     goes unnoticed.
@@ -430,11 +481,6 @@ email-security.dmarc-missing:
   references:
     - https://www.rfc-editor.org/rfc/rfc7489
     - https://dmarc.org/overview/
-  business_title: >-
-    Email services are not told what to do with fake emails from your business
-  business_impact: >-
-    Fake emails that use your business's name are usually delivered, and you
-    get no reports when someone tries.
   priority: fix_soon
   who_fixes: >-
     Whoever manages your domain and email (often your IT support or email
@@ -445,18 +491,19 @@ email-security.dmarc-invalid:
   technical: >-
     A DMARC record exists but is invalid. See the finding description for the
     parser error.
-  plain: >-
-    Your domain's email protection setting contains an error, so mail servers
-    ignore it.
+  plain:
+    title: >-
+      Your email protection setting has an error
+    what_it_means: >-
+      Email services ignore the setting, so it gives no protection against
+      fake emails in your name.
+    what_to_do: >-
+      Ask whoever manages your domain and email to correct the setting. The
+      technical report shows the error.
   why_it_matters: An invalid record gives the same result as no DMARC record.
   fix: Correct the syntax (v=DMARC1 must come first, tags separated by ";").
   references:
     - https://www.rfc-editor.org/rfc/rfc7489#section-6.4
-  business_title: >-
-    Your email protection setting contains an error
-  business_impact: >-
-    Email services ignore the setting, so it gives no protection against fake
-    emails in your name.
   priority: fix_soon
   who_fixes: >-
     Whoever manages your domain and email (often your IT support or email
@@ -467,9 +514,15 @@ email-security.dmarc-policy-none:
   technical: >-
     The DMARC policy is p=none, which asks receivers to deliver failing mail
     normally and only report it.
-  plain: >-
-    Your domain watches for fake emails but does not ask mail servers to block
-    them. This is a normal first step, but it does not protect you yet.
+  plain:
+    title: >-
+      Your email protection watches but does not block
+    what_it_means: >-
+      This is a normal first step, but fake emails in your business's name
+      still reach people until the setting is tightened.
+    what_to_do: >-
+      Ask whoever manages your domain and email to move the setting from
+      watching to blocking, once your real senders are all set up.
   why_it_matters: >-
     Spoofed mail from your domain is still delivered to recipients.
   fix: >-
@@ -478,11 +531,6 @@ email-security.dmarc-policy-none:
   references:
     - https://www.rfc-editor.org/rfc/rfc7489#section-6.3
     - https://dmarc.org/overview/
-  business_title: >-
-    Your email protection only watches and does not block fake emails
-  business_impact: >-
-    This is a normal first step, but fake emails in your business's name still
-    reach people until the setting is tightened.
   priority: fix_soon
   who_fixes: >-
     Whoever manages your domain and email (often your IT support or email
@@ -491,33 +539,43 @@ email-security.dmarc-policy-none:
 email-security.dmarc-no-rua:
   title: DMARC reports are not collected
   technical: The DMARC record has no rua tag, so no aggregate reports are sent.
-  plain: >-
-    Your domain's email protection does not send you reports. You cannot see
-    who is sending email in your name.
+  plain:
+    title: >-
+      You are not told about fake emails
+    what_it_means: >-
+      Without these reports you cannot see if someone is misusing your
+      business's name. They also help you tighten your email protection
+      safely.
+    what_to_do: >-
+      Ask whoever manages your domain and email to send these reports to a
+      mailbox you or they check.
   why_it_matters: >-
     Without reports you cannot safely tighten the policy or notice abuse.
   fix: Add "rua=mailto:<address>" pointing to a mailbox or DMARC report service.
   references:
     - https://www.rfc-editor.org/rfc/rfc7489#section-7.2
-  business_title: >-
-    You do not receive reports about who sends email in your name
-  business_impact: >-
-    Without these reports you cannot see if someone is misusing your
-    business's name, or safely tighten your email protection.
   priority: good_to_fix
   who_fixes: >-
     Whoever manages your domain and email (often your IT support or email
     provider)
 
 email-security.mta-sts-missing:
+  checked: >-
+    no MTA-STS policy was found for the domain
   title: No MTA-STS policy
   technical: >-
     No valid MTA-STS policy was found (no _mta-sts TXT record, or the policy
     file at https://mta-sts.<domain>/.well-known/mta-sts.txt is missing or
     invalid).
-  plain: >-
-    Email sent to you is usually encrypted, but nothing requires it. Someone
-    on the network path could force a message to travel unencrypted.
+  plain:
+    title: >-
+      Incoming emails are not required to travel protected
+    what_it_means: >-
+      Most emails to you are protected on the way, but nothing insists on it.
+      Someone in a position to interfere could read or change a message.
+    what_to_do: >-
+      Ask whoever manages your domain and email to switch on the setting that
+      requires protected delivery. Many email providers explain how.
   why_it_matters: >-
     Incoming mail can be read or changed by an attacker who can downgrade the
     connection.
@@ -526,11 +584,6 @@ email-security.mta-sts-missing:
     _mta-sts TXT record; many mail providers document the exact values.
   references:
     - https://www.rfc-editor.org/rfc/rfc8461
-  business_title: >-
-    Emails sent to your business are not required to be protected on the way
-  business_impact: >-
-    Most emails to you are protected in transit, but nothing insists on it.
-    Someone in a position to interfere could read or change a message.
   priority: good_to_fix
   who_fixes: >-
     Whoever manages your domain and email (often your IT support or email
@@ -540,18 +593,19 @@ email-security.mta-sts-mode-none:
   title: MTA-STS policy is switched off
   technical: >-
     The MTA-STS policy file sets "mode: none".
-  plain: >-
-    Your domain has the setting that requires encrypted incoming email, but it
-    is turned off.
+  plain:
+    title: >-
+      A protection for incoming emails is switched off
+    what_it_means: >-
+      The setting exists but is turned off, so it gives no protection.
+    what_to_do: >-
+      Ask whoever manages your domain and email to switch it to test mode
+      first, and then fully on.
   why_it_matters: The policy gives no protection in this mode.
   fix: >-
     Switch to "mode: testing", then to "mode: enforce".
   references:
     - https://www.rfc-editor.org/rfc/rfc8461#section-5
-  business_title: >-
-    A protection for emails sent to your business is switched off
-  business_impact: >-
-    The setting exists but is turned off, so it gives no protection.
   priority: good_to_fix
   who_fixes: >-
     Whoever manages your domain and email (often your IT support or email
@@ -562,20 +616,21 @@ email-security.mta-sts-testing:
   technical: >-
     The MTA-STS policy file sets "mode: testing": failures are reported (with
     TLS-RPT) but delivery is not blocked.
-  plain: >-
-    Your domain is testing encrypted incoming email. This is a good step; it
-    will protect you once it is switched to enforce.
+  plain:
+    title: >-
+      A protection for incoming emails is in testing
+    what_it_means: >-
+      This is a good step. It will start protecting your incoming email once
+      it is switched fully on.
+    what_to_do: >-
+      Ask whoever manages your domain and email to switch it fully on once the
+      test shows no problems.
   why_it_matters: Testing mode does not yet stop downgraded connections.
   fix: >-
     Check TLS-RPT reports for failures, then change to "mode: enforce".
   references:
     - https://www.rfc-editor.org/rfc/rfc8461#section-5
     - https://www.rfc-editor.org/rfc/rfc8460
-  business_title: >-
-    A protection for emails sent to your business is still being tested
-  business_impact: >-
-    This is a good step. It will start protecting your incoming email once it
-    is switched fully on.
   priority: good_to_fix
   who_fixes: >-
     Whoever manages your domain and email (often your IT support or email
@@ -588,9 +643,16 @@ email-security.mta-sts-testing:
 tls-certificate.expired:
   title: TLS certificate has expired
   technical: The certificate's notAfter date is in the past.
-  plain: >-
-    Your website's security certificate has run out. Visitors now see a full
-    warning page from their browser, and most will leave.
+  plain:
+    title: >-
+      Your website's security certificate has run out
+    what_it_means: >-
+      Visitors now see a full-page warning from their browser before they can
+      reach your website, and most will leave. Customers may lose trust in
+      your business.
+    what_to_do: >-
+      Ask your web developer or hosting provider to renew the certificate
+      today and to make renewal automatic.
   why_it_matters: >-
     The site is effectively unavailable to normal visitors and trust is
     damaged.
@@ -600,12 +662,6 @@ tls-certificate.expired:
   references:
     - https://letsencrypt.org/docs/
     - https://www.rfc-editor.org/rfc/rfc5280#section-4.1.2.5
-  business_title: >-
-    Your website's security certificate has run out
-  business_impact: >-
-    Visitors now see a full-page warning from their browser before they can
-    reach your website, and most will leave. Customers may lose trust in your
-    business.
   priority: fix_now
   who_fixes: >-
     Your web developer or hosting provider
@@ -613,18 +669,19 @@ tls-certificate.expired:
 tls-certificate.expires-within-14-days:
   title: TLS certificate expires within 14 days
   technical: The certificate's notAfter date is less than 14 days away.
-  plain: >-
-    Your website's security certificate runs out in under two weeks. If it is
-    not renewed, visitors will see a warning page.
+  plain:
+    title: >-
+      Your security certificate runs out within two weeks
+    what_it_means: >-
+      If it is not renewed in time, visitors will see a warning page instead
+      of your website.
+    what_to_do: >-
+      Ask your web developer or hosting provider to renew it now and check
+      that renewal is automatic.
   why_it_matters: An expired certificate makes the site unusable for visitors.
   fix: Renew now and check that automatic renewal is working.
   references:
     - https://letsencrypt.org/docs/integration-guide/
-  business_title: >-
-    Your website's security certificate runs out in less than two weeks
-  business_impact: >-
-    If it is not renewed in time, visitors will see a warning page instead of
-    your website.
   priority: fix_now
   who_fixes: >-
     Your web developer or hosting provider
@@ -632,20 +689,21 @@ tls-certificate.expires-within-14-days:
 tls-certificate.expires-within-30-days:
   title: TLS certificate expires within 30 days
   technical: The certificate's notAfter date is between 14 and 30 days away.
-  plain: >-
-    Your website's security certificate runs out within a month. This is a
-    reminder to make sure renewal is in place.
+  plain:
+    title: >-
+      Your security certificate runs out within a month
+    what_it_means: >-
+      Renewal is often automatic, but if it is not working, visitors will soon
+      see a warning page instead of your website.
+    what_to_do: >-
+      Ask your web developer or hosting provider to confirm that the
+      certificate will be renewed in time.
   why_it_matters: >-
     Automatic renewal usually happens around this time; if it has not, it may
     be failing.
   fix: Confirm automatic renewal works, or plan a manual renewal.
   references:
     - https://letsencrypt.org/docs/integration-guide/
-  business_title: >-
-    Your website's security certificate runs out within a month
-  business_impact: >-
-    Renewal is often automatic, but if it is not working, visitors will soon
-    see a warning page instead of your website.
   priority: fix_soon
   who_fixes: >-
     Your web developer or hosting provider
@@ -653,20 +711,21 @@ tls-certificate.expires-within-30-days:
 tls-certificate.not-yet-valid:
   title: TLS certificate is not valid yet
   technical: The certificate's notBefore date is in the future.
-  plain: >-
-    Your website's security certificate has a start date in the future, so
-    browsers reject it for now.
+  plain:
+    title: >-
+      Your website's security certificate is not valid yet
+    what_it_means: >-
+      Browsers reject it for now, so visitors see a warning page instead of
+      your website.
+    what_to_do: >-
+      Ask your web developer or hosting provider to install a certificate that
+      is valid today.
   why_it_matters: Visitors see a warning page until the start date is reached.
   fix: >-
     Check the server clock and the certificate dates; install a certificate
     that is valid now.
   references:
     - https://www.rfc-editor.org/rfc/rfc5280#section-4.1.2.5
-  business_title: >-
-    Your website's security certificate is not valid yet
-  business_impact: >-
-    Browsers reject it for now, so visitors see a warning page instead of your
-    website.
   priority: fix_soon
   who_fixes: >-
     Your web developer or hosting provider
@@ -676,10 +735,16 @@ tls-certificate.hostname-mismatch:
   technical: >-
     None of the certificate's subjectAltName DNS names (or the CN when no SAN
     is present) match the requested hostname.
-  plain: >-
-    Your website's security certificate was issued for a different name.
-    Browsers show a warning because they cannot confirm visitors reached the
-    right site.
+  plain:
+    title: >-
+      Your security certificate is for a different address
+    what_it_means: >-
+      Browsers show a warning because they cannot confirm that visitors
+      reached the real website. Many customers will leave rather than
+      continue.
+    what_to_do: >-
+      Ask your web developer or hosting provider to install a certificate that
+      covers this exact website address.
   why_it_matters: >-
     Visitors see a warning page, and teaching them to click through warnings
     makes real attacks easier.
@@ -688,11 +753,6 @@ tls-certificate.hostname-mismatch:
     wildcard) and install it.
   references:
     - https://www.rfc-editor.org/rfc/rfc6125
-  business_title: >-
-    Your website's security certificate was issued for a different address
-  business_impact: >-
-    Browsers show a warning because they cannot confirm that visitors reached
-    the real website. Many customers will leave rather than continue.
   priority: fix_now
   who_fixes: >-
     Your web developer or hosting provider
@@ -702,9 +762,15 @@ tls-certificate.self-signed:
   technical: >-
     The leaf certificate's issuer equals its subject; it is not issued by a
     publicly trusted certificate authority.
-  plain: >-
-    Your website's security certificate was made by the server itself, not by
-    a trusted authority. Browsers do not accept it and show a warning.
+  plain:
+    title: >-
+      Your security certificate is not trusted by browsers
+    what_it_means: >-
+      Browsers do not accept it and show a warning. Customers cannot tell your
+      website apart from a fake one.
+    what_to_do: >-
+      Ask your web developer or hosting provider to replace it with a
+      certificate from a trusted provider. Free ones are available.
   why_it_matters: >-
     Visitors cannot tell your site apart from an impostor, and most will
     leave.
@@ -713,11 +779,6 @@ tls-certificate.self-signed:
     available through Let's Encrypt.
   references:
     - https://letsencrypt.org/getting-started/
-  business_title: >-
-    Your website's security certificate is not from a trusted provider
-  business_impact: >-
-    Browsers do not accept it and show a warning, so customers cannot tell
-    your website apart from a fake one.
   priority: fix_now
   who_fixes: >-
     Your web developer or hosting provider
@@ -727,9 +788,15 @@ tls-certificate.untrusted-chain:
   technical: >-
     The chain could not be verified against the trust store, usually because
     an intermediate certificate is missing or the issuer is unknown.
-  plain: >-
-    Browsers cannot confirm who issued your website's certificate. Some
-    visitors, especially on phones or older devices, will see a warning.
+  plain:
+    title: >-
+      Some browsers cannot confirm your security certificate
+    what_it_means: >-
+      Some visitors, especially on phones or older devices, see a warning page
+      instead of your website.
+    what_to_do: >-
+      Ask your web developer or hosting provider to install the certificate
+      together with all the files that come with it.
   why_it_matters: >-
     Connections fail or show warnings for part of your audience, and API
     clients may refuse to connect.
@@ -739,11 +806,6 @@ tls-certificate.untrusted-chain:
   references:
     - https://www.rfc-editor.org/rfc/rfc5280#section-6
     - https://letsencrypt.org/certificates/
-  business_title: >-
-    Some browsers cannot confirm your website's security certificate
-  business_impact: >-
-    Part of your audience, especially on phones or older devices, sees a
-    warning page instead of your website.
   priority: fix_now
   who_fixes: >-
     Your web developer or hosting provider
@@ -754,20 +816,21 @@ tls-certificate.old-protocol:
     The handshake negotiated a protocol older than TLS 1.2 (TLS 1.0/1.1 are
     deprecated). Only the negotiated version was observed; full protocol and
     cipher enumeration was not performed.
-  plain: >-
-    Your website used an old version of the encryption standard. Old versions
-    have known weaknesses and modern browsers are dropping them.
+  plain:
+    title: >-
+      Your website uses an outdated kind of protection
+    what_it_means: >-
+      Older kinds of connection protection have known weaknesses, and modern
+      browsers are dropping them. Some visitors may not be able to connect.
+    what_to_do: >-
+      Ask your web developer or hosting provider to switch to the current
+      kinds of connection protection.
   why_it_matters: >-
     Deprecated protocols weaken encryption and may fail compliance checks.
   fix: Enable TLS 1.2 and 1.3 and disable TLS 1.0 and 1.1.
   references:
     - https://www.rfc-editor.org/rfc/rfc8996
     - https://wiki.mozilla.org/Security/Server_Side_TLS
-  business_title: >-
-    Your website uses an outdated form of encryption
-  business_impact: >-
-    Older versions have known weaknesses and modern browsers are dropping
-    them, so some visitors may not be able to connect.
   priority: fix_soon
   who_fixes: >-
     Your web developer or hosting provider
@@ -782,10 +845,15 @@ asset-discovery.hosts-discovered:
     Hostnames under the domain were collected from certificate transparency
     logs (crt.sh, Cert Spotter) and resolved with DNS only. Hosts were not
     contacted. Names without a public certificate are not found.
-  plain: >-
-    These are the website addresses linked to your domain that appear in
-    public certificate records. Anyone can see this list, so it is worth
-    checking that every address is still needed.
+  plain:
+    title: >-
+      A public list shows addresses linked to you
+    what_it_means: >-
+      Anyone can see this list. It is worth checking that every address on it
+      is still needed and looked after.
+    what_to_do: >-
+      Ask your web developer to go through the list in the technical report
+      and close anything you no longer use.
   why_it_matters: >-
     Forgotten or unmaintained systems are a common way in for attackers.
   fix: >-
@@ -794,11 +862,6 @@ asset-discovery.hosts-discovered:
   references:
     - https://certificate.transparency.dev/
     - https://www.rfc-editor.org/rfc/rfc6962
-  business_title: >-
-    A public list shows the website addresses linked to your domain
-  business_impact: >-
-    Anyone can see this list. It is worth checking that every address on it is
-    still needed and looked after.
   priority: good_to_fix
   who_fixes: >-
     Your web developer
@@ -809,10 +872,16 @@ asset-discovery.non-prod-host-exposed:
     The hostname contains a non-production keyword (dev, test, staging, uat,
     beta, old, backup, admin, ...) and resolves only to public IP addresses.
     Only the name and DNS were checked; the host was not contacted.
-  plain: >-
-    One of your addresses looks like a test or internal system and can be
-    reached from the internet. This may be intended, but such systems are
-    often less protected than your main website.
+  plain:
+    title: >-
+      A test or internal system may be public
+    what_it_means: >-
+      One of your addresses looks like a test or internal system. Such systems
+      are often less well protected than your main website and may hold copies
+      of real data.
+    what_to_do: >-
+      Tell your web developer: please check whether this system should be
+      public, and close or protect it if not.
   why_it_matters: >-
     Test systems often have weaker passwords, debug features or copies of real
     data.
@@ -821,12 +890,6 @@ asset-discovery.non-prod-host-exposed:
     allow-list or login) or remove it.
   references:
     - https://owasp.org/Top10/A05_2021-Security_Misconfiguration/
-  business_title: >-
-    A test or internal system may be open to the internet
-  business_impact: >-
-    One of your addresses looks like a test or internal system. Such systems
-    are often less well protected than your main website and may hold copies
-    of real data.
   priority: good_to_fix
   who_fixes: >-
     Your web developer
@@ -841,10 +904,15 @@ exposed-files.env-file:
     GET /.env returned 200 with KEY=VALUE lines (environment file format), and
     the response differs from the site's answer for a random missing path.
     Mercury Ward did not store the file's contents.
-  plain: >-
-    A settings file that usually holds passwords and access keys can be
-    downloaded from your website by anyone who knows its name. Treat every
-    password and key in it as known to others.
+  plain:
+    title: >-
+      A file with your website's passwords is public
+    what_it_means: >-
+      Anyone can download a file holding passwords and access keys that your
+      website uses. Every password in it should be treated as known to others.
+    what_to_do: >-
+      Tell your web developer today: please block this file and change every
+      password and key in it.
   why_it_matters: >-
     .env files typically contain database passwords, API keys and signing
     secrets; with them an attacker can read customer data or take over
@@ -855,12 +923,6 @@ exposed-files.env-file:
   references:
     - https://owasp.org/Top10/A05_2021-Security_Misconfiguration/
     - https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html
-  business_title: >-
-    A file holding your website's passwords can be downloaded by anyone
-  business_impact: >-
-    Someone could use these passwords and access keys to reach your customers'
-    details or the services your website relies on. Every password in the file
-    should be treated as known to others.
   priority: fix_now
   who_fixes: >-
     Your web developer
@@ -871,10 +933,15 @@ exposed-files.git-repository:
     /.git/HEAD or /.git/config returned 200 in git's own file format. With
     the .git directory readable, tools can rebuild the full source code and
     its commit history. Contents were not stored.
-  plain: >-
-    The hidden folder that holds your website's source code history is open
-    to the public. Someone could download the code, including any passwords
-    that were ever written into it.
+  plain:
+    title: >-
+      Your website's code and its history are public
+    what_it_means: >-
+      Anyone can download how your website is built, including any passwords
+      that were ever written into the code.
+    what_to_do: >-
+      Tell your web developer today: please block access to this folder and
+      change any passwords that were in the code.
   why_it_matters: >-
     Source code reveals how the site works and often contains old credentials
     or keys in its history.
@@ -884,11 +951,6 @@ exposed-files.git-repository:
   references:
     - https://owasp.org/Top10/A05_2021-Security_Misconfiguration/
     - https://git-scm.com/docs/gitrepository-layout
-  business_title: >-
-    Your website's code and its history can be downloaded by anyone
-  business_impact: >-
-    Someone could study how your website works and find any passwords that
-    were ever written into the code.
   priority: fix_now
   who_fixes: >-
     Your web developer
@@ -899,9 +961,15 @@ exposed-files.svn-repository:
     /.svn/entries returned 200 in Subversion's entries format, so the
     working-copy metadata (and with it the source code) can be retrieved.
     Contents were not stored.
-  plain: >-
-    A hidden folder used by an older code management tool is open to the
-    public. It can reveal your website's source code.
+  plain:
+    title: >-
+      Your website's code can be downloaded by anyone
+    what_it_means: >-
+      Someone could study how your website works and find passwords or keys
+      written into the code.
+    what_to_do: >-
+      Tell your web developer today: please block access to this folder and
+      change any passwords that were in the code.
   why_it_matters: >-
     Source code reveals how the site works and may contain passwords or keys.
   fix: >-
@@ -909,11 +977,6 @@ exposed-files.svn-repository:
     and rotate secrets found in the code.
   references:
     - https://owasp.org/Top10/A05_2021-Security_Misconfiguration/
-  business_title: >-
-    Your website's code can be downloaded by anyone
-  business_impact: >-
-    Someone could study how your website works and find passwords or keys
-    written into the code.
   priority: fix_now
   who_fixes: >-
     Your web developer
@@ -924,9 +987,15 @@ exposed-files.ds-store:
     /.DS_Store returned 200 with the .DS_Store file signature. The file lists
     names of files and folders in that directory, including unlinked ones.
     Contents were not stored.
-  plain: >-
-    A small file created by Mac computers was uploaded with your website. It
-    reveals the names of other files in the folder.
+  plain:
+    title: >-
+      A small file reveals other file names
+    what_it_means: >-
+      It does not contain your data, but the names can point someone to files
+      that were never meant to be found.
+    what_to_do: >-
+      Tell your web developer: please delete these small system files from the
+      website and stop them being uploaded.
   why_it_matters: >-
     File names can point attackers to backups or admin pages that are not
     linked from the site.
@@ -935,11 +1004,6 @@ exposed-files.ds-store:
     block dot-files in the web server.
   references:
     - https://owasp.org/Top10/A05_2021-Security_Misconfiguration/
-  business_title: >-
-    A small file reveals the names of other files on your website
-  business_impact: >-
-    It does not contain your data, but the names can point someone to files
-    that were never meant to be found.
   priority: good_to_fix
   who_fixes: >-
     Your web developer
@@ -949,9 +1013,16 @@ exposed-files.backup-archive:
   technical: >-
     /backup.zip returned 200 with a ZIP archive signature. Only the first few
     KB were read to recognise the format; nothing was stored.
-  plain: >-
-    A backup file of your website can be downloaded by anyone. Backups
-    usually contain the site's code and settings, including passwords.
+  plain:
+    title: >-
+      A backup of your website is public
+    what_it_means: >-
+      Backups usually contain your website's code and settings, including
+      passwords. Someone could see everything your administrator sees without
+      breaking in.
+    what_to_do: >-
+      Tell your web developer today: please move the backup somewhere private
+      and change the passwords in it.
   why_it_matters: >-
     A full backup gives an attacker the same view of the site as its
     administrator, without needing to break in.
@@ -960,12 +1031,6 @@ exposed-files.backup-archive:
     and rotate any passwords they contain.
   references:
     - https://owasp.org/Top10/A05_2021-Security_Misconfiguration/
-  business_title: >-
-    A backup copy of your website can be downloaded by anyone
-  business_impact: >-
-    Backups usually contain your website's code and settings, including
-    passwords. Someone could see everything your administrator sees without
-    breaking in.
   priority: fix_now
   who_fixes: >-
     Your web developer
@@ -976,10 +1041,16 @@ exposed-files.database-dump:
     /backup.sql or /db.sql returned 200 containing SQL dump statements
     (CREATE TABLE / INSERT INTO / dump header). Only the first few KB were
     read; nothing was stored.
-  plain: >-
-    A copy of your database can be downloaded from your website. It may
-    include customer details and account passwords, so treat it as a possible
-    data leak.
+  plain:
+    title: >-
+      A copy of your website's records is public
+    what_it_means: >-
+      It may include your customers' details and passwords, so treat it as a
+      possible data leak. You may have to report it to the data protection
+      regulator.
+    what_to_do: >-
+      Ask your web developer to remove the file today and check whether it was
+      downloaded. Then get advice on whether you must report it.
   why_it_matters: >-
     A database dump exposes all stored records at once and may trigger data
     protection obligations (for example under UK GDPR).
@@ -990,12 +1061,6 @@ exposed-files.database-dump:
   references:
     - https://owasp.org/Top10/A05_2021-Security_Misconfiguration/
     - https://ico.org.uk/for-organisations/report-a-breach/
-  business_title: >-
-    A copy of your website's records can be downloaded by anyone
-  business_impact: >-
-    It may include your customers' details and account passwords, so treat it
-    as a possible data leak. You may need to report it under UK data
-    protection law.
   priority: fix_now
   who_fixes: >-
     Your web developer
@@ -1006,9 +1071,16 @@ exposed-files.config-backup:
     A .bak copy of a PHP configuration file returned 200 starting with
     "<?php", so the server sends the source instead of running it. Such files
     hold database credentials and secret keys. Contents were not stored.
-  plain: >-
-    A backup copy of your website's settings file can be read by anyone. It
-    usually contains the database password.
+  plain:
+    title: >-
+      A copy of your website settings is public
+    what_it_means: >-
+      It contains the main password of your website's records. With it,
+      someone could read or change everything your website stores, including
+      customer details.
+    what_to_do: >-
+      Tell your web developer today: please delete this copy and change the
+      passwords it contains.
   why_it_matters: >-
     With the database password an attacker may read or change all site data.
   fix: >-
@@ -1017,12 +1089,6 @@ exposed-files.config-backup:
   references:
     - https://owasp.org/Top10/A05_2021-Security_Misconfiguration/
     - https://developer.wordpress.org/advanced-administration/security/hardening/
-  business_title: >-
-    A copy of your website's settings, with its main password, can be read by
-    anyone
-  business_impact: >-
-    With that password someone could read or change everything your website
-    stores, including customer details.
   priority: fix_now
   who_fixes: >-
     Your web developer
@@ -1033,9 +1099,15 @@ exposed-files.htpasswd:
     /.htpasswd returned 200 with user:password-hash lines. The hashes can be
     cracked offline, especially old crypt/MD5 formats. Contents were not
     stored.
-  plain: >-
-    The file that stores logins for a password-protected part of your site
-    can be downloaded. Weak passwords in it could be guessed.
+  plain:
+    title: >-
+      A file with login details is public
+    what_it_means: >-
+      It holds the logins for a protected part of your website. Weak passwords
+      in it could be worked out and used to get in.
+    what_to_do: >-
+      Tell your web developer: please move this file somewhere private and
+      change the passwords in it.
   why_it_matters: >-
     Cracked passwords give access to the protected area and are often reused
     elsewhere.
@@ -1045,11 +1117,6 @@ exposed-files.htpasswd:
   references:
     - https://httpd.apache.org/docs/2.4/howto/auth.html
     - https://owasp.org/Top10/A05_2021-Security_Misconfiguration/
-  business_title: >-
-    A file with logins for a protected part of your website can be downloaded
-  business_impact: >-
-    Weak passwords in it could be worked out and used to get into that area,
-    or elsewhere if they are reused.
   priority: fix_now
   who_fixes: >-
     Your web developer or hosting provider
@@ -1059,9 +1126,15 @@ exposed-files.server-status:
   technical: >-
     /server-status returned 200 with an Apache mod_status page, which shows
     current requests (URLs, client IPs), uptime and worker details.
-  plain: >-
-    A technical status page of your web server is visible to everyone. It
-    shows which pages visitors are opening right now.
+  plain:
+    title: >-
+      A status page of your website is public
+    what_it_means: >-
+      It shows which pages visitors are opening right now and where they
+      connect from. That information should stay private.
+    what_to_do: >-
+      Tell your web developer: please make this status page visible to your
+      own team only.
   why_it_matters: >-
     It leaks visitors' addresses and private URLs and helps attackers plan
     attacks.
@@ -1070,11 +1143,6 @@ exposed-files.server-status:
     local" or "Require ip").
   references:
     - https://httpd.apache.org/docs/2.4/mod/mod_status.html
-  business_title: >-
-    A status page of your web server is visible to everyone
-  business_impact: >-
-    It shows which pages visitors are opening right now and where they connect
-    from, which is information that should stay private.
   priority: fix_soon
   who_fixes: >-
     Your web developer or hosting provider
@@ -1084,9 +1152,15 @@ exposed-files.directory-listing:
   technical: >-
     The site root or /ftp/ returned 200 with a directory index page ("Index
     of /" or equivalent) instead of a web page or 403.
-  plain: >-
-    One of your website's folders shows a list of every file in it. Files
-    that were never meant to be found can be opened by anyone.
+  plain:
+    title: >-
+      A folder on your website lists its files
+    what_it_means: >-
+      Anyone can open files there that were never meant to be found, such as
+      documents or old copies.
+    what_to_do: >-
+      Tell your web developer: please turn off these automatic file lists and
+      remove files that should not be public.
   why_it_matters: >-
     Directory listings expose backups, documents and other files that are not
     linked from the site.
@@ -1096,11 +1170,6 @@ exposed-files.directory-listing:
   references:
     - https://owasp.org/Top10/A05_2021-Security_Misconfiguration/
     - https://cwe.mitre.org/data/definitions/548.html
-  business_title: >-
-    A folder on your website lists every file in it
-  business_impact: >-
-    Anyone can open files there that were never meant to be found, such as
-    documents or old copies.
   priority: fix_soon
   who_fixes: >-
     Your web developer or hosting provider
@@ -1115,9 +1184,15 @@ nuclei-checks.owasp-juice-shop-detect:
   technical: >-
     The site root returned 200 with the page title "OWASP Juice Shop", the
     deliberately insecure training application.
-  plain: >-
-    This site runs a training app that is insecure on purpose. It is meant for
-    practice in a closed lab, not for the public internet.
+  plain:
+    title: >-
+      A deliberately unsafe practice app is running here
+    what_it_means: >-
+      It is built for security training and is unsafe on purpose. It should
+      only ever run in a closed test setting, never on the public internet.
+    what_to_do: >-
+      Tell your web developer: please take this practice application off the
+      public internet.
   why_it_matters: >-
     Juice Shop contains dozens of intentional vulnerabilities; on a public
     server anyone can exploit them.
@@ -1126,11 +1201,6 @@ nuclei-checks.owasp-juice-shop-detect:
     servers.
   references:
     - https://owasp.org/www-project-juice-shop/
-  business_title: >-
-    A deliberately unsafe practice application is running on this address
-  business_impact: >-
-    It is built for security training and is unsafe on purpose. It should only
-    ever run in a closed lab, never on the public internet.
   priority: good_to_fix
   who_fixes: >-
     Your web developer
@@ -1140,9 +1210,14 @@ nuclei-checks.apache-detect:
   technical: >-
     The Server response header of the site root names Apache (status 200).
     This is an inventory note, not a vulnerability on its own.
-  plain: >-
-    Your website runs on Apache, a common web server program. Keep it updated
-    like any other software.
+  plain:
+    title: >-
+      Your website runs on a common server program
+    what_it_means: >-
+      This is not a problem in itself. Like any software, it needs regular
+      updates to stay safe.
+    what_to_do: >-
+      Ask your web developer or hosting provider to keep it updated.
   why_it_matters: >-
     Knowing the server software helps you track its security updates; when
     the header also shows a version, attackers can match it to known bugs.
@@ -1152,11 +1227,6 @@ nuclei-checks.apache-detect:
   references:
     - https://httpd.apache.org/docs/2.4/mod/core.html#servertokens
     - https://httpd.apache.org/security/vulnerabilities_24.html
-  business_title: >-
-    Your website runs on a common web server program
-  business_impact: >-
-    This is not a problem in itself. Like any software, it needs regular
-    updates to stay safe.
   priority: good_to_fix
   who_fixes: >-
     Your web developer or hosting provider
@@ -1166,9 +1236,15 @@ nuclei-checks.nginx-version:
   technical: >-
     The Server response header of the site root contains "nginx/<version>"
     (status 200).
-  plain: >-
-    Your web server tells every visitor which exact version it runs. Hiding
-    it is a small, easy improvement.
+  plain:
+    title: >-
+      Your website shows its server software version
+    what_it_means: >-
+      This makes it a little easier for someone to look up known weaknesses.
+      Hiding it is a small, easy improvement.
+    what_to_do: >-
+      Tell your web developer: please hide the version number and keep the
+      server software updated.
   why_it_matters: >-
     A visible version lets attackers check quickly whether known bugs apply;
     it also shows when the server has not been updated for a while.
@@ -1178,11 +1254,6 @@ nuclei-checks.nginx-version:
   references:
     - https://nginx.org/en/docs/http/ngx_http_core_module.html#server_tokens
     - https://nginx.org/en/security_advisories.html
-  business_title: >-
-    Your website shows which version of its web server it runs
-  business_impact: >-
-    This makes it a little easier for someone to look up known weaknesses.
-    Hiding it is a small, easy improvement.
   priority: good_to_fix
   who_fixes: >-
     Your web developer or hosting provider
@@ -1192,9 +1263,16 @@ nuclei-checks.wordpress-login:
   technical: >-
     /wp-login.php returned the WordPress login form. This is normal for most
     WordPress sites; it is reported so the login is protected.
-  plain: >-
-    Your WordPress login page can be opened by anyone. That is common, but it
-    means strong passwords and two-step login matter.
+  plain:
+    title: >-
+      Your website's login page is open to everyone
+    what_it_means: >-
+      This is common, but automated tools keep trying to guess passwords on
+      such pages. Strong passwords and two-step sign-in keep your website
+      safe.
+    what_to_do: >-
+      Make sure everyone who can log in uses a strong password and two-step
+      sign-in. Your web developer can also limit who can reach the page.
   why_it_matters: >-
     Public WordPress logins are a constant target of automated
     password-guessing.
@@ -1204,11 +1282,6 @@ nuclei-checks.wordpress-login:
   references:
     - https://developer.wordpress.org/advanced-administration/security/hardening/
     - https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html
-  business_title: >-
-    Your website's login page can be opened by anyone
-  business_impact: >-
-    This is common, but automated tools constantly try to guess passwords on
-    such pages. Strong passwords and two-step login keep your website safe.
   priority: good_to_fix
   who_fixes: >-
     Your web developer
@@ -1218,9 +1291,15 @@ nuclei-checks.joomla-panel:
   technical: >-
     /administrator/ returned the Joomla administrator login (generator meta
     tag or admin template image).
-  plain: >-
-    The admin login of your Joomla site can be opened by anyone. Strong
-    passwords and two-step login are important here.
+  plain:
+    title: >-
+      Your website's admin login is open to everyone
+    what_it_means: >-
+      Whoever gets in controls the whole website. Strong passwords and two-
+      step sign-in are important here.
+    what_to_do: >-
+      Tell your web developer: please turn on two-step sign-in for
+      administrators and limit who can reach this page.
   why_it_matters: >-
     Admin logins are a target of password-guessing; a taken-over admin
     account controls the whole site.
@@ -1230,11 +1309,6 @@ nuclei-checks.joomla-panel:
   references:
     - https://docs.joomla.org/Security_Checklist/Joomla!_Setup
     - https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html
-  business_title: >-
-    Your website's administrator login can be opened by anyone
-  business_impact: >-
-    Whoever gets in controls the whole website. Strong passwords and two-step
-    login are important here.
   priority: good_to_fix
   who_fixes: >-
     Your web developer
@@ -1243,9 +1317,15 @@ nuclei-checks.cpanel-login-detect:
   title: The cPanel hosting login is reachable on the site
   technical: >-
     The site root returned 200 with the page title "cPanel Login".
-  plain: >-
-    The login to your hosting control panel is shown on your website address.
-    Whoever gets in there controls the site, e-mail and files.
+  plain:
+    title: >-
+      Your hosting control panel login is public
+    what_it_means: >-
+      Whoever gets in controls your website, email and files. A strong
+      password and two-step sign-in protect it.
+    what_to_do: >-
+      Use a strong password and two-step sign-in for your hosting account. Ask
+      your hosting provider whether access can be limited further.
   why_it_matters: >-
     cPanel controls the whole hosting account, so its login is a valuable
     target for password-guessing.
@@ -1255,11 +1335,6 @@ nuclei-checks.cpanel-login-detect:
   references:
     - https://docs.cpanel.net/cpanel/security/two-factor-authentication/
     - https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html
-  business_title: >-
-    The login to your hosting control panel is shown on your website address
-  business_impact: >-
-    Whoever gets in controls your website, email and files. A strong password
-    and two-step login protect it.
   priority: good_to_fix
   who_fixes: >-
     Your hosting provider
@@ -1268,9 +1343,15 @@ nuclei-checks.grafana-detect:
   title: A Grafana dashboard login is publicly reachable
   technical: >-
     /login or /graph/login returned a page titled "Grafana".
-  plain: >-
-    A monitoring dashboard (Grafana) can be reached from the internet. Such
-    dashboards are usually meant for internal use only.
+  plain:
+    title: >-
+      An internal monitoring screen is reachable online
+    what_it_means: >-
+      Such screens are usually meant for staff only and can reveal how your
+      systems are set up.
+    what_to_do: >-
+      Tell your web developer: please make this screen reachable by your own
+      team only.
   why_it_matters: >-
     Grafana shows internal system details, and weak or default passwords on
     it are common.
@@ -1280,11 +1361,6 @@ nuclei-checks.grafana-detect:
   references:
     - https://grafana.com/docs/grafana/latest/setup-grafana/configure-security/
     - https://grafana.com/security/security-advisories/
-  business_title: >-
-    An internal monitoring screen can be reached from the internet
-  business_impact: >-
-    Such screens are usually meant for staff only and can reveal how your
-    systems are set up.
   priority: good_to_fix
   who_fixes: >-
     Your web developer
@@ -1294,9 +1370,15 @@ nuclei-checks.jenkins-login:
   technical: >-
     /login returned 200 with the Jenkins login form and Jenkins markers
     (X-Jenkins header or Jenkins page attributes).
-  plain: >-
-    A build server (Jenkins) can be reached from the internet. It usually
-    holds your source code and the keys used to publish your site.
+  plain:
+    title: >-
+      The system that publishes your website is public
+    what_it_means: >-
+      It usually holds your website's code and the keys used to publish it. If
+      someone got in, they could change your website.
+    what_to_do: >-
+      Tell your web developer: please make this system reachable by your own
+      team only and keep it updated.
   why_it_matters: >-
     A taken-over Jenkins can change the code that is deployed and leak stored
     secrets.
@@ -1306,12 +1388,6 @@ nuclei-checks.jenkins-login:
   references:
     - https://www.jenkins.io/doc/book/security/
     - https://www.jenkins.io/security/advisories/
-  business_title: >-
-    A system that builds and publishes your website can be reached from the
-    internet
-  business_impact: >-
-    It usually holds your website's code and the keys used to publish it. If
-    someone got in, they could change your website.
   priority: good_to_fix
   who_fixes: >-
     Your web developer
@@ -1321,9 +1397,15 @@ nuclei-checks.wp-install:
   technical: >-
     /wp-admin/install.php?step=1 returned 200 with the WordPress installation
     form ("Site Title"), so the site has not been set up yet.
-  plain: >-
-    Your WordPress site has not finished its setup, and anyone can finish it
-    for you. Whoever does that becomes the site's administrator.
+  plain:
+    title: >-
+      Your website's setup was never finished
+    what_it_means: >-
+      Anyone could finish the setup and become the administrator of your
+      website.
+    what_to_do: >-
+      Tell your web developer today: please finish the setup now or take the
+      website offline until it is done.
   why_it_matters: >-
     An attacker can complete the installation, take over the site and use it
     to run their own code on the server.
@@ -1333,11 +1415,6 @@ nuclei-checks.wp-install:
   references:
     - https://developer.wordpress.org/advanced-administration/before-install/howto-install/
     - https://owasp.org/Top10/A05_2021-Security_Misconfiguration/
-  business_title: >-
-    Your website's setup was never finished, and anyone can finish it
-  business_impact: >-
-    Whoever completes the setup becomes the administrator and can take over
-    your website.
   priority: fix_now
   who_fixes: >-
     Your web developer
@@ -1347,9 +1424,15 @@ nuclei-checks.django-debug-config-enabled:
   technical: >-
     A request to a non-existent path returned Django's debug 404 page
     ("URLconf defined", "Django tried these URL patterns").
-  plain: >-
-    Your site shows detailed technical error pages to every visitor. These
-    pages are meant only for developers.
+  plain:
+    title: >-
+      Your website shows developer error pages publicly
+    what_it_means: >-
+      These pages reveal how your website is built and set up, which makes
+      attacks much easier.
+    what_to_do: >-
+      Tell your web developer: please switch off the developer error pages on
+      the live website.
   why_it_matters: >-
     Debug pages reveal the site's internal structure and settings, which
     makes attacks much easier.
@@ -1358,11 +1441,6 @@ nuclei-checks.django-debug-config-enabled:
   references:
     - https://docs.djangoproject.com/en/stable/ref/settings/#debug
     - https://docs.djangoproject.com/en/stable/howto/deployment/checklist/
-  business_title: >-
-    Your website shows developer error pages to the public
-  business_impact: >-
-    These pages reveal how your website is built and set up, which makes
-    attacks much easier.
   priority: fix_soon
   who_fixes: >-
     Your web developer
@@ -1373,9 +1451,15 @@ nuclei-checks.laravel-debug-enabled:
     /_ignition/health-check returned 200 with "can_execute_commands": the
     Ignition debug error handler is reachable, which happens with
     APP_DEBUG=true.
-  plain: >-
-    Your site runs with its developer debug mode switched on. It shows
-    internal details and has had serious security bugs.
+  plain:
+    title: >-
+      Your website runs in developer testing mode
+    what_it_means: >-
+      This mode reveals internal details, and some versions have let attackers
+      take control of the server.
+    what_to_do: >-
+      Tell your web developer: please switch off testing mode on the live
+      website and update the software.
   why_it_matters: >-
     Debug mode leaks configuration and source paths; older Ignition versions
     allowed attackers to run code on the server.
@@ -1385,11 +1469,6 @@ nuclei-checks.laravel-debug-enabled:
   references:
     - https://laravel.com/docs/configuration#debug-mode
     - https://nvd.nist.gov/vuln/detail/CVE-2021-3129
-  business_title: >-
-    Your website runs in a developer testing mode
-  business_impact: >-
-    This mode reveals internal details, and some versions have let attackers
-    take control of the server.
   priority: fix_soon
   who_fixes: >-
     Your web developer
@@ -1398,9 +1477,15 @@ nuclei-checks.laravel-debugbar-exposure:
   title: The Laravel Debugbar is publicly reachable
   technical: >-
     /_debugbar/open returned 200 with a JSON response from Laravel Debugbar.
-  plain: >-
-    A developer tool on your site records what visitors do and can be read
-    by anyone. It should be switched off on the live site.
+  plain:
+    title: >-
+      A developer tool shows visitor activity publicly
+    what_it_means: >-
+      It records what visitors do and anyone can read it. It can show personal
+      details and logged-in sessions of your customers.
+    what_to_do: >-
+      Tell your web developer: please switch off this developer tool on the
+      live website.
   why_it_matters: >-
     Debugbar keeps recent requests, database queries and session data, which
     can include personal data and login sessions.
@@ -1410,12 +1495,6 @@ nuclei-checks.laravel-debugbar-exposure:
   references:
     - https://github.com/barryvdh/laravel-debugbar
     - https://laravel.com/docs/configuration#debug-mode
-  business_title: >-
-    A developer tool on your website records what visitors do and can be read
-    by anyone
-  business_impact: >-
-    It can show recent activity, including personal details and logged-in
-    sessions of your customers.
   priority: fix_soon
   who_fixes: >-
     Your web developer
@@ -1425,9 +1504,15 @@ nuclei-checks.prometheus-metrics:
   technical: >-
     /metrics or /api/metrics returned 200 with Prometheus metrics
     (process_* / http_request_duration_seconds series).
-  plain: >-
-    Your site publishes internal statistics about its own operation. They are
-    meant for your monitoring system, not for visitors.
+  plain:
+    title: >-
+      Internal statistics about your website are public
+    what_it_means: >-
+      They are meant for your own monitoring. They can reveal software details
+      and how busy your website is.
+    what_to_do: >-
+      Tell your web developer: please make these statistics reachable by your
+      own team only.
   why_it_matters: >-
     Metrics reveal software versions, internal names, traffic figures and
     sometimes customer-related labels.
@@ -1437,11 +1522,6 @@ nuclei-checks.prometheus-metrics:
   references:
     - https://prometheus.io/docs/operating/security/
     - https://cwe.mitre.org/data/definitions/200.html
-  business_title: >-
-    Internal statistics about your website are public
-  business_impact: >-
-    They are meant for your own monitoring, and can reveal software details
-    and how busy your website is.
   priority: fix_soon
   who_fixes: >-
     Your web developer
@@ -1455,9 +1535,15 @@ tls-check.protocol-sslv2:
   technical: >-
     testssl.sh completed an SSLv2 handshake on port 443. SSLv2 is broken
     (RFC 6176 prohibits it) and allows attacks such as DROWN.
-  plain: >-
-    Your website still accepts a very old form of encryption from the 1990s.
-    It is broken and should be switched off.
+  plain:
+    title: >-
+      Your website still accepts broken connection protection
+    what_it_means: >-
+      A very old way of protecting connections is still switched on. Someone
+      on the same network as a visitor could use it to read what they send.
+    what_to_do: >-
+      Tell your web developer or hosting provider: please switch off the old
+      ways of protecting connections.
   why_it_matters: >-
     An attacker who can watch the connection may be able to read encrypted
     traffic, including traffic sent with newer protocols on the same key.
@@ -1467,11 +1553,6 @@ tls-check.protocol-sslv2:
   references:
     - https://www.rfc-editor.org/rfc/rfc6176
     - https://wiki.mozilla.org/Security/Server_Side_TLS
-  business_title: >-
-    Your website still accepts a broken form of encryption
-  business_impact: >-
-    A very old encryption method is still switched on. Someone on the same
-    network as a visitor could use it to read what they send to your website.
   priority: fix_now
   who_fixes: >-
     Your web developer or hosting provider
@@ -1481,9 +1562,16 @@ tls-check.protocol-sslv3:
   technical: >-
     testssl.sh completed an SSLv3 handshake on port 443. SSLv3 is deprecated
     by RFC 7568 and is vulnerable to POODLE.
-  plain: >-
-    Your website still accepts an old form of encryption that has been
-    broken for years. Modern browsers no longer use it.
+  plain:
+    title: >-
+      Your website still accepts broken connection protection
+    what_it_means: >-
+      An old way of protecting connections that no modern browser needs is
+      still switched on. It gives attackers a way to weaken your visitors'
+      protection.
+    what_to_do: >-
+      Tell your web developer or hosting provider: please switch off the old
+      ways of protecting connections.
   why_it_matters: >-
     It only helps attackers: an attacker on the network path can force a
     downgrade and recover parts of the encrypted traffic.
@@ -1492,12 +1580,6 @@ tls-check.protocol-sslv3:
   references:
     - https://www.rfc-editor.org/rfc/rfc7568
     - https://wiki.mozilla.org/Security/Server_Side_TLS
-  business_title: >-
-    Your website still accepts a broken form of encryption
-  business_impact: >-
-    An old encryption method that no modern browser needs is still switched
-    on. It gives attackers a way to weaken the protection of your visitors'
-    connections.
   priority: fix_now
   who_fixes: >-
     Your web developer or hosting provider
@@ -1507,9 +1589,16 @@ tls-check.protocol-tls10:
   technical: >-
     The server accepts TLS 1.0, which RFC 8996 deprecates. It relies on
     outdated hash functions and CBC constructions.
-  plain: >-
-    Your website still accepts an outdated version of the encryption
-    standard. Browsers have stopped using it.
+  plain:
+    title: >-
+      Your website still allows outdated connection protection
+    what_it_means: >-
+      No modern browser needs it, and leaving it on weakens your protection.
+      It may also make you fail security checks that customers or partners ask
+      for.
+    what_to_do: >-
+      Tell your web developer or hosting provider: please switch off the
+      outdated versions and keep the current ones.
   why_it_matters: >-
     TLS 1.0 has known weaknesses and fails common security compliance
     checks; no current browser needs it.
@@ -1518,11 +1607,6 @@ tls-check.protocol-tls10:
   references:
     - https://www.rfc-editor.org/rfc/rfc8996
     - https://wiki.mozilla.org/Security/Server_Side_TLS
-  business_title: >-
-    Your website still allows an outdated form of encryption
-  business_impact: >-
-    No modern browser needs it, and leaving it on weakens your protection and
-    may cause you to fail security checks asked for by customers or partners.
   priority: fix_soon
   who_fixes: >-
     Your web developer or hosting provider
@@ -1532,9 +1616,16 @@ tls-check.protocol-tls11:
   technical: >-
     The server accepts TLS 1.1, which RFC 8996 deprecates together with
     TLS 1.0.
-  plain: >-
-    Your website still accepts an outdated version of the encryption
-    standard. Browsers have stopped using it.
+  plain:
+    title: >-
+      Your website still allows outdated connection protection
+    what_it_means: >-
+      No modern browser needs it, and leaving it on weakens your protection.
+      It may also make you fail security checks that customers or partners ask
+      for.
+    what_to_do: >-
+      Tell your web developer or hosting provider: please switch off the
+      outdated versions and keep the current ones.
   why_it_matters: >-
     TLS 1.1 has the same design weaknesses as TLS 1.0 and fails common
     compliance checks; no current browser needs it.
@@ -1543,11 +1634,6 @@ tls-check.protocol-tls11:
   references:
     - https://www.rfc-editor.org/rfc/rfc8996
     - https://wiki.mozilla.org/Security/Server_Side_TLS
-  business_title: >-
-    Your website still allows an outdated form of encryption
-  business_impact: >-
-    No modern browser needs it, and leaving it on weakens your protection and
-    may cause you to fail security checks asked for by customers or partners.
   priority: fix_soon
   who_fixes: >-
     Your web developer or hosting provider
@@ -1557,9 +1643,15 @@ tls-check.no-tls12-or-13:
   technical: >-
     testssl.sh found TLS 1.2 and TLS 1.3 both "not offered" on port 443.
     Only deprecated protocols (if any) are available.
-  plain: >-
-    Your website does not support any current version of the encryption
-    standard. Modern browsers may refuse to connect or show a warning.
+  plain:
+    title: >-
+      Your website lacks current secure connections
+    what_it_means: >-
+      Many visitors on up-to-date browsers may not be able to open your
+      website at all, or will see a warning instead.
+    what_to_do: >-
+      Tell your web developer or hosting provider: please switch on the
+      current ways of protecting connections, updating the server if needed.
   why_it_matters: >-
     Visitors on up-to-date browsers cannot connect securely, and the only
     protocols left are ones with known weaknesses.
@@ -1569,11 +1661,6 @@ tls-check.no-tls12-or-13:
   references:
     - https://www.rfc-editor.org/rfc/rfc8446
     - https://wiki.mozilla.org/Security/Server_Side_TLS
-  business_title: >-
-    Your website does not support current secure connections
-  business_impact: >-
-    Many visitors on up-to-date browsers may not be able to open your website
-    at all, or will see a warning instead.
   priority: fix_now
   who_fixes: >-
     Your web developer or hosting provider
@@ -1584,9 +1671,15 @@ tls-check.weak-ciphers:
     testssl.sh found cipher suites from weak categories offered: NULL (no
     encryption), anonymous (no server authentication), EXPORT, LOW (64-bit or
     DES) or 3DES/IDEA. The evidence lists the categories found.
-  plain: >-
-    Your website still allows some weak encryption settings. A browser that
-    picks one of them gets little or no protection.
+  plain:
+    title: >-
+      Your website allows some weak protection settings
+    what_it_means: >-
+      Some of the settings your website accepts give little or no protection.
+      In the wrong conditions, what visitors send could be read or changed.
+    what_to_do: >-
+      Tell your web developer or hosting provider: please remove the weak
+      settings. The technical report lists them.
   why_it_matters: >-
     Anonymous and NULL suites give no protection against an attacker on the
     network; 3DES and other 64-bit ciphers can be broken with enough traffic
@@ -1598,12 +1691,6 @@ tls-check.weak-ciphers:
     - https://wiki.mozilla.org/Security/Server_Side_TLS
     - https://ssl-config.mozilla.org/
     - https://sweet32.info/
-  business_title: >-
-    Your website allows some weak encryption settings
-  business_impact: >-
-    Some of the settings your website accepts give little or no protection.
-    In the wrong conditions, what visitors send could be read or changed by
-    someone else.
   priority: fix_soon
   who_fixes: >-
     Your web developer or hosting provider
@@ -1613,9 +1700,15 @@ tls-check.no-forward-secrecy:
   technical: >-
     testssl.sh found no cipher suite with forward secrecy (ECDHE/DHE key
     exchange or TLS 1.3). Session keys depend on the server's long-term key.
-  plain: >-
-    If your website's private key were ever stolen, recorded past traffic
-    could be decrypted. Modern settings prevent this.
+  plain:
+    title: >-
+      A leaked key could expose past visits
+    what_it_means: >-
+      With your website's current settings, one stolen key would expose old
+      recorded visits too. Modern settings protect earlier visits even then.
+    what_to_do: >-
+      Tell your web developer or hosting provider: please switch to the modern
+      connection settings.
   why_it_matters: >-
     Without forward secrecy, one leaked server key exposes every recorded
     session, not just future ones.
@@ -1625,12 +1718,6 @@ tls-check.no-forward-secrecy:
   references:
     - https://wiki.mozilla.org/Security/Server_Side_TLS
     - https://ssl-config.mozilla.org/
-  business_title: >-
-    Past visits to your website could be read if a key is ever stolen
-  business_impact: >-
-    With your website's current encryption settings, one stolen key would
-    expose old recorded visits too. Modern settings protect earlier visits
-    even then.
   priority: fix_soon
   who_fixes: >-
     Your web developer or hosting provider
@@ -1640,9 +1727,16 @@ tls-check.cert-expired:
   technical: >-
     The server certificate's notAfter date reported by testssl.sh is in the
     past.
-  plain: >-
-    Your website's security certificate has run out. Visitors now see a full
-    warning page from their browser, and most will leave.
+  plain:
+    title: >-
+      Your website's security certificate has run out
+    what_it_means: >-
+      Visitors now see a full-page warning from their browser before they can
+      reach your website, and most will leave. Customers may lose trust in
+      your business.
+    what_to_do: >-
+      Ask your web developer or hosting provider to renew the certificate
+      today and to make renewal automatic.
   why_it_matters: >-
     The site is effectively unavailable to normal visitors and trust is
     damaged.
@@ -1652,12 +1746,6 @@ tls-check.cert-expired:
   references:
     - https://letsencrypt.org/docs/
     - https://www.rfc-editor.org/rfc/rfc5280#section-4.1.2.5
-  business_title: >-
-    Your website's security certificate has run out
-  business_impact: >-
-    Visitors now see a full-page warning from their browser before they can
-    reach your website, and most will leave. Customers may lose trust in your
-    business.
   priority: fix_now
   who_fixes: >-
     Your web developer or hosting provider
@@ -1667,20 +1755,21 @@ tls-check.cert-expires-soon:
   technical: >-
     The server certificate's notAfter date is less than 30 days away; the
     evidence gives the date and the days remaining.
-  plain: >-
-    Your website's security certificate runs out within a month. This is a
-    reminder to make sure renewal is in place.
+  plain:
+    title: >-
+      Your security certificate runs out within a month
+    what_it_means: >-
+      Renewal is often automatic, but if it is not working, visitors will soon
+      see a warning page instead of your website.
+    what_to_do: >-
+      Ask your web developer or hosting provider to confirm that the
+      certificate will be renewed in time.
   why_it_matters: >-
     Automatic renewal usually happens around this time; if it has not, it may
     be failing.
   fix: Confirm automatic renewal works, or plan a manual renewal now.
   references:
     - https://letsencrypt.org/docs/integration-guide/
-  business_title: >-
-    Your website's security certificate runs out within a month
-  business_impact: >-
-    Renewal is often automatic, but if it is not working, visitors will soon
-    see a warning page instead of your website.
   priority: fix_soon
   who_fixes: >-
     Your web developer or hosting provider
@@ -1688,20 +1777,21 @@ tls-check.cert-expires-soon:
 tls-check.cert-not-yet-valid:
   title: TLS certificate is not valid yet
   technical: The server certificate's notBefore date is in the future.
-  plain: >-
-    Your website's security certificate has a start date in the future, so
-    browsers reject it for now.
+  plain:
+    title: >-
+      Your website's security certificate is not valid yet
+    what_it_means: >-
+      Browsers reject it for now, so visitors see a warning page instead of
+      your website.
+    what_to_do: >-
+      Ask your web developer or hosting provider to install a certificate that
+      is valid today.
   why_it_matters: Visitors see a warning page until the start date is reached.
   fix: >-
     Check the server clock and the certificate dates; install a certificate
     that is valid now.
   references:
     - https://www.rfc-editor.org/rfc/rfc5280#section-4.1.2.5
-  business_title: >-
-    Your website's security certificate is not valid yet
-  business_impact: >-
-    Browsers reject it for now, so visitors see a warning page instead of your
-    website.
   priority: fix_soon
   who_fixes: >-
     Your web developer or hosting provider
@@ -1712,10 +1802,16 @@ tls-check.cert-hostname-mismatch:
     testssl.sh reports that the certificate does not match the requested
     hostname (checked with SNI); the evidence lists the certificate's
     subjectAltName entries and common name.
-  plain: >-
-    Your website's security certificate was issued for a different name.
-    Browsers show a warning because they cannot confirm visitors reached the
-    right site.
+  plain:
+    title: >-
+      Your security certificate is for a different address
+    what_it_means: >-
+      Browsers show a warning because they cannot confirm that visitors
+      reached the real website. Many customers will leave rather than
+      continue.
+    what_to_do: >-
+      Ask your web developer or hosting provider to install a certificate that
+      covers this exact website address.
   why_it_matters: >-
     Visitors see a warning page, and teaching them to click through warnings
     makes real attacks easier.
@@ -1724,11 +1820,6 @@ tls-check.cert-hostname-mismatch:
     wildcard) and install it.
   references:
     - https://www.rfc-editor.org/rfc/rfc6125
-  business_title: >-
-    Your website's security certificate was issued for a different address
-  business_impact: >-
-    Browsers show a warning because they cannot confirm that visitors reached
-    the real website. Many customers will leave rather than continue.
   priority: fix_now
   who_fixes: >-
     Your web developer or hosting provider
@@ -1739,9 +1830,15 @@ tls-check.cert-untrusted-chain:
     testssl.sh could not verify the chain against its trust stores (Mozilla,
     Apple, Linux, Microsoft); the evidence gives the reason, such as "chain
     incomplete", and the stores that failed.
-  plain: >-
-    Browsers cannot confirm who issued your website's certificate. Some or
-    all visitors will see a warning.
+  plain:
+    title: >-
+      Some browsers cannot confirm your security certificate
+    what_it_means: >-
+      Some visitors, especially on phones or older devices, see a warning page
+      instead of your website.
+    what_to_do: >-
+      Ask your web developer or hosting provider to install the certificate
+      together with all the files that come with it.
   why_it_matters: >-
     Connections fail or show warnings for part of your audience, and other
     systems that connect to the site may refuse to.
@@ -1751,11 +1848,6 @@ tls-check.cert-untrusted-chain:
   references:
     - https://www.rfc-editor.org/rfc/rfc5280#section-6
     - https://letsencrypt.org/certificates/
-  business_title: >-
-    Some browsers cannot confirm your website's security certificate
-  business_impact: >-
-    Part of your audience, especially on phones or older devices, sees a
-    warning page instead of your website.
   priority: fix_now
   who_fixes: >-
     Your web developer or hosting provider
@@ -1765,9 +1857,15 @@ tls-check.cert-self-signed:
   technical: >-
     testssl.sh reports the chain check as "failed (self signed)": the
     certificate is not issued by a publicly trusted certificate authority.
-  plain: >-
-    Your website's security certificate was made by the server itself, not by
-    a trusted authority. Browsers do not accept it and show a warning.
+  plain:
+    title: >-
+      Your security certificate is not trusted by browsers
+    what_it_means: >-
+      Browsers do not accept it and show a warning. Customers cannot tell your
+      website apart from a fake one.
+    what_to_do: >-
+      Ask your web developer or hosting provider to replace it with a
+      certificate from a trusted provider. Free ones are available.
   why_it_matters: >-
     Visitors cannot tell your site apart from an impostor, and most will
     leave.
@@ -1776,11 +1874,6 @@ tls-check.cert-self-signed:
     certificates are available through Let's Encrypt.
   references:
     - https://letsencrypt.org/getting-started/
-  business_title: >-
-    Your website's security certificate is not from a trusted provider
-  business_impact: >-
-    Browsers do not accept it and show a warning, so customers cannot tell
-    your website apart from a fake one.
   priority: fix_now
   who_fixes: >-
     Your web developer or hosting provider
@@ -1791,9 +1884,15 @@ tls-check.cert-weak-key:
     The certificate's public key is shorter than current minimums (RSA/DSA
     below 2048 bits, EC below 256 bits); the evidence gives the key type and
     size.
-  plain: >-
-    Your website's security certificate uses a key that is shorter than
-    today's standard. Shorter keys are easier to break.
+  plain:
+    title: >-
+      Your security certificate uses a weak key
+    what_it_means: >-
+      The key that protects your website's connections is shorter than today's
+      standard, which makes it easier to break. Some browsers may refuse it.
+    what_to_do: >-
+      Ask your web developer or hosting provider to get a new certificate with
+      a stronger key.
   why_it_matters: >-
     Short keys can be broken with enough computing power, and browsers and
     certificate authorities no longer accept keys below these sizes.
@@ -1803,11 +1902,6 @@ tls-check.cert-weak-key:
   references:
     - https://cabforum.org/working-groups/server/baseline-requirements/requirements/
     - https://wiki.mozilla.org/Security/Server_Side_TLS
-  business_title: >-
-    Your website's security certificate uses a weak key
-  business_impact: >-
-    The key that protects your website's connections is shorter than today's
-    standard, which makes it easier to break. Some browsers may refuse it.
   priority: fix_soon
   who_fixes: >-
     Your web developer or hosting provider
@@ -1817,9 +1911,15 @@ tls-check.cert-weak-signature:
   technical: >-
     The certificate is signed with an outdated hash function (SHA-1 or MD5);
     the evidence gives the signature algorithm.
-  plain: >-
-    Your website's security certificate is signed in an outdated way.
-    Browsers no longer trust this kind of signature.
+  plain:
+    title: >-
+      Your security certificate uses an outdated signature
+    what_it_means: >-
+      Browsers no longer trust this kind of certificate, so visitors may see a
+      warning. It is also easier for someone to fake.
+    what_to_do: >-
+      Ask your web developer or hosting provider to get a new certificate
+      signed in the current way.
   why_it_matters: >-
     SHA-1 and MD5 signatures can be forged, and current browsers reject
     certificates that use them.
@@ -1829,11 +1929,6 @@ tls-check.cert-weak-signature:
   references:
     - https://cabforum.org/working-groups/server/baseline-requirements/requirements/
     - https://shattered.io/
-  business_title: >-
-    Your website's security certificate is signed in an outdated way
-  business_impact: >-
-    Browsers no longer trust this kind of certificate, so visitors may see a
-    warning, and it is easier for someone to fake.
   priority: fix_soon
   who_fixes: >-
     Your web developer or hosting provider
@@ -1849,10 +1944,16 @@ software-versions.version-disclosed:
     or X-Powered-By header, a meta generator tag, or the name of a script or
     style file. The evidence lists each product, its version and where it was
     seen.
-  plain: >-
-    Your website shows which software it runs and the exact version of each.
-    This does no harm by itself, but it makes it easier for someone to look up
-    known weaknesses in those versions.
+  plain:
+    title: >-
+      Your website shows which software versions it uses
+    what_it_means: >-
+      This does no harm by itself, but it lets anyone check whether those
+      versions have known weaknesses. Keeping the software up to date matters
+      most.
+    what_to_do: >-
+      Tell your web developer: please hide the version numbers and keep all
+      the software up to date.
   why_it_matters: >-
     Automated tools read version banners to pick targets with known flaws.
     Keeping the software updated matters more than hiding the version, but
@@ -1866,12 +1967,6 @@ software-versions.version-disclosed:
     - https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/01-Information_Gathering/02-Fingerprint_Web_Server
     - https://nginx.org/en/docs/http/ngx_http_core_module.html#server_tokens
     - https://www.php.net/manual/en/ini.core.php#ini.expose-php
-  business_title: >-
-    Your website shows which versions of its software it uses
-  business_impact: >-
-    This does no harm by itself, but it lets anyone check whether those
-    versions have known weaknesses. Keeping the software up to date matters
-    most.
   priority: good_to_fix
   who_fixes: >-
     Your web developer or hosting provider
@@ -1888,10 +1983,16 @@ software-versions.known-vulnerable:
     backport fixes without changing the version, so the installed package may
     already be patched. Severity follows the highest CVSS score but is capped
     at high for that reason.
-  plain: >-
-    One of the programs your website runs is a version with known security
-    flaws. Your provider may already have patched it without changing the
-    version number, so this needs to be checked rather than assumed.
+  plain:
+    title: >-
+      Some of your software may have known flaws
+    what_it_means: >-
+      The version your website uses is listed as having known security flaws,
+      and criminals may already use some of them. Your provider may have fixed
+      them quietly.
+    what_to_do: >-
+      Ask your web developer or hosting provider to check the software and
+      update it if needed. The technical report lists the versions.
   why_it_matters: >-
     Attackers scan the internet for software with published flaws, and flaws
     listed as exploited by CISA are being used in real attacks. If the
@@ -1904,12 +2005,6 @@ software-versions.known-vulnerable:
   references:
     - https://nvd.nist.gov/vuln
     - https://www.cisa.gov/known-exploited-vulnerabilities-catalog
-  business_title: >-
-    Some of your website's software may have known security flaws
-  business_impact: >-
-    The version your website uses is listed as having known security flaws,
-    some of which criminals may already use. Your provider may have fixed
-    them quietly, so ask them to check and update the software if needed.
   priority: fix_soon
   who_fixes: >-
     Your web developer or hosting provider
@@ -1923,9 +2018,15 @@ software-versions.outdated-major:
     end-of-support date and the vendor's announcement. Some distributions and
     hosting providers keep patching such lines for longer, which the
     version alone does not show.
-  plain: >-
-    One of the programs your website runs is an old version that its makers
-    no longer fix. New security problems found in it will not be repaired.
+  plain:
+    title: >-
+      Some of your software gets no security fixes
+    what_it_means: >-
+      Its makers have stopped fixing it, so any new weakness will stay open.
+      Upgrading takes some planning, so it is best to start soon.
+    what_to_do: >-
+      Ask your web developer or hosting provider to plan an upgrade to a
+      version that is still looked after.
   why_it_matters: >-
     Flaws found after the end of support stay open for good, and older
     software is a common way into websites.
@@ -1935,11 +2036,6 @@ software-versions.outdated-major:
     security updates for this version and until when.
   references:
     - https://endoflife.date/
-  business_title: >-
-    Some of your website's software is too old to receive security fixes
-  business_impact: >-
-    Its makers have stopped fixing it, so any new weakness will stay open.
-    Upgrading needs some planning, so it is best to start soon.
   priority: fix_soon
   who_fixes: >-
     Your web developer or hosting provider
@@ -1959,10 +2055,15 @@ privacy-trackers.advertising-before-consent:
     vendor, the hosts requested (up to five), the cookie names (never their
     values) and the number of requests. Requests the scanner did not send
     (lab mode, non-GET beacons) are counted separately.
-  plain: >-
-    Your website starts an advertising or marketing tool as soon as someone
-    opens it, before they have said yes or no to cookies. Under UK rules this
-    kind of tool usually needs the visitor's agreement first.
+  plain:
+    title: >-
+      An advertising tool starts before visitors agree
+    what_it_means: >-
+      Privacy rules usually require a visitor's agreement before advertising
+      tools run on your website. This one starts as soon as the page opens.
+    what_to_do: >-
+      Tell your web developer: please start this advertising tool only after a
+      visitor says yes. Check the set-up with your privacy adviser.
   why_it_matters: >-
     Under PECR and UK GDPR, cookies and similar technologies used for
     advertising or marketing generally need prior consent, and visitors
@@ -1975,12 +2076,6 @@ privacy-trackers.advertising-before-consent:
   references:
     - https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/guide-to-pecr/cookies-and-similar-technologies/
     - https://www.legislation.gov.uk/uksi/2003/2426/regulation/6
-  business_title: >-
-    An advertising tool on your website starts before visitors agree to it
-  business_impact: >-
-    This may not meet UK privacy rules, which usually require agreement
-    before advertising tools run. Ask your web developer to start it only after a
-    visitor says yes, and check the setup with your privacy adviser.
   priority: fix_now
   who_fixes: >-
     Your web developer, or whoever manages your website's cookie banner
@@ -1993,10 +2088,15 @@ privacy-trackers.session-replay-before-consent:
     tools can record clicks, scrolling and typing) or set its cookie. The
     evidence gives the vendor, the hosts requested (up to five), the cookie
     names (no values) and the number of requests.
-  plain: >-
-    Your website starts a tool that can record what visitors do on the page,
-    such as where they click and what they type, before they have agreed to
-    it. This kind of tool usually needs the visitor's agreement first.
+  plain:
+    title: >-
+      A visitor recording tool starts before visitors agree
+    what_it_means: >-
+      It can capture what your customers click and type, and it may need their
+      agreement first.
+    what_to_do: >-
+      Tell your web developer: please start the recording only after a visitor
+      says yes, and hide what people type into forms.
   why_it_matters: >-
     Session recording captures detailed behaviour and can pick up personal
     data typed into forms. It is not strictly necessary, so it may need
@@ -2008,12 +2108,6 @@ privacy-trackers.session-replay-before-consent:
     the setup with your privacy adviser.
   references:
     - https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/guide-to-pecr/cookies-and-similar-technologies/
-  business_title: >-
-    A tool that records what visitors do starts before they agree to it
-  business_impact: >-
-    It can capture what your customers click and type, and it may need their
-    agreement under UK rules. Ask your web developer to start it only after
-    consent and to hide form fields, then check with your privacy adviser.
   priority: fix_now
   who_fixes: >-
     Your web developer, or whoever manages your website's cookie banner
@@ -2028,10 +2122,15 @@ privacy-trackers.analytics-before-consent:
     conditions are met (among them clear information and a simple way to
     object), so this is reported for review, not as a breach. The evidence
     gives the vendor, hosts, cookie names (no values) and request count.
-  plain: >-
-    Your website starts a visitor statistics tool before visitors make a
-    cookie choice. UK rules now allow this for some statistics tools, if
-    visitors are told about it and can easily say no.
+  plain:
+    title: >-
+      A visitor statistics tool starts before visitors choose
+    what_it_means: >-
+      Since 2026 the rules allow this for simple visitor statistics, but only
+      under conditions.
+    what_to_do: >-
+      Ask your privacy adviser to confirm that your set-up and privacy notice
+      meet those conditions.
   why_it_matters: >-
     The exception covers statistics used to improve your own website. It may
     not cover tools that share data for advertising or build profiles, and it
@@ -2045,12 +2144,6 @@ privacy-trackers.analytics-before-consent:
   references:
     - https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/guide-to-pecr/cookies-and-similar-technologies/
     - https://www.legislation.gov.uk/ukpga/2025/18/contents
-  business_title: >-
-    A visitor statistics tool starts before visitors make a cookie choice
-  business_impact: >-
-    This can be allowed under UK rules that changed in 2026 for statistics
-    tools, but only under conditions. Ask your privacy adviser to confirm that your
-    set-up and privacy notice meet them.
   priority: good_to_fix
   who_fixes: >-
     Whoever manages your website's cookie banner, with your privacy adviser
@@ -2064,10 +2157,15 @@ privacy-trackers.social-before-consent:
     cookie was set. These services can recognise their own users across
     websites. The evidence gives the vendor, hosts, cookie names (no values)
     and request count.
-  plain: >-
-    Your website loads a social media button or embedded content from
-    another company as soon as it opens. That company may learn who visited,
-    which may need the visitor's agreement first.
+  plain:
+    title: >-
+      Social media content loads before visitors agree
+    what_it_means: >-
+      The social network may learn who visited your website before they have
+      made a choice.
+    what_to_do: >-
+      Tell your web developer: please load social media content only after a
+      visitor clicks it or says yes.
   why_it_matters: >-
     Social plugins and embeds can set or read cookies for the social network
     before the visitor has chosen anything, which may need consent under
@@ -2078,12 +2176,6 @@ privacy-trackers.social-before-consent:
     clicks. Review with your privacy adviser.
   references:
     - https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/guide-to-pecr/cookies-and-similar-technologies/
-  business_title: >-
-    Social media content on your website loads before visitors agree to it
-  business_impact: >-
-    The social network may learn who visited your website before they have
-    made a choice. Ask your web developer to load it only after a click or
-    consent.
   priority: fix_soon
   who_fixes: >-
     Your web developer
@@ -2097,10 +2189,15 @@ privacy-trackers.tag-manager-loaded:
     depends on which tags it fires and when. Tags it loaded that are in the
     tracker list are reported as separate findings. The evidence gives the
     vendor, hosts and request count.
-  plain: >-
-    Your website uses a tool that loads other tools, such as statistics or
-    advertising tags. This is not a problem by itself, but its settings
-    decide what runs before visitors agree.
+  plain:
+    title: >-
+      One tool controls your other tracking tools
+    what_it_means: >-
+      Nothing is wrong on its own, but this tool decides which other tools
+      start before visitors agree.
+    what_to_do: >-
+      Ask whoever manages your marketing tools to check that tools needing
+      agreement wait for it.
   why_it_matters: >-
     Most tracking set-ups are controlled from the tag manager, so its consent
     settings decide whether other tags wait for the visitor's choice.
@@ -2109,14 +2206,9 @@ privacy-trackers.tag-manager-loaded:
     consent (consent settings or triggers), and remove tags you no longer use.
   references:
     - https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/guide-to-pecr/cookies-and-similar-technologies/
-  business_title: >-
-    Your website uses a tool that controls other tracking tools
-  business_impact: >-
-    Nothing is wrong on its own, but it decides which tools start before
-    visitors agree. Ask whoever manages it to check its consent settings.
   priority: good_to_fix
   who_fixes: >-
-    Whoever manages your website's tag manager or marketing tools
+    Whoever manages your website's marketing tools
 
 privacy-trackers.unknown-third-party-cookies:
   title: Third-party cookies not in the tracker list are set on the first visit
@@ -2127,10 +2219,16 @@ privacy-trackers.unknown-third-party-cookies:
     the number of cookies and their domains (up to ten), never names or
     values. First and third parties are told apart by registrable domain,
     approximately (no full public suffix list).
-  plain: >-
-    When someone opens your website, other companies' cookies are stored in
-    their browser before they make any choice. We could not tell what these
-    cookies are for.
+  plain:
+    title: >-
+      Other companies store unknown files on visitors' devices
+    what_it_means: >-
+      Other companies set cookies (small files a website saves in a visitor's
+      browser) before visitors make a choice. We could not tell what they are
+      for.
+    what_to_do: >-
+      Tell your web developer: please find out where these come from and
+      whether they should wait for the visitor's agreement.
   why_it_matters: >-
     Cookies that are not strictly necessary may need consent under PECR, and
     you need to know which companies receive your visitors' data to describe
@@ -2142,12 +2240,6 @@ privacy-trackers.unknown-third-party-cookies:
     adviser.
   references:
     - https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/guide-to-pecr/cookies-and-similar-technologies/
-  business_title: >-
-    Other companies' cookies are stored on visitors' devices before they
-    make a choice
-  business_impact: >-
-    We could not tell what they are for. Ask your web developer to find out
-    where they come from and whether they should wait for consent.
   priority: good_to_fix
   who_fixes: >-
     Your web developer
@@ -2171,10 +2263,17 @@ privacy-consent.trackers-without-banner:
     another language, in a closed shadow root or drawn without buttons may be
     missed. The evidence lists vendors, categories, hosts and cookie names
     (never values).
-  plain: >-
-    Your website starts tools that usually need visitors' agreement, and we
-    could not find a cookie banner asking for it. If there is a banner we did
-    not recognise, please tell us; otherwise visitors are not asked first.
+  plain:
+    title: >-
+      Tracking tools start and visitors are not asked
+    what_it_means: >-
+      We could not find a cookie banner (cookies are small files a website
+      saves in a visitor's browser) that asks visitors before tracking tools
+      start. The rules usually require one.
+    what_to_do: >-
+      Tell your web developer: please add a cookie banner that asks visitors first,
+      and make the tools wait for their answer. Check it with your privacy
+      adviser.
   why_it_matters: >-
     Under PECR, cookies and similar technologies for advertising, session
     recording or social media generally need consent before they are used,
@@ -2187,13 +2286,6 @@ privacy-consent.trackers-without-banner:
   references:
     - https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/guide-to-pecr/cookies-and-similar-technologies/
     - https://www.legislation.gov.uk/uksi/2003/2426/regulation/6
-  business_title: >-
-    Tracking tools start on your website, and we could not find a cookie
-    banner
-  business_impact: >-
-    Visitors may not be asked before these tools start, which UK rules
-    usually require. Ask your web developer to add a cookie banner, and check
-    the set-up with your privacy adviser.
   priority: fix_now
   who_fixes: >-
     Your web developer, or whoever manages your website's cookie banner
@@ -2207,10 +2299,16 @@ privacy-consent.no-reject-first-layer:
     five) and whether a reject button appeared after opening the settings.
     The ICO expects rejecting non-essential cookies to be as easy as
     accepting them, with both options at the same level.
-  plain: >-
-    Your cookie banner lets visitors accept cookies with one click, but they
-    have to look elsewhere to say no. UK guidance expects saying no to be as
-    easy as saying yes.
+  plain:
+    title: >-
+      Saying no is harder than saying yes
+    what_it_means: >-
+      Your cookie banner (cookies are small files a website saves in a
+      visitor's browser) has no Reject button next to Accept. Visitors should
+      be able to say no as easily as yes.
+    what_to_do: >-
+      Ask whoever manages your cookie banner to add a Reject button next to
+      Accept. Most tools have a setting for this.
   why_it_matters: >-
     Consent is only valid if refusing is as easy as agreeing; a banner that
     nudges visitors towards Accept may not meet UK GDPR and PECR standards.
@@ -2220,12 +2318,6 @@ privacy-consent.no-reject-first-layer:
     Review with your privacy adviser.
   references:
     - https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/guide-to-pecr/cookies-and-similar-technologies/
-  business_title: >-
-    Your cookie banner makes saying no harder than saying yes
-  business_impact: >-
-    UK guidance expects visitors to be able to reject cookies as easily as
-    they accept them. Ask whoever manages your cookie banner to add a Reject
-    button next to Accept.
   priority: fix_soon
   who_fixes: >-
     Whoever manages your website's cookie banner
@@ -2241,10 +2333,15 @@ privacy-consent.trackers-after-reject:
     click. The evidence lists the clicks, the vendors, hosts and the cookie
     names set after the click (never values). A request the page asked for
     counts even if the scanner did not send it (lab mode).
-  plain: >-
-    When a visitor clicks Reject on your cookie banner, your website still
-    starts tools that need their agreement. The banner may not be doing what
-    it says.
+  plain:
+    title: >-
+      Tracking tools still start after visitors say no
+    what_it_means: >-
+      When a visitor clicks Reject, tracking tools still start. Your website
+      does not do what it promises, which may break privacy rules.
+    what_to_do: >-
+      Tell your web developer soon: please make sure nothing that needs
+      agreement starts after Reject. Check with your privacy adviser.
   why_it_matters: >-
     Using non-essential cookies after a visitor refused them is likely to
     breach PECR, and visitors who check can see it; this is a common reason
@@ -2257,13 +2354,6 @@ privacy-consent.trackers-after-reject:
   references:
     - https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/guide-to-pecr/cookies-and-similar-technologies/
     - https://www.legislation.gov.uk/uksi/2003/2426/regulation/6
-  business_title: >-
-    Tracking tools still start after visitors click Reject on your cookie
-    banner
-  business_impact: >-
-    Your cookie banner may not do what it promises, which may break UK
-    privacy rules. Ask your web developer to fix it soon, and check with your
-    privacy adviser.
   priority: fix_now
   who_fixes: >-
     Your web developer, or whoever manages your website's cookie banner
@@ -2279,10 +2369,15 @@ privacy-consent.analytics-after-reject:
     this is reported for review. Loading it after an explicit refusal may
     still not match what the banner tells visitors. The evidence lists the
     clicks, vendors, hosts and cookie names (no values).
-  plain: >-
-    After a visitor clicks Reject, your website still starts a visitor
-    statistics tool. This can be allowed under UK rules that changed in 2026,
-    but only under conditions, and visitors may not expect it after saying no.
+  plain:
+    title: >-
+      A statistics tool starts after visitors say no
+    what_it_means: >-
+      Since 2026 the rules allow this for simple visitor statistics, but only
+      under conditions.
+    what_to_do: >-
+      Ask your privacy adviser to confirm your set-up and the wording you show
+      visitors.
   why_it_matters: >-
     The statistics exception needs clear information and an easy way to
     object; ignoring a refusal may also contradict what your banner and
@@ -2295,12 +2390,6 @@ privacy-consent.analytics-after-reject:
   references:
     - https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/guide-to-pecr/cookies-and-similar-technologies/
     - https://www.legislation.gov.uk/ukpga/2025/18/contents
-  business_title: >-
-    A visitor statistics tool still starts after visitors click Reject
-  business_impact: >-
-    This can be allowed for statistics under UK rules that changed in 2026,
-    but only under conditions. Ask your privacy adviser to confirm your set-up and
-    cookie banner wording.
   priority: good_to_fix
   who_fixes: >-
     Whoever manages your website's cookie banner, with your privacy adviser
@@ -2315,10 +2404,15 @@ privacy-consent.session-replay-in-use:
     the runs in which they were seen, hosts and cookie names (no values).
     Whether it also loads before consent is reported by privacy-trackers and
     by privacy-consent.trackers-after-reject.
-  plain: >-
-    Your website uses a tool that can record how visitors use your pages,
-    such as where they click. Make sure your privacy notice mentions it and
-    what it records.
+  plain:
+    title: >-
+      Your website uses a tool that records visits
+    what_it_means: >-
+      It can see what visitors click and type. Visitors should be told about
+      it in your privacy notice.
+    what_to_do: >-
+      Tell your web developer: please make sure the tool hides what people
+      type into forms.
   why_it_matters: >-
     Visitors must be told about recording tools (UK GDPR transparency), and
     such tools can pick up personal data typed into forms unless fields are
@@ -2330,11 +2424,6 @@ privacy-consent.session-replay-in-use:
   references:
     - https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/individual-rights/the-right-to-be-informed/
     - https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/guide-to-pecr/cookies-and-similar-technologies/
-  business_title: >-
-    Your website uses a tool that records what visitors do
-  business_impact: >-
-    Visitors should be told about it in your privacy notice. Ask your web
-    developer to make sure it hides what people type into forms.
   priority: good_to_fix
   who_fixes: >-
     Your web developer, with whoever writes your privacy notice
@@ -2350,10 +2439,14 @@ privacy-consent.consent-check-incomplete:
     recognised. The reasons are listed in the evidence and in the coverage
     section (checks_skipped). This is not a problem with the website as
     such; it means part of the check is missing.
-  plain: >-
-    We found a cookie banner but could not finish checking what happens when
-    a visitor accepts or rejects. This does not mean something is wrong, but
-    it has not been checked.
+  plain:
+    title: >-
+      We could not finish the visitor consent check
+    what_it_means: >-
+      Nothing is known to be wrong, but this part has not been checked.
+    what_to_do: >-
+      Ask your web developer to test that clicking Reject really stops the
+      tracking tools.
   why_it_matters: >-
     Without this check we cannot say whether rejecting cookies really keeps
     tracking tools off, so the result should not be read as "the banner
@@ -2364,11 +2457,6 @@ privacy-consent.consent-check-incomplete:
     the requests), or ask your web developer to do it.
   references:
     - https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/guide-to-pecr/cookies-and-similar-technologies/
-  business_title: >-
-    We could not finish checking your cookie banner
-  business_impact: >-
-    Nothing is known to be wrong, but this part has not been checked. Ask
-    your web developer to test that clicking Reject really works.
   priority: good_to_fix
   who_fixes: >-
     Your web developer
@@ -2379,6 +2467,8 @@ privacy-consent.consent-check-incomplete:
 # --------------------------------------------------------------------------
 
 cookie-flags.missing-secure:
+  checked: >-
+    a cookie was set without the Secure flag
   title: Cookie without the Secure flag on an HTTPS site
   technical: >-
     The site was reached over HTTPS, but one or more first-party cookies set
@@ -2386,10 +2476,16 @@ cookie-flags.missing-secure:
     Secure attribute, so the browser may also send them over plain HTTP. The
     evidence gives the cookie names, the missing flag and the host that set
     them; values are never stored.
-  plain: >-
-    Some of your website's cookies are not marked to travel only over a
-    secure connection. If a visitor ever reaches the site without the
-    padlock, these cookies could be read on the way.
+  plain:
+    title: >-
+      Some saved browser files may travel unprotected
+    what_it_means: >-
+      Some cookies (small files a website saves in a visitor's browser) are
+      not limited to secure connections. They could be read if a visitor's
+      connection is not protected.
+    what_to_do: >-
+      Tell your web developer: please make these cookies travel over secure
+      connections only. It is usually one setting.
   why_it_matters: >-
     Cookies without Secure can leak over an unencrypted connection (for
     example the first http:// request), which matters most for login and
@@ -2401,16 +2497,13 @@ cookie-flags.missing-secure:
   references:
     - https://developer.mozilla.org/en-US/docs/Web/HTTP/Cookies#block_access_to_your_cookies
     - https://owasp.org/www-community/controls/SecureCookieAttribute
-  business_title: >-
-    Some cookies on your website are not limited to secure connections
-  business_impact: >-
-    They could be read if a visitor's connection is not protected. Ask your
-    web developer to change one setting so they only travel securely.
   priority: fix_soon
   who_fixes: >-
     Your web developer
 
 cookie-flags.session-cookie-without-httponly:
+  checked: >-
+    a session cookie was set without the HttpOnly flag
   title: Session cookie readable by page scripts (no HttpOnly)
   technical: >-
     A first-party cookie whose name is commonly used for a login or session
@@ -2420,10 +2513,16 @@ cookie-flags.session-cookie-without-httponly:
     script, can read it. The evidence gives the cookie names and the host;
     values are never stored. A cookie with such a name may not be a session
     cookie in every application.
-  plain: >-
-    The cookie that keeps visitors or staff logged in can be read by scripts
-    running on your pages. If a harmful script ever got onto the page, it
-    could take over a logged-in session.
+  plain:
+    title: >-
+      Your login memory is not protected from scripts
+    what_it_means: >-
+      The cookie (a small file a website saves in a visitor's browser) that
+      keeps people logged in can be read by scripts. A harmful script could
+      take over a logged-in visit.
+    what_to_do: >-
+      Tell your web developer: please hide the login cookie from scripts. It
+      is usually one setting.
   why_it_matters: >-
     HttpOnly limits the damage of cross-site scripting: without it a single
     injected script can steal session ids and log in as the user.
@@ -2433,12 +2532,6 @@ cookie-flags.session-cookie-without-httponly:
   references:
     - https://owasp.org/www-community/HttpOnly
     - https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html
-  business_title: >-
-    The cookie that keeps people logged in is not protected from scripts
-  business_impact: >-
-    A harmful script on your website could take over a logged-in session.
-    Ask your web developer to switch on this protection; it is usually one
-    setting.
   priority: fix_soon
   who_fixes: >-
     Your web developer
@@ -2451,9 +2544,15 @@ cookie-flags.samesite-none-without-secure:
     them (embedded widgets, cross-site sign-in, payment returns) may not
     work, and the intended cross-site use needs Secure anyway. The evidence
     gives the cookie names and the host; values are never stored.
-  plain: >-
-    One of your website's cookies is set in a way modern browsers refuse,
-    so the feature that needs it may quietly not work for your visitors.
+  plain:
+    title: >-
+      A stored setting is refused by browsers
+    what_it_means: >-
+      A cookie (a small file a website saves in a visitor's browser) is set in
+      a way that browsers reject. Something on your website that needs it may
+      not work.
+    what_to_do: >-
+      Tell your web developer: please correct how this cookie is set.
   why_it_matters: >-
     Browsers drop SameSite=None cookies that are not Secure, which breaks the
     feature; when it does work in older browsers the cookie travels without
@@ -2465,16 +2564,13 @@ cookie-flags.samesite-none-without-secure:
   references:
     - https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Set-Cookie#samesitesamesite-value
     - https://web.dev/articles/samesite-cookies-explained
-  business_title: >-
-    A cookie on your website is set in a way browsers refuse
-  business_impact: >-
-    Something on your website that needs it may not work for visitors. Ask
-    your web developer to correct the cookie setting.
   priority: fix_soon
   who_fixes: >-
     Your web developer
 
 cookie-flags.missing-samesite:
+  checked: >-
+    a cookie was set without a SameSite attribute
   title: Cookie without a SameSite attribute
   technical: >-
     One or more first-party cookies are set without a SameSite attribute (or
@@ -2482,9 +2578,16 @@ cookie-flags.missing-samesite:
     current Chromium and Firefox, but not everywhere), so whether the cookie
     is sent on cross-site requests depends on the browser. The evidence gives
     the cookie names and the host; values are never stored.
-  plain: >-
-    Some cookies on your website do not say whether other websites may use
-    them. Browsers usually choose a safe default, but not all of them do.
+  plain:
+    title: >-
+      Some stored files lack a safe sharing rule
+    what_it_means: >-
+      Some cookies (small files a website saves in a visitor's browser) do not
+      say when they may be shared with other websites. Most browsers fill this
+      in safely, so the risk is small.
+    what_to_do: >-
+      Tell your web developer: please add the sharing rule to these cookies at
+      the next update.
   why_it_matters: >-
     An explicit SameSite=Lax or Strict makes protection against cross-site
     request forgery predictable across browsers.
@@ -2494,11 +2597,6 @@ cookie-flags.missing-samesite:
   references:
     - https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Set-Cookie#samesitesamesite-value
     - https://owasp.org/www-community/SameSite
-  business_title: >-
-    Some cookies on your website do not set a safe sharing rule
-  business_impact: >-
-    Most browsers fill this in safely, so the risk is small. Ask your web
-    developer to add the setting when they next update the website.
   priority: good_to_fix
   who_fixes: >-
     Your web developer
@@ -2522,10 +2620,15 @@ privacy-data-leaks.page-url-sent-to-third-party:
     same way. The request was withheld by the scanner. The evidence gives the
     host, vendor and category from Mercury Ward's tracker list, the parameter
     name, the format and which test field was found; never the values.
-  plain: >-
-    When someone opens a page of your website, the page passes its full web
-    address to another company. If that address contains personal details,
-    for example from a search box or a form, they are shared too.
+  plain:
+    title: >-
+      Your website passes visitors' details to another company
+    what_it_means: >-
+      Details a visitor enters can end up with an advertising or statistics
+      company. That may need the visitor's agreement.
+    what_to_do: >-
+      Tell your web developer: please stop visitors' details being passed on.
+      Check with your privacy adviser.
   why_it_matters: >-
     Sharing personal data with advertising or analytics companies needs a
     lawful basis and usually consent under UK GDPR and PECR, and visitors do
@@ -2539,12 +2642,6 @@ privacy-data-leaks.page-url-sent-to-third-party:
   references:
     - https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/guide-to-pecr/cookies-and-similar-technologies/
     - https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/data-sharing/
-  business_title: >-
-    Your website passes visitors' details on to another company
-  business_impact: >-
-    Details a visitor enters can end up with an advertising or statistics
-    company, which may need their consent under UK rules. Ask your web
-    developer to stop this, and check with your privacy adviser.
   priority: fix_now
   who_fixes: >-
     Your web developer, or whoever manages your website's tracking tools
@@ -2560,10 +2657,15 @@ privacy-data-leaks.hashed-data-sent-to-third-party:
     conversions" features that match visitors with the vendor's own user
     data. The evidence gives the host, vendor, category, parameter name, hash
     format and test field; never the values or hashes.
-  plain: >-
-    Your website turns visitors' details, such as an e-mail address, into a
-    code and sends it to another company so it can recognise them. Even in
-    this form the details still count as personal data.
+  plain:
+    title: >-
+      Visitors' details go to another company in disguise
+    what_it_means: >-
+      This is used to recognise your customers on other platforms and usually
+      needs their agreement.
+    what_to_do: >-
+      Tell your web developer: please switch this off, or start it only after
+      visitors agree. Check with your privacy adviser.
   why_it_matters: >-
     A hashed e-mail address or phone number is still personal data under UK
     GDPR because it is used to identify people; such matching normally needs
@@ -2576,12 +2678,6 @@ privacy-data-leaks.hashed-data-sent-to-third-party:
   references:
     - https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/data-protection-principles/a-guide-to-the-data-protection-principles/
     - https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/guide-to-pecr/cookies-and-similar-technologies/
-  business_title: >-
-    Your website sends visitors' details to another company in disguised form
-  business_impact: >-
-    This is used to recognise your customers on other platforms and usually
-    needs their consent. Ask your web developer to switch it off or start it
-    only after consent, and check with your privacy adviser.
   priority: fix_now
   who_fixes: >-
     Your web developer, or whoever manages your website's tracking tools
@@ -2596,10 +2692,15 @@ privacy-data-leaks.personal-data-in-third-party-request:
     the evidence gives the host, vendor, category, the kind (email/phone) and
     the parameter name. It may be a contact address on the page sent with an
     event, or data from the page address.
-  plain: >-
-    When someone opens your website, it sends what looks like an e-mail
-    address or phone number to another company. It may be a business contact
-    detail, but it is worth checking.
+  plain:
+    title: >-
+      Contact details may go to another company
+    what_it_means: >-
+      Your website may send an email address or phone number to another
+      company. If it belongs to a customer, it may need their agreement.
+    what_to_do: >-
+      Tell your web developer: please check where this comes from and stop it
+      if it is not needed.
   why_it_matters: >-
     Personal data sent to third parties needs a lawful basis and must be
     mentioned in your privacy notice; data in URLs also ends up in the other
@@ -2610,12 +2711,6 @@ privacy-data-leaks.personal-data-in-third-party-request:
     sharing it is necessary, explained and, where needed, agreed to.
   references:
     - https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/data-sharing/
-  business_title: >-
-    Your website may send an e-mail address or phone number to another company
-  business_impact: >-
-    It could be a business contact detail, but if it belongs to a customer it
-    may need their agreement. Ask your web developer to check where it comes
-    from.
   priority: fix_soon
   who_fixes: >-
     Your web developer
@@ -2633,10 +2728,15 @@ privacy-notice.privacy-policy-not-found:
     notice", "data protection", ...) and no link rel="privacy-policy". If the
     page is built by JavaScript this check is skipped instead, because links
     may not be in the HTML. English words only.
-  plain: >-
-    We could not find a link to a privacy policy on your website's page.
-    Visitors should be able to find out easily how you use their personal
-    data.
+  plain:
+    title: >-
+      We could not find a privacy notice
+    what_it_means: >-
+      People expect to read how you use their details, and the law requires
+      you to tell them.
+    what_to_do: >-
+      Ask your web developer to add a link to your privacy notice on every
+      page. Check its content with your privacy adviser.
   why_it_matters: >-
     UK GDPR (articles 13 and 14) requires clear information about how
     personal data is used, given when it is collected; a privacy notice that
@@ -2648,12 +2748,6 @@ privacy-notice.privacy-policy-not-found:
   references:
     - https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/individual-rights/the-right-to-be-informed/
     - https://ico.org.uk/for-organisations/advice-for-small-organisations/make-your-own-privacy-notice/
-  business_title: >-
-    We could not find a privacy notice on your website
-  business_impact: >-
-    People expect to be able to read how you use their details, and UK rules
-    require you to tell them. Ask your web developer to add a link to your
-    privacy notice, and check its content with your privacy adviser.
   priority: fix_soon
   who_fixes: >-
     Your web developer, with your privacy adviser for the text
@@ -2665,9 +2759,13 @@ privacy-notice.privacy-policy-unreachable:
     (once, same-host redirects only) gave an HTTP 4xx/5xx answer or the
     request failed or timed out. The evidence gives the linked page as host
     and path, the status code and the problem.
-  plain: >-
-    Your website links to a privacy policy, but the link leads to an error
-    page. Visitors who want to read it cannot.
+  plain:
+    title: >-
+      The link to your privacy notice is broken
+    what_it_means: >-
+      Visitors who look for your privacy notice get an error instead.
+    what_to_do: >-
+      Ask your web developer to fix the link.
   why_it_matters: >-
     A broken privacy policy link means visitors are not told how their data
     is used, and it looks careless to customers and regulators.
@@ -2676,11 +2774,6 @@ privacy-notice.privacy-policy-unreachable:
     who is not logged in.
   references:
     - https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/individual-rights/the-right-to-be-informed/
-  business_title: >-
-    The link to your privacy notice is broken
-  business_impact: >-
-    Visitors who look for it get an error instead. Ask your web developer to
-    fix the link.
   priority: fix_soon
   who_fixes: >-
     Your web developer
@@ -2692,10 +2785,16 @@ privacy-notice.cookie-information-not-found:
     privacy policy that was read does not contain the word "cookie(s)" (or no
     policy page could be read and no policy link exists). Word check only:
     the cookie banner itself is checked by privacy-consent.
-  plain: >-
-    We could not find a cookie policy, and your privacy notice does not seem
-    to mention cookies. Visitors should be told which cookies your website
-    uses and why.
+  plain:
+    title: >-
+      Visitors are not told what your website stores
+    what_it_means: >-
+      We could not find information about the cookies (small files a website
+      saves in a visitor's browser) your website uses. Visitors should be able
+      to read which ones you use and why.
+    what_to_do: >-
+      Ask whoever writes your privacy notice to add a short section about
+      cookies.
   why_it_matters: >-
     PECR requires clear information about cookies and similar technologies,
     including for cookies that need no consent.
@@ -2705,11 +2804,6 @@ privacy-notice.cookie-information-not-found:
     and link to it from the cookie banner and the footer.
   references:
     - https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/guide-to-pecr/cookies-and-similar-technologies/
-  business_title: >-
-    We could not find information about the cookies your website uses
-  business_impact: >-
-    Visitors should be able to read which cookies you use and why. Ask whoever
-    writes your privacy notice to add a cookie section.
   priority: good_to_fix
   who_fixes: >-
     Whoever writes your privacy notice, with your web developer
@@ -2722,10 +2816,14 @@ privacy-notice.contact-details-not-found:
     and the policy pages read (if any) have no e-mail address or phone number
     either. Values are never stored. Skipped if the page is built by
     JavaScript.
-  plain: >-
-    We could not find an e-mail address, phone number or contact page link
-    on your website's page. People who have a question about their data need
-    a way to reach you.
+  plain:
+    title: >-
+      We could not find your contact details
+    what_it_means: >-
+      Customers with a question about their details need a way to reach you.
+    what_to_do: >-
+      Ask your web developer to add a contact link or email address to every
+      page.
   why_it_matters: >-
     UK GDPR requires a privacy notice to give your identity and contact
     details, and visitors need them to use their data rights.
@@ -2734,11 +2832,6 @@ privacy-notice.contact-details-not-found:
     and put your contact details in the privacy notice.
   references:
     - https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/individual-rights/the-right-to-be-informed/
-  business_title: >-
-    We could not find your contact details on your website
-  business_impact: >-
-    Customers with a question about their details need a way to reach you.
-    Ask your web developer to add a contact link or e-mail address.
   priority: good_to_fix
   who_fixes: >-
     Your web developer
@@ -2750,10 +2843,15 @@ privacy-notice.rights-or-ico-not-mentioned:
     for people's rights ("your rights", "right of access", "right to
     erasure", ...) or for the regulator ("ICO", "Information Commissioner")
     were not found. Word check only; the evidence lists what was not found.
-  plain: >-
-    Your privacy notice may not explain people's rights over their data or
-    that they can complain to the regulator. This is a simple word check, so
-    please look at the text yourself.
+  plain:
+    title: >-
+      Your privacy notice may not explain people's rights
+    what_it_means: >-
+      A privacy notice should tell people what they can ask for and where they
+      can complain.
+    what_to_do: >-
+      Ask your privacy adviser to check the text. The Information
+      Commissioner's Office offers a free template.
   why_it_matters: >-
     UK GDPR requires a privacy notice to explain people's rights and their
     right to complain to the ICO.
@@ -2763,11 +2861,6 @@ privacy-notice.rights-or-ico-not-mentioned:
     notice template. Check it with your privacy adviser.
   references:
     - https://ico.org.uk/for-organisations/advice-for-small-organisations/make-your-own-privacy-notice/
-  business_title: >-
-    Your privacy notice may not explain people's rights
-  business_impact: >-
-    A privacy notice should tell people what they can ask for and where they
-    can complain. Ask your privacy adviser to check the text.
   priority: good_to_fix
   who_fixes: >-
     Whoever writes your privacy notice, with your privacy adviser
@@ -2786,9 +2879,15 @@ insecure-forms.form-sends-over-http:
     browsers also warn about such forms. Severity is high when the form has a
     password, email, tel or name field, otherwise medium. The evidence gives
     the action as host and path (no query), the method and the field types.
-  plain: >-
-    A form on your website sends what visitors type without encryption.
-    Anyone on the same network, for example public Wi-Fi, could read it.
+  plain:
+    title: >-
+      A form sends visitors' details without protection
+    what_it_means: >-
+      What customers type, such as a password or email address, could be read
+      by others on the way.
+    what_to_do: >-
+      Tell your web developer: please make this form send its details over a
+      secure connection.
   why_it_matters: >-
     Passwords and personal details sent without encryption can be stolen or
     changed on the way, and UK GDPR requires appropriate security for
@@ -2799,11 +2898,6 @@ insecure-forms.form-sends-over-http:
   references:
     - https://developer.mozilla.org/en-US/docs/Web/Security/Mixed_content
     - https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/security/a-guide-to-data-security/
-  business_title: >-
-    A form on your website sends visitors' details without protection
-  business_impact: >-
-    What customers type, such as a password or e-mail address, could be read
-    by others on the way. Ask your web developer to fix the form's address.
   priority: fix_now
   who_fixes: >-
     Your web developer
@@ -2816,9 +2910,15 @@ insecure-forms.form-page-over-http:
     protected, whatever the action says. Severity is high when the form has
     a password, email, tel or name field, otherwise medium. The evidence
     gives the action as host and path, the method and the field types.
-  plain: >-
-    A page of your website with a form on it opens without the padlock, so
-    the form and what visitors type into it are not protected.
+  plain:
+    title: >-
+      A page with a form is not protected
+    what_it_means: >-
+      Details customers type into it could be read, or the page changed, by
+      others.
+    what_to_do: >-
+      Ask your web developer or hosting provider to make the whole website use
+      a secure connection.
   why_it_matters: >-
     Without encryption the page can be changed on the way (for example to
     send the form somewhere else), and personal details can be read.
@@ -2828,12 +2928,6 @@ insecure-forms.form-page-over-http:
   references:
     - https://developer.mozilla.org/en-US/docs/Web/Security/Mixed_content
     - https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/security/a-guide-to-data-security/
-  business_title: >-
-    A page of your website with a form is not protected
-  business_impact: >-
-    Details customers type into it could be read or the page changed by
-    others. Ask your web developer or hosting provider to make the whole
-    website use a secure connection.
   priority: fix_now
   who_fixes: >-
     Your web developer or hosting provider
@@ -2855,11 +2949,14 @@ privacy-names.names-on-pages:
     the page as host and path (a path segment that looks like a name is
     shown as "…") with its count. Word-list heuristic, English text only:
     it can miss names and can mistake other words for names.
-  plain: >-
-    We noticed what look like people's names on your website, for example
-    on a team or contact page. This is often intended. It is worth checking
-    that everyone named is happy to be listed and that the details are
-    still up to date.
+  plain:
+    title: >-
+      Your website names some people
+    what_it_means: >-
+      This is usually fine, for example on a team page.
+    what_to_do: >-
+      Check that everyone named is happy to be there and that nobody who has
+      left is still listed.
   why_it_matters: >-
     A person's name is personal data. Staff, former staff, customers or
     people in reviews may not expect to be named, and out-of-date pages
@@ -2872,12 +2969,218 @@ privacy-names.names-on-pages:
   references:
     - https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/data-protection-principles/a-guide-to-the-data-protection-principles/
     - https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/individual-rights/the-right-to-be-informed/
-  business_title: >-
-    Your website names some people
-  business_impact: >-
-    This is usually fine, for example on a team page. Take a moment to check
-    that everyone named is happy to be there and that nobody who has left is
-    still listed.
   priority: good_to_fix
   who_fixes: >-
     You or the person who looks after your website's content
+
+# --------------------------------------------------------------------------
+# admin-exposure (active, verified host only)
+# --------------------------------------------------------------------------
+
+admin-exposure.wordpress-login:
+  title: WordPress login page is publicly reachable
+  technical: >-
+    A GET request to a default WordPress address (/wp-login.php or /wp-admin/)
+    returned 200 with a login form (password field and WordPress markers). No
+    form was submitted.
+  plain:
+    title: >-
+      Your admin sign-in page is open to everyone
+    what_it_means: >-
+      This is common and not a fault on its own. People can try to guess their
+      way in.
+    what_to_do: >-
+      Turn on two-step sign-in for everyone who manages the website. Your web
+      developer can also limit who can reach the page.
+  why_it_matters: >-
+    A public login page is the main target of automated credential stuffing
+    and password-guessing; weak or reused passwords are then the only barrier.
+  fix: >-
+    Turn on two-factor sign-in for every admin account, and where possible
+    limit /wp-login.php and /wp-admin/ to known IP addresses or move the login
+    to a non-default address. Use unique, long passwords.
+  references:
+    - https://developer.wordpress.org/advanced-administration/security/hardening/
+    - https://owasp.org/www-community/attacks/Credential_stuffing
+    - https://www.ncsc.gov.uk/collection/top-tips-for-staying-secure-online/turn-on-2-step-verification
+  priority: good_to_fix
+  who_fixes: >-
+    Your web developer
+
+admin-exposure.joomla-admin:
+  title: Joomla administrator login is publicly reachable
+  technical: >-
+    A GET request to /administrator/ returned 200 with the Joomla
+    administrator login form (password field and Joomla markers). No form was
+    submitted.
+  plain:
+    title: >-
+      Your admin sign-in page is open to everyone
+    what_it_means: >-
+      This is common and not a fault on its own. People can try to guess their
+      way in.
+    what_to_do: >-
+      Turn on two-step sign-in for everyone who manages the website. Your web
+      developer can also limit who can reach the page.
+  why_it_matters: >-
+    A public administrator login is the main target of automated
+    password-guessing; weak or reused passwords are then the only barrier.
+  fix: >-
+    Turn on Joomla's multi-factor authentication for every administrator and,
+    where possible, limit /administrator/ to known IP addresses (for example
+    in the web server configuration).
+  references:
+    - https://docs.joomla.org/Security_Checklist/Joomla!_Setup
+    - https://owasp.org/www-community/attacks/Credential_stuffing
+    - https://www.ncsc.gov.uk/collection/top-tips-for-staying-secure-online/turn-on-2-step-verification
+  priority: good_to_fix
+  who_fixes: >-
+    Your web developer
+
+admin-exposure.drupal-login:
+  title: Drupal login page is publicly reachable
+  technical: >-
+    A GET request to /user/login returned 200 with the Drupal login form
+    (password field and Drupal markers). No form was submitted.
+  plain:
+    title: >-
+      Your website's sign-in page is open to everyone
+    what_it_means: >-
+      This is common and not a fault on its own. People can try to guess their
+      way in.
+    what_to_do: >-
+      Turn on two-step sign-in for the people who manage the website.
+  why_it_matters: >-
+    If administrator accounts sign in on the same public page, weak or reused
+    passwords are the only barrier against automated password-guessing.
+  fix: >-
+    Turn on two-factor sign-in (for example the TFA module) for every
+    administrator account, use flood control, and where the site has no
+    public user accounts limit /user/login to known IP addresses.
+  references:
+    - https://www.drupal.org/docs/administering-a-drupal-site/security-in-drupal
+    - https://owasp.org/www-community/attacks/Credential_stuffing
+    - https://www.ncsc.gov.uk/collection/top-tips-for-staying-secure-online/turn-on-2-step-verification
+  priority: good_to_fix
+  who_fixes: >-
+    Your web developer
+
+admin-exposure.django-admin:
+  title: Django admin login is publicly reachable
+  technical: >-
+    A GET request to /admin/ or /admin/login/ returned 200 with the Django
+    admin login form (password field and Django admin markers). No form was
+    submitted.
+  plain:
+    title: >-
+      Your admin sign-in page is open to everyone
+    what_it_means: >-
+      This is common and not a fault on its own. People can try to guess their
+      way in.
+    what_to_do: >-
+      Turn on two-step sign-in for everyone who manages the website. Your web
+      developer can also limit who can reach the page.
+  why_it_matters: >-
+    The default /admin/ address is well known; a public admin login is the
+    main target of automated password-guessing.
+  fix: >-
+    Move the admin to a non-default URL, limit it to known IP addresses or a
+    VPN, and add two-factor sign-in for staff accounts.
+  references:
+    - https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/
+    - https://owasp.org/www-community/attacks/Credential_stuffing
+    - https://www.ncsc.gov.uk/collection/top-tips-for-staying-secure-online/turn-on-2-step-verification
+  priority: good_to_fix
+  who_fixes: >-
+    Your web developer
+
+admin-exposure.generic-admin-login:
+  title: Admin login page is publicly reachable
+  technical: >-
+    A GET request to a common admin address (/admin/, /admin/login/ or
+    /administrator/) returned 200 with a login form (password field, login
+    wording in the page title). The product was not identified. No form was
+    submitted.
+  plain:
+    title: >-
+      A well-known admin sign-in page is public
+    what_it_means: >-
+      This is common and not a fault on its own. If your website is managed
+      from here, people can try to guess their way in.
+    what_to_do: >-
+      If this is where your website is managed, turn on two-step sign-in and
+      ask your web developer to limit who can reach it.
+  why_it_matters: >-
+    Well-known admin addresses are tried first by automated password-guessing
+    tools.
+  fix: >-
+    If this is an admin area, limit it to known IP addresses or a VPN, turn on
+    two-factor sign-in and consider a non-default address. If it is a normal
+    customer login, no action is needed beyond strong sign-in protection.
+  references:
+    - https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html
+    - https://owasp.org/www-community/attacks/Credential_stuffing
+    - https://www.ncsc.gov.uk/collection/top-tips-for-staying-secure-online/turn-on-2-step-verification
+  priority: good_to_fix
+  who_fixes: >-
+    Your web developer
+
+admin-exposure.database-admin:
+  title: Database admin tool login is publicly reachable
+  technical: >-
+    A GET request to /phpmyadmin/ or /adminer.php returned 200 with the login
+    form of phpMyAdmin or Adminer (password field and tool markers). No form
+    was submitted.
+  plain:
+    title: >-
+      Your website's records tool sign-in is public
+    what_it_means: >-
+      Nothing was broken into, but this tool gives access to all the
+      information your website stores. It is usually kept private.
+    what_to_do: >-
+      Tell your web developer: please remove this tool if it is not needed, or
+      make it reachable by your own team only.
+  why_it_matters: >-
+    A database admin tool gives full access to every stored record once
+    someone signs in; a public login invites password-guessing, and outdated
+    versions of these tools have had known vulnerabilities.
+  fix: >-
+    Remove the tool if it is not needed, or limit it to known IP addresses or
+    a VPN (or put an extra password in front of it), and keep it up to date.
+  references:
+    - https://docs.phpmyadmin.net/en/latest/setup.html#securing-your-phpmyadmin-installation
+    - https://owasp.org/www-community/attacks/Credential_stuffing
+    - https://www.ncsc.gov.uk/collection/top-tips-for-staying-secure-online/turn-on-2-step-verification
+  priority: fix_soon
+  who_fixes: >-
+    Your web developer or hosting provider
+
+admin-exposure.hosting-panel:
+  title: Hosting control panel login is publicly reachable
+  technical: >-
+    A GET request to /cpanel returned 200 with a hosting control panel login
+    form (password field and cPanel, WHM or Plesk markers). No form was
+    submitted.
+  plain:
+    title: >-
+      Your hosting account sign-in is public
+    what_it_means: >-
+      Nothing was broken into, but this page controls your whole hosting
+      account.
+    what_to_do: >-
+      Turn on two-step sign-in for your hosting account and use a long, unique
+      password.
+  why_it_matters: >-
+    The control panel manages files, databases, e-mail and backups of the
+    whole hosting account; a public login invites password-guessing.
+  fix: >-
+    Turn on two-factor sign-in for the control panel account, use a unique
+    long password, and ask the hosting provider whether access can be limited
+    to known IP addresses.
+  references:
+    - https://docs.cpanel.net/cpanel/security/two-factor-authentication/
+    - https://owasp.org/www-community/attacks/Credential_stuffing
+    - https://www.ncsc.gov.uk/collection/top-tips-for-staying-secure-online/turn-on-2-step-verification
+  priority: fix_soon
+  who_fixes: >-
+    Your hosting provider

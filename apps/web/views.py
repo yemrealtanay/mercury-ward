@@ -16,12 +16,10 @@ from django.contrib.auth import REDIRECT_FIELD_NAME
 from django.contrib.auth import views as auth_views
 from django.forms.utils import ErrorDict
 from django.http import HttpResponseRedirect
-from django.shortcuts import render
 from django.urls import reverse
 from django.utils.translation import gettext as _
 
 from apps.core.clientip import client_ip
-from apps.scans.models import DomainVerification, Scan
 
 from . import throttle
 
@@ -142,20 +140,12 @@ class LogoutView(auth_views.LogoutView):
 
 
 def home(request):
-    """The dashboard for signed-in users; everyone else gets the public check page.
+    """Signed-in users go to their websites; everyone else gets the public check page.
 
     ``/`` is the address people type, so visitors land on the public check
     (``/check/``) instead of a sign-in form. The team signs in at ``/login/``.
     """
     if not request.user.is_authenticated:
         return HttpResponseRedirect(reverse("public:check"))
-    user = request.user
-    context = {
-        "active": "home",
-        "domain_count": DomainVerification.objects.filter(user=user).count(),
-        "verified_count": DomainVerification.objects.filter(
-            user=user, verified_at__isnull=False
-        ).count(),
-        "scan_count": Scan.objects.filter(user=user).count(),
-    }
-    return render(request, "web/home.html", context)
+    # W-08: signed-in users start at their websites (one place to check them).
+    return HttpResponseRedirect(reverse("web:domains"))

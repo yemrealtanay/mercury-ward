@@ -1,10 +1,16 @@
 {% extends "public/base.html" %}
 {% block title %}Check your inbox{% endblock %}
+{% block main_class %} pub-status{% endblock %}
 {% block content %}
+<svg class="mark" role="img" aria-label="Mercury Ward logo"><use href="#mw-mark"/></svg>
 <h1>Check your inbox</h1>
-<p>If the details were correct, we have sent you an e-mail with a confirmation link. Open it
-  within {{ confirmation_hours }} hours and press "Start the check".</p>
-<p>Nothing is checked until you confirm. If the e-mail does not arrive within a few minutes,
-  look in your spam folder.</p>
-<p><a href="{% url 'public:check' %}">Back to the form</a></p>
+<p>If the details were correct, we have sent you an e-mail with a confirmation link.</p>
+<div class="card">
+  <ol>
+    <li>Open the link within <b>{{ confirmation_hours }} hours</b> and press "Start the check".</li>
+    <li><b>Nothing is checked until you confirm.</b></li>
+    <li>If the e-mail does not arrive within a few minutes, look in your spam folder.</li>
+  </ol>
+</div>
+<a class="back" href="{% url 'public:check' %}">&larr; Back to the form</a>
 {% endblock %}

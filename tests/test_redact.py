@@ -470,6 +470,19 @@ class ExistingScannerOutputTests(SimpleTestCase):
             metadata={"base_url": "https://example.com", "requests_made": 15,
                       "status_codes": {p.path: 404 for p in PROBES}}))
 
+    def test_admin_exposure(self):
+        from scanners.admin_exposure import PROBES, classify
+        from tests.test_scanner_admin_exposure import WP_LOGIN
+
+        finding = classify(PROBES[0], 200, WP_LOGIN, url="https://example.com/wp-login.php")
+        self.assertIsNotNone(finding)
+        self.assertUnchanged(ScanResult(
+            findings=[finding], checks_run=[p.path for p in PROBES],
+            checks_skipped=[{"check": "/cpanel", "reason": "server answered HTTP 503; "
+                             "could not tell whether a login page is there"}],
+            metadata={"base_url": "https://example.com", "requests_made": 11,
+                      "status_codes": {p.path: 404 for p in PROBES}}))
+
     def test_asset_discovery(self):
         self.assertUnchanged(ScanResult(
             findings=[FindingData(

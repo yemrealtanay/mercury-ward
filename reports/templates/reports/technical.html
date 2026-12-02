@@ -59,6 +59,7 @@
   .finding.sev-border-medium { border-left-color: var(--medium); } .finding.sev-border-low { border-left-color: var(--low); }
   .meta { color: var(--muted); margin-bottom: 6px; }
   .evidence { width: 100%; margin-top: 2px; }
+  .checked { color: var(--muted); word-break: break-all; }
   .evidence th, .evidence td { text-align: left; vertical-align: top; padding: 4px 8px; border: 1px solid var(--line); }
   .evidence th { width: 26%; background: var(--soft); font-weight: normal; }
   ul { margin: 0 0 8px; padding-left: 18px; }
@@ -125,6 +126,7 @@
     <h3><span class="badge sev-{{ f.severity }}">{{ f.severity_label }}</span> {{ f.title }}</h3>
     <div class="meta">Code <code>{{ f.code }}</code>{% if f.location %} · Location <code>{{ f.location }}</code>{% endif %}</div>
     {% if f.description %}<p>{{ f.description }}</p>{% endif %}
+    {% if f.checked %}<p class="checked">{{ f.checked }}</p>{% endif %}
 
     <h4>Evidence</h4>
     {% if f.evidence %}

@@ -18,9 +18,17 @@ from django.core.management import call_command
 from django.test import SimpleTestCase, TestCase
 from django.utils.html import escape
 
-from apps.scans.models import Target
+from apps.scans.models import Scan, Target
 from explanations import loader
-from explanations.loader import BUSINESS_FIELDS, BUSINESS_PLACEHOLDER, PRIORITIES, get_explanation
+from explanations.loader import (
+    BUSINESS_FIELDS,
+    BUSINESS_PLACEHOLDER,
+    PLAIN_FIELDS,
+    PLAIN_PLACEHOLDER,
+    PRIORITIES,
+    get_explanation,
+    plain_texts,
+)
 from reports import business, render_report
 from reports.business import (
     GREEN_CAVEAT,
@@ -70,7 +78,10 @@ def _business_texts():
     for code in loader.all_codes():
         entry = get_explanation(code)
         texts += [entry[name] for name in BUSINESS_FIELDS if name != "priority"]
+        texts += list(plain_texts(code).values())
     texts += [v for k, v in BUSINESS_PLACEHOLDER.items() if k != "priority"]
+    texts += list(PLAIN_PLACEHOLDER.values())
+    texts += [business.COOKIE_INTRO, business.COOKIE_WHAT_TO_DO]
     for light in LIGHTS.values():
         texts += list(light.values())
     texts += [GREEN_CAVEAT, business.DISCLAIMER, business.SEND_TECHNICAL,
@@ -103,23 +114,18 @@ class BusinessLibraryTests(SimpleTestCase):
                 self.assertTrue(entry[name].strip(), f"{code}.{name} is empty")
             self.assertIn(entry["priority"], PRIORITIES, code)
 
-    def test_business_impact_is_one_or_two_sentences(self):
-        for code in test_explanations.ALL_CODES:
-            impact = get_explanation(code)["business_impact"]
-            sentences = [s for s in re.split(r"(?<=[.!?])\s+", impact.strip()) if s]
-            self.assertTrue(1 <= len(sentences) <= 2, f"{code}: {len(sentences)} sentences")
-
     def test_business_texts_have_no_technical_terms(self):
         for code in test_explanations.ALL_CODES:
-            entry = get_explanation(code)
-            for name in ("business_title", "business_impact"):
-                self.assertIsNone(JARGON.search(entry[name]), f"{code}.{name}: {entry[name]}")
+            for name, text in plain_texts(code).items():
+                self.assertIsNone(JARGON.search(text), f"{code}.plain.{name}: {text}")
+            who = get_explanation(code)["who_fixes"]
+            self.assertIsNone(JARGON.search(who), f"{code}.who_fixes: {who}")
 
     def test_business_texts_say_cookies_plainly(self):
         for code in test_explanations.ALL_CODES:
-            entry = get_explanation(code)
-            for name in ("business_title", "business_impact", "who_fixes", "plain"):
-                self.assertIsNone(UNNATURAL.search(entry[name]), f"{code}.{name}: {entry[name]}")
+            texts = dict(plain_texts(code), who_fixes=get_explanation(code)["who_fixes"])
+            for name, text in texts.items():
+                self.assertIsNone(UNNATURAL.search(text), f"{code}.{name}: {text}")
         # Allowed since S4-02; other technical terms stay forbidden.
         self.assertIsNone(JARGON.search("Your cookie banner asks for consent to cookies."))
         self.assertIsNotNone(JARGON.search("Set the HttpOnly flag on the session cookie."))
@@ -128,19 +134,19 @@ class BusinessLibraryTests(SimpleTestCase):
     def test_analytics_rules_are_dated_correctly(self):
         # The law is from 2025; its cookie rules came into force in 2026.
         for code in loader.all_codes():
-            entry = get_explanation(code)
-            for name in ("plain", "business_title", "business_impact"):
-                self.assertNotRegex(entry[name], r"(?i)\bthe 2026 (UK )?rules\b", f"{code}.{name}")
+            for name, text in plain_texts(code).items():
+                self.assertNotRegex(text, r"(?i)\bthe 2026 (UK )?rules\b", f"{code}.{name}")
         for code in ("privacy-trackers.analytics-before-consent",
                      "privacy-consent.analytics-after-reject"):
-            self.assertIn("under UK rules that changed in 2026",
-                          " ".join(get_explanation(code)["business_impact"].split()), code)
+            self.assertIn("Since 2026 the rules allow this", plain_texts(code)["what_it_means"],
+                          code)
 
     def test_unknown_code_gets_safe_general_text(self):
         for code in ("does-not-exist.unknown", "", None):
             entry = get_explanation(code)
             for name in BUSINESS_FIELDS:
                 self.assertEqual(entry[name], BUSINESS_PLACEHOLDER[name])
+            self.assertEqual(plain_texts(code), PLAIN_PLACEHOLDER)
         self.assertIn(BUSINESS_PLACEHOLDER["priority"], PRIORITIES)
 
 
@@ -234,7 +240,7 @@ class BusinessContentTests(BusinessFixtures, TestCase):
         ])
         html = self.bhtml(scan)
         markers = ["Website security check", "example.com", "Checked on", "Overall status",
-                   "What we found", "What this means for your business", "Who can fix this",
+                   "What we found", "What this means for you", "What to do:", "Who can fix this",
                    "What to do next", "What we checked", "not a penetration test"]
         positions = [html.index(m, html.index("<body>")) for m in markers]
         self.assertEqual(positions, sorted(positions), markers)
@@ -251,7 +257,7 @@ class BusinessContentTests(BusinessFixtures, TestCase):
             {"severity": severity, "code": code, "title": "t"} for severity, code in codes.items()
         ])
         html = self.bhtml(scan)
-        titles = [escape(get_explanation(codes[s])["business_title"])
+        titles = [escape(plain_texts(codes[s])["title"])
                   for s in ("critical", "medium", "low")]
         found = html.index("What we found")
         positions = [html.index(t, found) for t in titles]
@@ -260,7 +266,7 @@ class BusinessContentTests(BusinessFixtures, TestCase):
         self.assertEqual([f["priority_label"] for f in context["findings"]],
                          ["Fix now", "Fix soon", "Good to fix"])
         self.assertEqual([t["title"] for t in context["todo"]],
-                         [get_explanation(codes[s])["business_title"]
+                         [plain_texts(codes[s])["title"]
                           for s in ("critical", "medium", "low")])
         for label in ("Fix now", "Fix soon", "Good to fix"):
             self.assertIn(label, html)
@@ -274,9 +280,9 @@ class BusinessContentTests(BusinessFixtures, TestCase):
         code = "exposed-files.env-file"
         scan = self.make_scan(findings=[{"severity": "critical", "code": code, "title": "x"}])
         html = self.bhtml(scan)
-        entry = get_explanation(code)
-        for name in ("business_title", "business_impact", "who_fixes"):
-            self.assertIn(escape(entry[name]), html)
+        for name in PLAIN_FIELDS:
+            self.assertIn(escape(plain_texts(code)[name]), html)
+        self.assertIn(escape(" ".join(get_explanation(code)["who_fixes"].split())), html)
 
     def test_severity_raises_a_low_library_priority(self):
         scan = self.make_scan(findings=[
@@ -290,8 +296,8 @@ class BusinessContentTests(BusinessFixtures, TestCase):
             {"severity": "low", "code": "", "title": "No code at all"},
         ])
         html = self.bhtml(scan)
-        self.assertIn(escape(BUSINESS_PLACEHOLDER["business_title"]), html)
-        self.assertIn(escape(BUSINESS_PLACEHOLDER["business_impact"]), html)
+        for text in PLAIN_PLACEHOLDER.values():
+            self.assertIn(escape(text), html)
         self.assertNotIn("Weird scanner title", html)
         self.assertNotIn("No code at all", html)
         self.assertNotIn("No explanation available yet.", html)
@@ -410,8 +416,11 @@ class NoTechnicalDetailTests(BusinessFixtures, TestCase):
         html = self.bhtml(scan)
         self.assertNotIn(SECRET, html)
         entry = get_explanation(code)
-        for text in ("status_code", "raw_response", "DB_PASSWORD", "/.env", code,
-                     "exposed-files", entry["technical"], entry["fix"], entry["title"],
+        # No address of a finding: the "what we checked" line is technical only.
+        self.assertNotIn("https://example.com/.env", html)
+        self.assertNotIn('class="checked"', html)
+        for text in ("status_code", "raw_response", "DB_PASSWORD", "/.env?", code,
+                     "exposed-files", entry["technical"], entry["fix"],
                      "Evidence", "Location"):
             self.assertNotIn(escape(text), html, text)
         for ref in entry["references"]:
@@ -567,3 +576,78 @@ class ReportCommandKindTests(BusinessFixtures, TestCase):
         with self.assertRaises(CommandError) as ctx:
             self.run_cmd(str(scan.pk), "--format", "html", "--kind", "business", "--user", "bob")
         self.assertIn("not found", str(ctx.exception))
+
+
+# --------------------------------------------------------------------------- #
+# Cookies: counts only, never names
+# --------------------------------------------------------------------------- #
+
+COOKIE_NAMES = ("_ga_SECRETNAME", "_fbp_SECRETNAME", "sessionid_SECRETNAME")
+
+
+def tracker_metadata(total=6):
+    """privacy-trackers metadata: 2 advertising cookies, 1 statistics cookie."""
+    return {
+        "cookie_count": total,
+        "detected_trackers": [
+            {"vendor": "AdVendor", "category": "advertising", "requests": 2, "cookies": 2},
+            {"vendor": "StatsVendor", "category": "analytics", "requests": 1, "cookies": 1},
+        ],
+        "cookies": [
+            {"name": "_fbp_SECRETNAME", "domain": "ads.example.net", "tracker": "AdVendor"},
+            {"name": "_ads2_SECRETNAME", "domain": "ads.example.net", "tracker": "AdVendor"},
+            {"name": "_ga_SECRETNAME", "domain": "example.com", "tracker": "StatsVendor"},
+            {"name": "sessionid_SECRETNAME", "domain": "example.com", "tracker": None},
+        ],
+    }
+
+
+class CookieSummaryTests(BusinessFixtures, TestCase):
+    def tracker_scan(self, metadata=None, status=Scan.Status.SUCCEEDED):
+        scan = self.make_scan(scanner="privacy-trackers", status=status)
+        scan.metadata = tracker_metadata() if metadata is None else metadata
+        scan.save(update_fields=["metadata"])
+        return scan
+
+    def test_counts_and_plain_sentences(self):
+        summary = business.cookie_summary([self.tracker_scan()])
+        self.assertEqual((summary["total"], summary["advertising"], summary["analytics"]),
+                         (6, 2, 1))
+        self.assertEqual(summary["text"], (
+            "Cookies are small files a website saves in a visitor's browser. Your website "
+            "sets 6 cookies before visitors agree to them. 2 of them are used for "
+            "advertising. 1 of them is used to count visits."))
+        self.assertEqual(summary["what_to_do"], business.COOKIE_WHAT_TO_DO)
+
+    def test_business_report_shows_the_summary_but_no_cookie_names(self):
+        html = self.bhtml(self.tracker_scan())
+        self.assertIn("Your website sets 6 cookies before visitors agree to them.", html)
+        self.assertIn(escape(business.COOKIE_WHAT_TO_DO), html)
+        self.assertNotIn("SECRETNAME", html)
+        self.assertNotIn("AdVendor", html)
+        self.assertNotIn("ads.example.net", html)
+        self.assertNotIn("<table", html)
+
+    def test_no_summary_without_a_tracker_result(self):
+        self.assertIsNone(business.cookie_summary([self.make_scan()]))
+        self.assertIsNone(business.cookie_summary(
+            [self.tracker_scan(status=Scan.Status.FAILED)]))
+        self.assertIsNone(business.cookie_summary([self.tracker_scan(metadata={})]))
+        self.assertIsNone(business.cookie_summary(
+            [self.tracker_scan(metadata={"cookie_count": 0})]))
+        self.assertIsNone(business.cookie_summary(
+            [self.tracker_scan(metadata={"cookie_count": "6"})]))
+        self.assertNotIn("before visitors agree to them", self.bhtml(self.make_scan()))
+
+    def test_one_cookie_reads_naturally(self):
+        metadata = {"cookie_count": 1,
+                    "detected_trackers": [{"vendor": "AdVendor", "category": "advertising"}],
+                    "cookies": [{"name": "x", "tracker": "AdVendor"}]}
+        text = business.cookie_summary([self.tracker_scan(metadata)])["text"]
+        self.assertIn("Your website sets 1 cookie before visitors agree to them. "
+                      "It is used for advertising.", text)
+
+    def test_cookie_texts_have_no_technical_terms(self):
+        summary = business.cookie_summary([self.tracker_scan()])
+        for text in (summary["text"], summary["what_to_do"]):
+            self.assertIsNone(JARGON.search(text), text)

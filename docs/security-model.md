@@ -418,6 +418,85 @@ is stricter than the logged-in interface:
   sends result e-mails that were not sent (after the 30-minute time limit).
 - `/privacy/` is a **draft** until Iceberg's legal review.
 
+## Continuous monitoring (W-06) — Done
+
+A user can set a website to be checked **weekly or monthly**
+(`apps/web/monitoring.py`, task `apps.web.tasks.run_monitoring` every 15
+minutes from `celery beat`).
+
+- **Passive only.** A run starts the same passive checks as the quick check
+  through `start_quick_check`, so the policy gate, the audit log (operator
+  `monitor:<name>`) and the per-user and per-target scan limits apply as for
+  a click; the IP limit does not (no client). Active checks are never
+  scheduled, and `due_scanners()` drops any active scanner even if one were
+  listed as passive by mistake. A run the limits refuse is tried again an
+  hour later.
+- **No double runs.** The monitor row is locked (`FOR UPDATE SKIP LOCKED`)
+  and moved to its next date in the same transaction. Turning monitoring off
+  and on does not bring the next run forward: the first run is now only if
+  the last one is older than the period.
+- **The summary e-mail** is built from the rule-based summary (S3-04):
+  traffic light, counts, and the library titles of new and resolved items
+  compared with the previous check of the same account, target and scanner.
+  No scanner text (evidence, locations, URLs) goes into it. Checks that
+  could not run are named, never shown as safe. It goes only to the
+  account's own e-mail address, at most `MONITOR_EMAILS_PER_RECIPIENT` (10)
+  a day per address; without an address the result is shown on the website
+  page only. It is sent when all the run's checks have ended, or after
+  `MONITOR_RUN_TIMEOUT_MINUTES` (180) at the latest.
+- Removing the website from the list removes its monitor; monitoring runs
+  follow the 90-day retention.
+
+## Automatic ownership verification (W-07) — Done
+
+A pending verification is looked at automatically (`apps/web/autoverify.py`,
+task `apps.web.tasks.run_auto_verify` every 5 minutes from `celery beat`),
+so the user does not have to come back and press "check now".
+
+- **Starts** when the user starts a verification, gets a new code, sends the
+  record to their web person, or checks by hand without success; each start
+  resets the schedule. Only the web interface starts it (not the CLI).
+- **Back-off:** after 5, 10, 15, 30 minutes, 1, 2, 4, 8 hours, then every
+  12 hours, for 7 days; then it stops and the page says so.
+- **Same check as by hand:** `verification.check()` on the user's own row
+  (public-address test, exact token match, rotation-safe update), operator
+  `auto:<name>`. Failures that change nothing are not audited
+  (`audit_unchanged_failures=False`, new keyword, default unchanged), so the
+  audit log is not filled with "not there yet"; becoming verified and a
+  revocation are always audited.
+- **No double checks:** each check is claimed with a conditional UPDATE of
+  `next_check_at` before the DNS lookup; no lock is held during the lookup.
+- **E-mail:** one message to the account's own address when the automatic
+  check verified it (not when the user did it by hand), at most 10 a day per
+  address. It holds the hostname and what is now possible, never the token,
+  and says how to stop deeper checks (remove the record). Active checks are
+  still started only by the user.
+- `AutoVerify` holds only the schedule (no token, no DNS data) and is
+  deleted with its verification row.
+
+## Plain interface and live status (W-08)
+
+- **One check, one result.** "Check now" (and every monitoring run) groups
+  its scans in a `WebsiteCheck` (user, hostname, scans). Nothing new is
+  scanned: the scans still pass the same policy gate, limits and audit log
+  one by one. The result page and lists show only the owner's checks (404
+  for anyone else) and use the combined business report: library texts and
+  severities only, never scanner output (titles, locations, evidence).
+- **Combined reports** come from `reports.combined`: HTML on request with the
+  strict report policy (`REPORT_CSP`), PDF made in the worker and kept in
+  `CheckReportFile` (pending / ready / failed; stuck rows failed by
+  maintenance; 20 PDFs per user per hour, shared with single-scan PDFs).
+- **Retention.** Website checks and their PDFs are deleted after
+  `SCAN_RETENTION_DAYS` with the scans.
+- **Live status without reloading.** `web/js/live.js` (static file, no
+  inline code) fetches the same page again while it is still changing and
+  swaps in the parts marked `data-live-region`. It goes through the same
+  view, login and ownership checks as a normal page view; no new endpoint
+  and no extra data. It pauses in hidden tabs, backs off on errors, stops on
+  a redirect (signed out) and after 45 minutes. Without JavaScript a
+  `<noscript>` refresh does the same. The domain page skips its DNS provider
+  lookup on these polls.
+
 ## Planned (tracked in the project plan)
 
 - Audit log retention (24 months, D2).

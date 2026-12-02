@@ -1,0 +1,30 @@
+{% autoescape off %}Hello {{ user }},
+
+Your {{ period }} Mercury Ward check of {{ hostname }} ran on {{ date|date:"j F Y" }}.
+{% if digest.checked %}
+Overall: {{ digest.headline }}
+Items found: {{ digest.counts.total }}{% if digest.counts.total %} (urgent: {{ digest.counts.critical|add:digest.counts.high }}, should be fixed: {{ digest.counts.medium }}, minor: {{ digest.counts.low|add:digest.counts.info }}){% endif %}
+{% if digest.compared %}
+Since the previous check:{% if not digest.new and not digest.resolved %} nothing changed.{% endif %}{% if digest.new %}
+  New:
+{% for item in digest.new %}  - {{ item.title }}{% if item.count > 1 %} ({{ item.count }}){% endif %}
+{% endfor %}{% endif %}{% if digest.resolved %}
+  Resolved:
+{% for item in digest.resolved %}  - {{ item.title }}{% if item.count > 1 %} ({{ item.count }}){% endif %}
+{% endfor %}{% endif %}{% if digest.unchanged %}
+  Still open from before: {{ digest.unchanged }} item{{ digest.unchanged|pluralize }}
+{% endif %}{% else %}
+This is the first check we can compare against; the next summary will show what changed.
+{% endif %}{% else %}
+None of the checks could finish this time, so there are no results to report.
+We will try again at the next scheduled check.
+{% endif %}{% if digest.failed %}
+{{ digest.failed }} check{{ digest.failed|pluralize }} could not run. Nothing that was not checked is reported as safe.
+{% endif %}
+{% if link %}See the full results and reports: {{ link }}{% else %}Log in to Mercury Ward to see the full results and reports.{% endif %}
+
+You get this e-mail because monitoring is switched on for {{ hostname }} in your
+Mercury Ward account. To stop it, set Monitoring to "Off" on the website page.
+
+Mercury Ward - an automated check, not a penetration test, and not legal advice.
+{% endautoescape %}

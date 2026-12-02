@@ -3,8 +3,9 @@
 Shows the logged-in user's own audit entries, newest first: every scan they
 requested (accepted or refused), its start and result, and their ownership
 verification steps. An entry is the user's when its scan belongs to them, or
-when they were the operator (web login name, or ``cli:<name>`` for the
-command line). Entries outlive the scan results: after a scan is deleted
+when they were the operator (web login name, ``cli:<name>`` for the
+command line, ``monitor:<name>`` for scheduled monitoring, W-06,
+``auto:<name>`` for automatic verification checks, W-07). Entries outlive the scan results: after a scan is deleted
 (``SCAN_RETENTION_DAYS``) its entries stay, with target, check and outcome.
 
 Staff see everything in the admin; this page is per user only, also for
@@ -40,7 +41,8 @@ GOOD_EVENTS = {AuditLog.Event.SCAN_SUCCEEDED, AuditLog.Event.DOMAIN_VERIFIED}
 def entries_for(user):
     name = user.get_username()
     return (AuditLog.objects
-            .filter(Q(scan__user=user) | Q(operator__in=[name, f"cli:{name}"]))
+            .filter(Q(scan__user=user)
+                    | Q(operator__in=[name, f"cli:{name}", f"monitor:{name}", f"auto:{name}"]))
             .select_related("scan")
             .order_by("-created_at", "-id"))
 
@@ -69,7 +71,9 @@ def audit(request):
             "check": names.get(entry.scanner, entry.scanner),
             "detail": detail,
             "scan": entry.scan if owned else None,
-            "via_cli": entry.operator.startswith("cli:"),
+            "via": ("command line" if entry.operator.startswith("cli:")
+                    else "scheduled" if entry.operator.startswith("monitor:")
+                    else "automatic" if entry.operator.startswith("auto:") else ""),
         })
     return render(request, "web/audit.html", {
         "active": "audit", "page": page, "rows": rows,

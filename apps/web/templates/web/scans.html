@@ -1,12 +1,12 @@
 {% extends "web/base.html" %}
 {% block title %}Scans · Mercury Ward{% endblock %}
 {% block content %}
-<span class="eyebrow">Scans</span>
-<h1>Your <em>checks</em></h1>
-<p class="lead">Every check you started, newest first. Start new checks from a website's page.</p>
+<span class="eyebrow">Single checks</span>
+<h1>Single <em>checks</em></h1>
+<p class="lead">Every single test that ran, newest first, for you or your web developer. For the overall result of a website, see <a href="{% url 'web:checks' %}">Results</a>.</p>
 
 {% if scans %}
-<div class="panel">
+<div class="panel" id="scans-live" data-live-region>
   <table class="table">
     <thead><tr><th scope="col">Website</th><th scope="col">Check</th><th scope="col">Status</th><th scope="col">Started</th></tr></thead>
     <tbody>
@@ -25,7 +25,7 @@
 {% else %}
 <div class="panel empty">
   {% if has_domains %}
-  <p>No checks yet. Open one of your <a href="{% url 'web:domains' %}">websites</a> and run a quick check.</p>
+  <p>No checks yet. Open one of your <a href="{% url 'web:domains' %}">websites</a> and press <strong>Check now</strong>.</p>
   {% else %}
   <p>No checks yet. <a href="{% url 'web:domains' %}">Add your website</a> to start.</p>
   {% endif %}

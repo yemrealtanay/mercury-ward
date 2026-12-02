@@ -19,9 +19,29 @@ To show findings one by one (W-03/W-04) without rendering a whole report:
 
 | Function | Input | Output |
 | --- | --- | --- |
-| `reports.business.finding_context(item)` | one `serialize_scan(scan)["findings"]` item (reads `code`, `severity`) | masked: library texts only (`title`, `impact`, `priority`, `priority_label`, `who_fixes`, `severity`); no evidence, location or description |
-| `reports.technical.finding_context(item)` | one `serialize_scan(scan)["findings"]` item | `code`, `severity`, title/location/description and evidence passed through `scanners.redact`, plus the library texts (`technical`, `why_it_matters`, `fix`, `references`) |
+| `reports.business.finding_context(item)` | one `serialize_scan(scan)["findings"]` item (reads `code`, `severity`) | masked: the library's plain texts only (`title`, `impact` = what it means, `what_to_do`) plus `priority`, `priority_label`, `who_fixes`, `severity`; no location, evidence values or description |
+| `reports.business.cookie_summary(scans)` | scans (only succeeded `privacy-trackers` scans are read) | `None`, or `{"total", "advertising", "analytics", "text", "what_to_do"}`: cookie counts in plain sentences, never cookie names, domains or vendors |
+| `reports.technical.finding_context(item)` | one `serialize_scan(scan)["findings"]` item | `code`, `severity`, title/location/description and evidence passed through `scanners.redact`, plus the library texts (`technical`, `why_it_matters`, `fix`, `references`) and `checked` |
 | `reports.technical.skipped_context(item)` | one `coverage["checks_skipped"]` item | `{"check", "reason"}`, redacted |
+
+### "What we checked" line
+
+The technical reports (single and combined) show one short sentence under a
+finding, for example *"Checked https://example.co.uk/: the
+Strict-Transport-Security header was not present."* The business reports do
+not: they show plain texts only (see "Plain texts" below). It is built by
+`reports.evidence.evidence_line(item)` only from data the finding already has
+(no new request):
+
+- the address is the finding's `location` reduced to `scheme://host/path` (no
+  user info, query string or fragment; a token-like path segment reduces it to
+  the site address), or a bare hostname / `host:port`; it is redacted with
+  `scanners.redact`. For `privacy-names.*` and `privacy-data-leaks.*` only the
+  site address is shown, because a page path could name a person;
+- the text is the optional `checked` field of `explanations/findings.yaml`,
+  or the library `title` when there is none; never scanner text or evidence
+  values;
+- a finding without a usable location (or with an unknown code) gets no line.
 
 The ownership check belongs to the caller: only pass findings of a scan the
 user owns (or staff). `_finding` / `_skipped` are deprecated aliases of these
@@ -30,8 +50,27 @@ functions and will be removed later.
 | Report | For | Language | Texts from |
 | --- | --- | --- | --- |
 | Technical (S2-06) | developers | English | `explanations/findings.yaml` (technical fields) + redacted evidence |
-| Business (S3-01) | business owners | UK English, plain | `explanations/findings.yaml` (`business_*`, `priority`, `who_fixes`) |
+| Business (S3-01) | business owners | UK English, plain | `explanations/findings.yaml` (`plain`, `priority`, `who_fixes`) |
 | Summary (S3-04) | both reports, CLI JSON, later e-mail and web | UK English, plain | `explanations/summary.yaml` |
+
+### Plain texts
+
+Every finding code has a `plain` mapping in `explanations/findings.yaml` that
+answers three questions for someone who is not at home with computers:
+`title` (what we found, at most 8 words), `what_it_means` (1-2 sentences) and
+`what_to_do` (1-2 sentences, often "Tell your web developer: ..."). No
+abbreviations or technical terms; "cookie" is the one allowed term and is
+explained where it first appears. `tests/test_explanations.py` checks every
+code. These are the only finding texts in the business report (HTML and
+PDF), the public check's e-mail and the result page (`apps/web`). Header
+names, cookie lists, raw values and addresses stay in the technical report.
+
+The business report adds a cookie summary from the tracker check
+(`cookie_summary`), for example *"Your website sets 6 cookies before visitors
+agree to them. 2 of them are used for advertising."*, followed by what to do.
+Cookie names appear only in the technical report (in the evidence of the
+tracker and cookie findings); the full first-visit list is in the scan data
+(`metadata.cookies`, JSON API).
 
 ## Summary (S3-04): rule-based, no AI
 

@@ -1,0 +1,18 @@
+{% autoescape off %}Hello {{ user }},
+
+Good news: we found the DNS record for {{ hostname }}, so your ownership of the
+website is now verified in Mercury Ward.
+
+Deeper checks ({{ active_scanners|join:", " }}) can now run on {{ hostname }}.
+They only start when you start them; nothing runs on its own.
+
+Keep the TXT record in place. We look at it again before every deeper check,
+and if it is removed, deeper checks stop.
+
+{% if link %}Open the website page: {{ link }}{% else %}Log in to Mercury Ward to start a deeper check.{% endif %}
+
+If you did not expect this, remove the record named _mercuryward.{{ hostname }}
+from the DNS; that stops deeper checks at once.
+
+Mercury Ward - an automated check, not a penetration test.
+{% endautoescape %}

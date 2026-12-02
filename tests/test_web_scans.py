@@ -13,6 +13,7 @@ from apps.scans import verification
 from apps.scans.models import AuditLog, DomainVerification, Finding, Scan, Target
 from apps.web import views_scans
 from apps.web.models import Domain
+from explanations.loader import plain_texts
 from scanners.http_headers import check_headers
 from scanners.registry import scanners
 
@@ -185,6 +186,46 @@ class ScanPageTests(ScanTestCase):
         self.assertNotContains(page, "No issues found")
         self.assertNotContains(page, "What was checked")
 
+    def test_running_scan_updates_live(self):
+        # live.js polls while the scan runs; <noscript> refresh without JavaScript.
+        page = self.page(self.make_scan(status=Scan.Status.RUNNING))
+        self.assertContains(page, 'data-live-every="5"')
+        self.assertContains(page, '<noscript><meta http-equiv="refresh" content="5"></noscript>')
+        self.assertContains(page, 'id="scan-live" data-live-region')
+        self.assertContains(page, "/static/web/js/live.js")
+
+    def test_finished_scan_stops_live_updates(self):
+        page = self.page(self.make_scan(coverage={"checks_run": ["csp"], "checks_skipped": []}))
+        self.assertNotContains(page, "data-live-every")
+        self.assertContains(page, "The check has finished.")  # announced when it flips
+
+    def test_pending_pdf_keeps_the_scan_page_live(self):
+        from apps.web.models import ReportFile
+        scan = self.make_scan(coverage={"checks_run": ["csp"], "checks_skipped": []})
+        ReportFile.objects.create(scan=scan, kind="technical", fmt="pdf",
+                                  status=ReportFile.Status.PENDING)
+        self.assertContains(self.page(scan), 'data-live-every="5"')
+
+    def test_scan_list_and_domain_page_are_live_only_while_checks_run(self):
+        scan = self.make_scan(status=Scan.Status.QUEUED)
+        domain_url = reverse("web:domain-detail", args=[HOST])
+        for url in [reverse("web:scans"), domain_url]:
+            self.assertContains(self.client.get(url), 'data-live-every="5"')
+        Scan.objects.filter(pk=scan.pk).update(status=Scan.Status.SUCCEEDED)
+        for url in [reverse("web:scans"), domain_url]:
+            self.assertNotContains(self.client.get(url), "data-live-every")
+
+    def test_live_poll_of_domain_page_skips_the_dns_lookup(self):
+        self.client.post(reverse("web:domain-verify", args=[HOST]))
+        url = reverse("web:domain-detail", args=[HOST])
+        from apps.web import domains as dom
+        with mock.patch("apps.web.domains.detect_provider",
+                        wraps=dom.detect_provider) as detect:
+            self.client.get(url, HTTP_X_REQUESTED_WITH="live")
+            detect.assert_not_called()
+            self.client.get(url)
+            detect.assert_called_once()
+
     def test_failed_scan_says_results_are_unknown(self):
         scan = self.make_scan(status=Scan.Status.FAILED,
                               error="ScannerRunError: fetch https://alice:hunter2@x.example/ failed")
@@ -205,7 +246,7 @@ class ScanPageTests(ScanTestCase):
                                evidence={"note": "contact admin@example.co.uk"})
         html = self.page(scan).content.decode()
         self.assertLess(html.index("chip-medium"), html.index("chip-low"))
-        self.assertIn("Your website does not limit where its code can come from", html)  # plain
+        self.assertIn(plain_texts("http-headers.csp-missing")["title"], html)  # plain
         self.assertIn("http-headers.csp-missing", html)                                   # technical
         self.assertIn("Content-Security-Policy-Report-Only", html)                         # fix text
         self.assertIn("https://developer.mozilla.org/en-US/docs/Web/HTTP/CSP", html)       # reference

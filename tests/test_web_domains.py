@@ -18,7 +18,7 @@ from django.urls import reverse
 from apps.scans import verification
 from apps.scans.models import AuditLog, DomainVerification, Scan, Target
 from apps.web import domains as dom
-from apps.web.models import Domain
+from apps.web.models import WebsiteCheck, Domain
 from scanners.http_headers import check_headers
 from scanners.registry import scanners
 
@@ -83,7 +83,8 @@ class AddDomainTests(DomainTestCase):
         self.assertTrue(Domain.objects.filter(user=self.alice, hostname="example.co.uk").exists())
         page = self.client.get(reverse("web:domains"))
         self.assertContains(page, "example.co.uk")
-        self.assertContains(page, "Not verified")
+        self.assertContains(page, "Not checked yet")
+        self.assertContains(page, "Check now")
 
     def test_pasted_url_is_reduced_to_the_hostname(self):
         self.add("https://shop.example.co.uk/about?x=1")
@@ -149,7 +150,7 @@ class IsolationTests(DomainTestCase):
     def test_other_users_list_does_not_show_it(self):
         page = self.bob_client.get(reverse("web:domains"))
         self.assertNotContains(page, self.url("web:domain-detail"))
-        self.assertContains(page, "No websites yet")
+        self.assertContains(page, "Add your first website")
 
     def test_anonymous_users_are_sent_to_login(self):
         anon = Client()
@@ -186,7 +187,11 @@ class QuickCheckTests(DomainTestCase):
 
     def test_starts_every_passive_domain_scanner_and_no_active_one(self):
         response = self.client.post(self.url("web:domain-quick-check"))
-        self.assertRedirects(response, self.url("web:domain-detail"))
+        # W-08: one website check groups the scans; the user lands on its result page.
+        check = WebsiteCheck.objects.get(user=self.alice)
+        self.assertRedirects(response, reverse("web:check-detail", args=[check.id]))
+        self.assertEqual(set(check.scans.all()), set(Scan.objects.filter(user=self.alice)))
+        self.assertEqual(check.source, WebsiteCheck.Source.MANUAL)
         started = set(Scan.objects.filter(user=self.alice).values_list("scanner", flat=True))
         expected = set(dom.passive_domain_scanners())
         self.assertEqual(started, expected)
@@ -205,7 +210,8 @@ class QuickCheckTests(DomainTestCase):
         count = Scan.objects.count()
         response = self.client.post(self.url("web:domain-quick-check"), follow=True)
         self.assertEqual(Scan.objects.count(), count)
-        self.assertContains(response, "started recently")
+        self.assertContains(response, "checked a few minutes ago")
+        self.assertEqual(WebsiteCheck.objects.count(), 1)
 
     def test_running_scans_are_not_started_again(self):
         self.client.post(self.url("web:domain-quick-check"))
@@ -218,8 +224,12 @@ class QuickCheckTests(DomainTestCase):
     def test_scans_are_listed_on_the_domain_page(self):
         self.client.post(self.url("web:domain-quick-check"))
         page = self.client.get(self.url("web:domain-detail"))
+        check = WebsiteCheck.objects.get(user=self.alice)
+        self.assertContains(page, "Checking your website")
+        self.assertContains(page, f"0 of {check.scans.count()} checks done")
+        self.assertContains(page, reverse("web:check-detail", args=[check.id]))
+        # The single checks are still listed under "Advanced".
         self.assertContains(page, scanners.get("http-headers").name)
-        self.assertContains(page, "Queued")
 
 
 class VerificationPanelTests(DomainTestCase):

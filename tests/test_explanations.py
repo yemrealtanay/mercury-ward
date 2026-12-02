@@ -11,6 +11,7 @@ from apps.scans.tasks import run_scan
 from explanations import loader
 from explanations.loader import REQUIRED_FIELDS, TEXT_FIELDS, get_explanation
 from scanners import (
+    admin_exposure,
     asset_discovery,
     cookie_flags,
     email_security,
@@ -36,6 +37,17 @@ from scanners.base import (
 from scanners import page_html
 from scanners.registry import scanners
 
+#: Plain texts use no abbreviations (two or more capital letters in a row).
+ABBREVIATION = re.compile(r"\b[A-Z]{2,}s?\b")
+#: Technical words a business owner should not meet in a plain text.
+PLAIN_JARGON = re.compile(
+    r"(?i)\b(headers?|json|https?|cookie flags?|flags?|encryption|encrypted|ciphers?|"
+    r"protocols?|(?:dns|txt|domain|mx) records?|tls|ssl|dns|spf|dkim|dmarc|mta-sts|hsts|csp|xss|url|"
+    r"ip address(?:es)?|httponly|samesite|plugins?|tags?|scripts? tags?|server tokens?)\b"
+)
+#: "cookie" is the one allowed term; where it first appears this follows it.
+COOKIE_EXPLANATION = "small file"
+
 SCANNER_MODULES = {
     "http-headers": http_headers,
     "email-security": email_security,
@@ -52,6 +64,7 @@ SCANNER_MODULES = {
     "privacy-notice": privacy_notice,
     "insecure-forms": insecure_forms,
     "privacy-names": privacy_names,
+    "admin-exposure": admin_exposure,
 }
 ALL_CODES = [code for module in SCANNER_MODULES.values() for code in module.FINDING_CODES]
 
@@ -235,6 +248,17 @@ def _emitted_privacy_names_codes():
             .findings}
 
 
+def _emitted_admin_exposure_codes():
+    from tests import test_scanner_admin_exposure as t
+
+    bodies = {"/wp-login.php": t.WP_LOGIN, "/administrator/": t.JOOMLA,
+              "/user/login": t.DRUPAL, "/admin/login/": t.DJANGO,
+              "/phpmyadmin/": t.PMA, "/cpanel": t.CPANEL, "/admin/": t.GENERIC}
+    probes = {p.path: p for p in admin_exposure.PROBES}
+    return {admin_exposure.classify(probes[path], 200, body).code
+            for path, body in bodies.items()}
+
+
 class FindingCodeTests(SimpleTestCase):
     def test_codes_are_unique_well_formed_and_prefixed_with_slug(self):
         self.assertEqual(len(ALL_CODES), len(set(ALL_CODES)))
@@ -261,6 +285,7 @@ class FindingCodeTests(SimpleTestCase):
             "privacy-notice": _emitted_privacy_notice_codes(),
             "insecure-forms": _emitted_insecure_forms_codes(),
             "privacy-names": _emitted_privacy_names_codes(),
+            "admin-exposure": _emitted_admin_exposure_codes(),
         }
         for slug, codes in emitted.items():
             self.assertNotIn("", codes, f"{slug} emitted a finding without a code")
@@ -281,7 +306,14 @@ class ExplanationLibraryTests(SimpleTestCase):
         for code in ALL_CODES:
             self.assertTrue(loader.has_explanation(code), f"missing explanation for {code}")
             entry = get_explanation(code)
-            self.assertEqual(set(entry), set(REQUIRED_FIELDS), code)
+            self.assertEqual(set(entry) - set(loader.OPTIONAL_FIELDS), set(REQUIRED_FIELDS), code)
+            if "checked" in entry:
+                checked = entry["checked"]
+                self.assertIsInstance(checked, str, code)
+                self.assertTrue(checked.strip(), f"{code}.checked is empty")
+                self.assertTrue(checked[0].islower(), f"{code}.checked must start lower case")
+                self.assertFalse(checked.rstrip().endswith("."), f"{code}.checked ends in '.'")
+                self.assertNotIn("@", checked, code)
             for name in TEXT_FIELDS:
                 self.assertIsInstance(entry[name], str, f"{code}.{name}")
                 self.assertTrue(entry[name].strip(), f"{code}.{name} is empty")
@@ -291,12 +323,55 @@ class ExplanationLibraryTests(SimpleTestCase):
             for url in refs:
                 self.assertTrue(url.startswith("https://"), f"{code}: bad reference {url}")
 
-    def test_plain_text_is_short(self):
-        """Business text: at most three sentences."""
+    def test_every_code_has_complete_plain_texts(self):
+        """``plain``: title, what it means, what to do; all filled in."""
+        self.assertTrue(ALL_CODES)
         for code in ALL_CODES:
             plain = get_explanation(code)["plain"]
-            sentences = [s for s in re.split(r"(?<=[.!?])\s+", plain.strip()) if s]
-            self.assertLessEqual(len(sentences), 3, code)
+            self.assertIsInstance(plain, dict, f"{code}.plain must be a mapping")
+            self.assertEqual(set(plain), set(loader.PLAIN_FIELDS), code)
+            for name in loader.PLAIN_FIELDS:
+                self.assertIsInstance(plain[name], str, f"{code}.plain.{name}")
+                self.assertTrue(plain[name].strip(), f"{code}.plain.{name} is empty")
+            # The fallback is never used for a real code.
+            self.assertNotEqual(loader.plain_texts(code), loader.PLAIN_PLACEHOLDER, code)
+
+    def test_plain_texts_are_short(self):
+        for code in ALL_CODES:
+            texts = loader.plain_texts(code)
+            words = texts["title"].split()
+            self.assertLessEqual(len(words), loader.PLAIN_TITLE_MAX_WORDS,
+                                 f"{code}.plain.title: {texts['title']}")
+            self.assertFalse(texts["title"].endswith("."), f"{code}.plain.title ends in '.'")
+            for name in ("what_it_means", "what_to_do"):
+                sentences = [s for s in re.split(r"(?<=[.!?])\s+", texts[name]) if s]
+                self.assertTrue(1 <= len(sentences) <= 2,
+                                f"{code}.plain.{name}: {len(sentences)} sentences")
+
+    def test_plain_texts_have_no_abbreviations_or_technical_terms(self):
+        for code in ALL_CODES:
+            for name, text in loader.plain_texts(code).items():
+                where = f"{code}.plain.{name}: {text}"
+                self.assertIsNone(ABBREVIATION.search(text), where)
+                self.assertIsNone(PLAIN_JARGON.search(text), where)
+
+    def test_plain_texts_explain_cookie_where_it_first_appears(self):
+        for code in ALL_CODES:
+            texts = loader.plain_texts(code)
+            self.assertNotRegex(texts["title"], r"(?i)cookie", f"{code}.plain.title")
+            text = " ".join(texts[name] for name in loader.PLAIN_FIELDS)
+            first = re.search(r"(?i)cookie", text)
+            if first:
+                self.assertIn(COOKIE_EXPLANATION, text[first.start():first.start() + 60],
+                              f"{code}: explain cookies where they first appear")
+
+    def test_plain_jargon_check_itself_works(self):
+        for bad in ("Turn on HSTS.", "Add an SPF record.", "Set the header.", "Send JSON.",
+                    "Use TLS 1.3.", "Set the cookie flag.", "Fix the DNS record."):
+            self.assertTrue(ABBREVIATION.search(bad) or PLAIN_JARGON.search(bad), bad)
+        for good in ("Tell your web developer: please use the secure connection.",
+                     "Turn on two-step sign-in.", "Ask your privacy adviser."):
+            self.assertFalse(ABBREVIATION.search(good) or PLAIN_JARGON.search(good), good)
 
     def test_yaml_has_no_orphan_codes(self):
         self.assertEqual(set(loader.all_codes()) - set(ALL_CODES), set())
@@ -305,7 +380,7 @@ class ExplanationLibraryTests(SimpleTestCase):
         for code in ("does-not-exist.unknown", "", None):
             entry = get_explanation(code)
             self.assertEqual(entry["title"], loader.PLACEHOLDER_TEXT)
-            self.assertEqual(entry["plain"], loader.PLACEHOLDER_TEXT)
+            self.assertEqual(entry["plain"], loader.PLAIN_PLACEHOLDER)
             self.assertEqual(entry["references"], [])
 
     def test_returned_entry_is_a_copy(self):

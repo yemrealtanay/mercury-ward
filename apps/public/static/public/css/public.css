@@ -2,7 +2,7 @@
    The look of Mercury Ward V1 (mercuryward.co.uk): dark, Iceberg pink, Poppins + Inter.
    The Content-Security-Policy allows no inline styles or scripts and no third-party fonts:
    every style lives here, the fonts are the self-hosted ones of the web interface, and the
-   page works without JavaScript. */
+   page works without JavaScript (public.js only adds the scroll reveal and the form guard). */
 
 @font-face { font-family: "Inter"; font-style: normal; font-weight: 400; font-display: swap;
   src: url("../../web/fonts/inter-latin-400-normal.woff2") format("woff2"); }
@@ -400,6 +400,34 @@ h2 em { font-style: normal; background: linear-gradient(90deg, #ff6bb5, var(--pi
 }
 .pub-draft strong { color: #ffe2b8; }
 
+/* Status pages (sent, started, confirm, link not valid): V1's thanks page. */
+.pub-main.pub-status {
+  max-width: 560px; padding: 0; text-align: center;
+  border: 0; background: none; box-shadow: none;
+  backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+.pub-status .mark {
+  width: 72px; height: 83px; margin: 0 auto 28px; display: block;
+  filter: drop-shadow(0 0 24px rgba(230,25,125,.55));
+}
+.pub-status h1 { margin: 0; font-size: clamp(28px, 6vw, 40px); line-height: 1.15; }
+.pub-status p { margin: 18px 0 0; }
+.pub-status .card {
+  margin-top: 32px; padding: 20px 22px; text-align: left;
+  border: 1px solid var(--line); border-radius: 16px; background: rgba(255,255,255,.03);
+}
+.pub-status .card ol { margin: 0; padding-left: 20px; color: var(--muted); }
+.pub-status .card li { margin: 0; }
+.pub-status .card li + li { margin-top: 8px; }
+.pub-status .card b { color: var(--text); font-weight: 600; }
+.pub-status .pub-alert { margin-top: 24px; text-align: left; }
+.pub-status .pub-form { margin-top: 32px; }
+.pub-main a.back {
+  display: inline-block; margin-top: 32px; color: var(--pink-hot);
+  text-decoration: none; font-weight: 600;
+}
+.pub-main a.back:hover { color: var(--pink-hot); text-decoration: underline; }
+
 /* ───────── Footer ───────── */
 footer { position: relative; overflow: hidden; isolation: isolate; padding: 120px 0 40px; border-top: 1px solid var(--line); }
 footer::before {
@@ -439,9 +467,16 @@ footer::before {
 .hero-inner > *:nth-child(6) { animation-delay: .5s; }
 @keyframes rise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
 
+/* Scroll reveal (V1). Only with public.js, which adds the "js" class. */
+.js .reveal { opacity: 0; transform: translateY(24px); transition: opacity .9s ease, transform .9s cubic-bezier(.2,.7,.2,1); }
+.js .reveal.in { opacity: 1; transform: none; }
+.js .reveal.d1 { transition-delay: 90ms; }
+.js .reveal.d2 { transition-delay: 180ms; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
   html { scroll-behavior: auto; }
+  .js .reveal { opacity: 1; transform: none; }
 }
 
 /* ───────── Responsive ───────── */

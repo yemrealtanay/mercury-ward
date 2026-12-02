@@ -7,8 +7,9 @@
   <meta name="theme-color" content="#060509">
   <title>{% block title %}Website check{% endblock %} · Mercury Ward</title>
   <meta name="description" content="Mercury Ward is a free, open-source data privacy and website security awareness initiative for the UK estate agency industry. Built by Iceberg Digital as part of Iceberg X.">
-  <link rel="icon" type="image/svg+xml" href="{% static 'web/img/mark.svg' %}">
+  <link rel="icon" type="image/svg+xml" href="{% static 'web/img/favicon.svg' %}">
   <link rel="stylesheet" href="{% static 'public/css/public.css' %}">
+  <script src="{% static 'public/js/public.js' %}" defer></script>
 </head>
 <body class="{% block body_class %}pub-page{% endblock %}">
   {# Reusable symbols. No inline styles (CSP): hidden through the pub-defs class. #}
@@ -48,7 +49,7 @@
   {% block page %}
   <div class="pub-shell">
     <div class="hero-bg" aria-hidden="true"><div class="base"></div><div class="grain"></div></div>
-    <main id="main" class="pub-main">
+    <main id="main" class="pub-main{% block main_class %}{% endblock %}">
       {% block content %}{% endblock %}
     </main>
   </div>
@@ -56,7 +57,7 @@
 
   <footer id="built-by">
     <div class="wrap">
-      <div class="builtby">
+      <div class="builtby reveal">
         <div class="label">Designed &amp; built by</div>
         <div class="iceberg-lockup" aria-label="Iceberg Digital, elevating human potential">
           <svg aria-hidden="true"><use href="#iceberg-peak"/></svg>

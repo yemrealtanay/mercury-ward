@@ -15,9 +15,10 @@ Rules, the same as for one scan:
   whole scanner; a scan that had not finished when the group was reported
   (time limit) adds one skipped entry as well. Nothing that did not run is
   shown as clean;
-* the business report keeps its rules: library texts only, no evidence,
-  location, description, code or check name, and skipped checks only as
-  plain reasons (:func:`reports.business.skip_reasons`);
+* the business report keeps its rules: the library's plain texts only, no
+  location, evidence values, description, code or check name, cookies only
+  as counts (:func:`reports.business.cookie_summary`), and skipped checks
+  only as plain reasons (:func:`reports.business.skip_reasons`);
 * the technical report redacts titles, locations, descriptions, evidence,
   check names, reasons and errors with ``scanners.redact``;
 * the summary is rule-based (``explanations/summary.yaml``), no AI. There is
@@ -215,7 +216,7 @@ def build_business_context(scans: Iterable[Scan],
     if audience not in business.AUDIENCES:
         raise ValueError(f"Unknown audience {audience!r}; expected one of {business.AUDIENCES}.")
     items = group(scans)
-    # Only code and severity reach the business helpers: no scanner text.
+    # Only code and severity reach the business helpers.
     findings = business.sort_findings(
         business.finding_context({"code": i["code"], "severity": i["severity"]})
         for i in _finding_items(items))
@@ -239,6 +240,7 @@ def build_business_context(scans: Iterable[Scan],
         "coverage_reported": bool(coverage["checks_run"] or coverage["checks_skipped"]),
         "disclaimer": business.DISCLAIMER,
         "summary": {"text": summary["text"], "changes": None},
+        "cookies": business.cookie_summary(_succeeded(items)),
     }
 
 

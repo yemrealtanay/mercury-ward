@@ -8,13 +8,17 @@ were skipped) and the "automated check, not a penetration test" notice.
 
 Rules this module keeps:
 
-* **Texts come from** ``explanations/findings.yaml`` (``business_*``,
-  ``priority``, ``who_fixes``) keyed by the finding code, never from AI. An
-  unknown code gets a safe, general text.
-* **No technical detail.** Evidence, locations, descriptions, finding codes,
-  scanner titles and check names are never put into the context, so the
-  template cannot show them. Skipped checks appear only as a count plus a
-  plain reason chosen from a fixed list (:data:`SKIP_REASONS`).
+* **Texts come from** ``explanations/findings.yaml`` (the ``plain`` mapping:
+  title, what it means, what to do; plus ``priority`` and ``who_fixes``)
+  keyed by the finding code, never from AI. An unknown code gets a safe,
+  general text.
+* **No technical detail.** Evidence values, descriptions, addresses, finding
+  codes, scanner titles and check names are never put into the context, so
+  the template cannot show them (the "what we checked" line of
+  :mod:`reports.evidence` is in the technical report only). Skipped checks
+  appear only as a count plus a plain reason chosen from a fixed list
+  (:data:`SKIP_REASONS`). Cookies appear only as counts
+  (:func:`cookie_summary`), never by name.
 * **The target is masked** with ``redact_text`` exactly as in the technical
   report.
 * **Not sector-specific.** ``audience`` is a hook for sector wording in V2;
@@ -30,7 +34,7 @@ from typing import Any, Dict, Iterable, List
 from django.template import Context, Engine
 
 from apps.scans.api import serialize_scan
-from explanations.loader import BUSINESS_PLACEHOLDER, PRIORITIES, get_explanation
+from explanations.loader import BUSINESS_PLACEHOLDER, PRIORITIES, get_explanation, plain_texts
 
 from .technical import SEVERITY_ORDER, _target, _when
 
@@ -148,6 +152,19 @@ SKIP_REASONS = (
 )
 SKIP_REASON_FALLBACK = "Some checks could not be carried out."
 
+#: The scanner whose page load counts the cookies set before any choice.
+COOKIE_SCANNER = "privacy-trackers"
+COOKIE_INTRO = "Cookies are small files a website saves in a visitor's browser."
+COOKIE_WHAT_TO_DO = (
+    "Cookies your website needs to work are fine. Ask your web developer to make sure "
+    "the others are only set after a visitor clicks Accept."
+)
+#: Tracker categories counted in the cookie summary, with their plain purpose.
+COOKIE_PURPOSES = (
+    ("advertising", "used for advertising"),
+    ("analytics", "used to count visits"),
+)
+
 # Own engine, as in the technical report: no dependency on settings.TEMPLATES,
 # always autoescaped.
 _ENGINE = Engine(dirs=[str(TEMPLATE_DIR)], autoescape=True, debug=False)
@@ -187,7 +204,54 @@ def build_context(scan, audience: str = DEFAULT_AUDIENCE) -> Dict[str, Any]:
         "coverage_reported": bool(checks_run or checks_skipped),
         "disclaimer": DISCLAIMER,
         "summary": _summary(scan, audience),
+        "cookies": cookie_summary([scan]),
     }
+
+
+def cookie_summary(scans: Iterable[Any]) -> Dict[str, Any] | None:
+    """Plain cookie counts from the tracker check, or ``None``.
+
+    Reads only counts from the metadata of succeeded ``privacy-trackers``
+    scans: how many cookies were set before any consent choice, and how many
+    of them belong to an advertising or statistics tool in the tracker list.
+    Cookie names, domains and vendors are never returned (they stay in the
+    technical report and the scan data). ``None`` when that check did not run or
+    saw no cookies (nothing is claimed then).
+    """
+    from apps.scans.models import Scan
+
+    total, seen = 0, False
+    per_purpose = {category: 0 for category, _ in COOKIE_PURPOSES}
+    for scan in scans:
+        if scan.scanner != COOKIE_SCANNER or scan.status != Scan.Status.SUCCEEDED:
+            continue
+        metadata = scan.metadata if isinstance(scan.metadata, dict) else {}
+        count = metadata.get("cookie_count")
+        if isinstance(count, bool) or not isinstance(count, int) or count < 0:
+            continue
+        seen = True
+        total += count
+        categories = {t.get("vendor"): t.get("category")
+                      for t in metadata.get("detected_trackers") or [] if isinstance(t, dict)}
+        for cookie in metadata.get("cookies") or []:
+            if not isinstance(cookie, dict) or not cookie.get("tracker"):
+                continue
+            category = categories.get(cookie["tracker"])
+            if category in per_purpose:
+                per_purpose[category] += 1
+    if not seen or total == 0:
+        return None
+    sentences = [COOKIE_INTRO,
+                 f"Your website sets {total} cookie{'s' if total != 1 else ''} "
+                 "before visitors agree to them."]
+    for category, purpose in COOKIE_PURPOSES:
+        n = min(per_purpose[category], total)
+        if n:
+            verb = "is" if n == 1 else "are"
+            sentences.append(f"{n} of them {verb} {purpose}." if total > 1
+                             else f"It {verb} {purpose}.")
+    return {"total": total, **{category: per_purpose[category] for category, _ in COOKIE_PURPOSES},
+            "text": " ".join(sentences), "what_to_do": COOKIE_WHAT_TO_DO}
 
 
 def _summary(scan, audience: str) -> Dict[str, Any]:
@@ -256,21 +320,24 @@ def finding_context(item: Dict[str, Any]) -> Dict[str, Any]:
     """Template row for one finding of the business report.
 
     ``item`` is one element of ``serialize_scan(scan)["findings"]`` (only
-    ``code`` and ``severity`` are read). Only library texts and the severity;
-    nothing the scanner wrote (no evidence, location or description).
-    Ownership is not checked here: that is the caller's job.
+    ``code`` and ``severity`` are read). Only the library's plain texts
+    (``title``, ``impact`` = what it means, ``what_to_do``), the priority and
+    who can fix it. Nothing the scanner wrote (no location, evidence values or
+    description). Ownership is not checked here: that is the caller's job.
     """
     explanation = get_explanation(item["code"])
     severity = item["severity"] if item["severity"] in SEVERITY_ORDER else "info"
     texts = {
-        name: str(explanation.get(name) or BUSINESS_PLACEHOLDER[name]).strip()
+        name: " ".join(str(explanation.get(name) or BUSINESS_PLACEHOLDER[name]).split())
         for name in BUSINESS_PLACEHOLDER
     }
+    plain = plain_texts(item["code"])
     priority = effective_priority(texts["priority"], severity)
     return {
         "severity": severity,
-        "title": texts["business_title"],
-        "impact": texts["business_impact"],
+        "title": plain["title"],
+        "impact": plain["what_it_means"],
+        "what_to_do": plain["what_to_do"],
         "priority": priority,
         "priority_label": PRIORITY_LABELS[priority],
         "who_fixes": texts["who_fixes"],
@@ -288,8 +355,9 @@ def _todo(findings: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         if f["title"] in seen:
             continue
         seen.add(f["title"])
-        items.append({"title": f["title"], "priority": f["priority"],
-                      "priority_label": f["priority_label"], "who_fixes": f["who_fixes"]})
+        items.append({"title": f["title"], "what_to_do": f["what_to_do"],
+                      "priority": f["priority"], "priority_label": f["priority_label"],
+                      "who_fixes": f["who_fixes"]})
     return items
 
 
