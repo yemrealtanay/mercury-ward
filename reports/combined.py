@@ -129,6 +129,13 @@ def _finding_items(scans: List[Scan]) -> List[Dict[str, Any]]:
     return items
 
 
+def _split(scans: List[Scan]):
+    """``(active, marked)`` finding items; marked = codes the group's user marked "not applicable"."""
+    from apps.scans.feedback import codes_for_scans
+
+    return business.split_not_applicable(_finding_items(scans), codes_for_scans(scans))
+
+
 def _target_value(scans: List[Scan]) -> str:
     return redact_text(str(scans[0].target.value or ""))
 
@@ -165,9 +172,10 @@ def build_summary(scans: Iterable[Scan]) -> Dict[str, Any]:
     ``changes_since_last`` is always ``None``.
     """
     items = group(scans)
+    active, _marked = _split(items)
     findings = business.sort_findings(
         business.finding_context({"code": i["code"], "severity": i["severity"]})
-        for i in _finding_items(items))
+        for i in active)
     light = business.traffic_light(f["severity"] for f in findings)
     counts = _counts(f["severity"] for f in findings)
     top_actions = business._todo(findings)[:3]
@@ -216,10 +224,11 @@ def build_business_context(scans: Iterable[Scan],
     if audience not in business.AUDIENCES:
         raise ValueError(f"Unknown audience {audience!r}; expected one of {business.AUDIENCES}.")
     items = group(scans)
+    active, marked = _split(items)
     # Only code and severity reach the business helpers.
     findings = business.sort_findings(
         business.finding_context({"code": i["code"], "severity": i["severity"]})
-        for i in _finding_items(items))
+        for i in active)
     light = business.traffic_light(f["severity"] for f in findings)
     coverage = combined_coverage(items)
     summary = build_summary(items)
@@ -232,6 +241,9 @@ def build_business_context(scans: Iterable[Scan],
         "light_info": business.LIGHTS[light],
         "green_caveat": business.GREEN_CAVEAT,
         "findings": findings,
+        "not_applicable": business.not_applicable_rows(marked),
+        "not_applicable_heading": business.NOT_APPLICABLE_HEADING,
+        "not_applicable_note": business.NOT_APPLICABLE_NOTE,
         "todo": business._todo(findings),
         "send_technical": business.SEND_TECHNICAL,
         "checks_run_count": len(coverage["checks_run"]),
@@ -242,6 +254,49 @@ def build_business_context(scans: Iterable[Scan],
         "summary": {"text": summary["text"], "changes": None},
         "cookies": business.cookie_summary(_succeeded(items)),
     }
+
+
+def finding_rows(scans: Iterable[Scan]) -> Dict[str, List[Dict[str, Any]]]:
+    """Plain rows for the result page, one per plain title, with the finding codes.
+
+    ``{"findings": [...], "not_applicable": [...]}``. Each finding row is
+    :func:`reports.business.finding_context` (of its most urgent finding)
+    plus ``codes`` (sorted), ``count`` and ``finding_id`` (one finding of the
+    row, the handle the page posts to mark or undo it), in priority order;
+    each not-applicable row is ``{"codes", "title", "count", "finding_id"}``.
+    Two scanners can report the same problem under different codes with the
+    same plain title (for example an expired certificate), so a row can hold
+    several codes. The codes are for the server only (the page never shows
+    them). No note, location or scanner text.
+    """
+    items = group(scans)
+    active, marked = _split(items)
+    rows: Dict[str, Dict[str, Any]] = {}
+    for item in business.sort_findings(
+            {**business.finding_context({"code": i["code"], "severity": i["severity"]}),
+             "_code": i["code"] or "", "_id": i.get("id")} for i in active):
+        row = rows.get(item["title"])
+        if row is None:  # first seen = most urgent (sorted above)
+            row = rows[item["title"]] = {**item, "finding_id": item["_id"], "codes": set(),
+                                         "count": 0}
+        row["codes"].add(item["_code"])
+        row["count"] += 1
+    findings = []
+    for row in rows.values():
+        row.pop("_code", None)
+        row.pop("_id", None)
+        findings.append({**row, "codes": sorted(c for c in row["codes"] if c)})
+    not_applicable: Dict[str, Dict[str, Any]] = {}
+    for item in marked:
+        title = business.plain_texts(item["code"])["title"]
+        entry = not_applicable.setdefault(title, {"title": title, "finding_id": item.get("id"),
+                                                  "codes": set(), "count": 0})
+        entry["codes"].add(item["code"])
+        entry["count"] += 1
+    return {"findings": findings,
+            "not_applicable": [{**row, "codes": sorted(row["codes"])}
+                               for row in sorted(not_applicable.values(),
+                                                 key=lambda r: r["title"])]}
 
 
 def render_business_html(scans: Iterable[Scan]) -> str:
@@ -259,8 +314,9 @@ def _scanner_name(slug: str) -> str:
 
 def build_technical_context(scans: Iterable[Scan]) -> Dict[str, Any]:
     items = group(scans)
+    active, marked = _split(items)
     rows = []
-    for item in _finding_items(items):
+    for item in active:
         row = technical.finding_context(item)
         row["scanner"] = _scanner_name(item["scanner"])
         rows.append(row)
@@ -299,6 +355,8 @@ def build_technical_context(scans: Iterable[Scan]) -> Dict[str, Any]:
                     for s in technical.SEVERITY_ORDER],
         "total_findings": len(rows),
         "findings": rows,
+        "not_applicable": technical.not_applicable_rows(marked),
+        "not_applicable_heading": business.NOT_APPLICABLE_HEADING,
         "checks_run": checks_run,
         "checks_skipped": checks_skipped,
         "coverage_reported": bool(checks_run or checks_skipped),

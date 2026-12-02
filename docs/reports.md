@@ -53,6 +53,20 @@ functions and will be removed later.
 | Business (S3-01) | business owners | UK English, plain | `explanations/findings.yaml` (`plain`, `priority`, `who_fixes`) |
 | Summary (S3-04) | both reports, CLI JSON, later e-mail and web | UK English, plain | `explanations/summary.yaml` |
 
+### Marked as not applicable by the user
+
+A logged-in owner can mark a finding on their result page as "not
+applicable", with an optional plain-text note (at most 500 characters), and
+undo it (`apps.scans.models.FindingFeedback`, one row per user, target and
+finding code; `apps.scans.feedback`). In every later report of the same user
+and target (business, technical, single and combined, and the summary) the
+finding is not deleted: it moves to its own section "Marked as not
+applicable by the user" and is left out of the traffic light, the counts,
+the to-do lists and the changes. The note is never in a report, an e-mail or
+the admin: only the user who wrote it sees it, on their result page. The
+admin shows only how often each finding code was marked. Scans without a
+user (the public check) never have marks.
+
 ### Plain texts
 
 Every finding code has a `plain` mapping in `explanations/findings.yaml` that

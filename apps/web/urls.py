@@ -36,6 +36,10 @@ urlpatterns = [
     # W-08: website checks (one result for the scans of a quick check / monitoring run)
     path("results/", views_checks.check_list, name="checks"),
     path("results/<uuid:check_id>/", views_checks.check_detail, name="check-detail"),
+    path("results/<uuid:check_id>/not-applicable/", views_checks.check_mark_not_applicable,
+         name="check-mark-not-applicable"),
+    path("results/<uuid:check_id>/not-applicable/undo/", views_checks.check_unmark_not_applicable,
+         name="check-unmark-not-applicable"),
     path("results/<uuid:check_id>/reports/<slug:kind>/", views_checks.check_report_html,
          name="check-report-html"),
     path("results/<uuid:check_id>/reports/<slug:kind>/pdf/", views_checks.check_pdf_download,

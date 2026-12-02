@@ -54,9 +54,34 @@ def render_technical_html(scan) -> str:
     return template.render(Context(build_context(scan)))
 
 
+def not_applicable_rows(items) -> List[Dict[str, Any]]:
+    """Findings the user marked "not applicable": one row per code, library title only.
+
+    Never the user's note, a location or evidence.
+    """
+    rows: Dict[str, Dict[str, Any]] = {}
+    for item in items:
+        code = item.get("code") or ""
+        severity = item.get("severity") if item.get("severity") in SEVERITY_ORDER else "info"
+        row = rows.get(code)
+        if row is None:
+            rows[code] = {"code": code, "title": get_explanation(code)["title"],
+                          "severity": severity, "count": 1}
+            continue
+        row["count"] += 1
+        if SEVERITY_ORDER.index(severity) < SEVERITY_ORDER.index(row["severity"]):
+            row["severity"] = severity
+    return sorted(rows.values(), key=lambda r: (SEVERITY_ORDER.index(r["severity"]), r["code"]))
+
+
 def build_context(scan) -> Dict[str, Any]:
+    from apps.scans.feedback import codes_for_scan
+
+    from .business import NOT_APPLICABLE_HEADING, split_not_applicable
+
     data = serialize_scan(scan)
-    findings = [finding_context(item) for item in data["findings"]]
+    active, marked = split_not_applicable(data["findings"], codes_for_scan(scan))
+    findings = [finding_context(item) for item in active]
     counts = {severity: 0 for severity in SEVERITY_ORDER}
     for finding in findings:
         if finding["severity"] in counts:
@@ -79,6 +104,8 @@ def build_context(scan) -> Dict[str, Any]:
         ],
         "total_findings": len(findings),
         "findings": findings,
+        "not_applicable": not_applicable_rows(marked),
+        "not_applicable_heading": NOT_APPLICABLE_HEADING,
         "checks_run": [redact_text(str(check)) for check in coverage.get("checks_run") or []],
         "checks_skipped": [skipped_context(item) for item in coverage.get("checks_skipped") or []],
         "coverage_reported": bool(coverage.get("checks_run") or coverage.get("checks_skipped")),
