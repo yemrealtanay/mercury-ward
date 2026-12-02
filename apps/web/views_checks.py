@@ -26,6 +26,8 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
 from apps.core import ratelimit
+from apps.scans import feedback
+from apps.scans.models import FindingFeedback
 from reports import REPORT_KINDS, ReportNotReady, render_combined_report
 
 from . import checks as website_checks
@@ -89,6 +91,7 @@ def check_list(request):
 def check_detail(request, check_id):
     check = _owned_check(request, check_id)
     res = website_checks.result(check)
+    _add_own_notes(request.user, check, res.not_applicable)
     reports = website_checks.report_rows(check, res)
     pdf_pending = any(r["pdf_status"] == CheckReportFile.Status.PENDING for r in reports)
     has_domain_page = Domain.objects.filter(user=request.user, hostname=check.hostname).exists()
@@ -102,6 +105,70 @@ def check_detail(request, check_id):
         "refresh_seconds": (REFRESH_SECONDS if (not res.progress.finished or pdf_pending)
                             else None),
     })
+
+
+def _add_own_notes(user, check: WebsiteCheck, rows) -> None:
+    """Put the user's own note on each not-applicable row (only the owner sees this page)."""
+    target = website_checks.check_target(check)
+    if target is None or not rows:
+        return
+    notes = dict(FindingFeedback.objects.filter(user=user, target=target)
+                 .exclude(note="").values_list("code", "note"))
+    for row in rows:
+        row["note"] = next((notes[c] for c in row["codes"] if c in notes), "")
+
+
+def _feedback_scope(request, check_id):
+    """``(check, target, codes)`` for a mark/undo POST, or 404.
+
+    The form posts ``finding`` = the id of one finding of the row. Only the
+    owner of the check may change marks, only for a finding of the check's
+    own succeeded scans, and the check's scans must all be the user's and of
+    one target. The mark covers every code of the check whose plain title is
+    the same as that finding's (the row on the page).
+    """
+    check = _owned_check(request, check_id)
+    target = website_checks.check_target(check)
+    if target is None or check.scans.exclude(user=request.user).exists():
+        raise Http404("This result cannot be changed.")
+    try:
+        finding_id = int(request.POST.get("finding", ""))
+    except ValueError:
+        raise Http404("Unknown finding.") from None
+    codes = website_checks.row_codes(check, finding_id)
+    if not codes:
+        raise Http404("Unknown finding.")
+    return check, target, codes
+
+
+@require_POST
+@login_required
+def check_mark_not_applicable(request, check_id):
+    """Mark a finding (all its codes in the row) as not applicable, with an optional note."""
+    check, target, codes = _feedback_scope(request, check_id)
+    back = reverse("web:check-detail", args=[check.id]) + "#not-applicable"
+    try:
+        note = feedback.clean_note(request.POST.get("note", ""))
+    except ValueError:
+        messages.error(request, f"The note can be at most {feedback.FEEDBACK_NOTE_MAX_CHARS} "
+                                "characters.")
+        return redirect(reverse("web:check-detail", args=[check.id]))
+    for code in codes:
+        feedback.mark(request.user, target, code, note)
+    messages.success(request, "Marked as not applicable. It no longer counts in the overall "
+                              "status. You can undo this below.")
+    return redirect(back)
+
+
+@require_POST
+@login_required
+def check_unmark_not_applicable(request, check_id):
+    """Undo the mark: the finding counts again."""
+    check, target, codes = _feedback_scope(request, check_id)
+    for code in codes:
+        feedback.unmark(request.user, target, code)
+    messages.success(request, "The finding counts again.")
+    return redirect(reverse("web:check-detail", args=[check.id]))
 
 
 @never_cache

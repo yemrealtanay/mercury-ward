@@ -1,6 +1,20 @@
 from django.contrib import admin
+from django.core.exceptions import PermissionDenied
+from django.db.models import Count
+from django.template.response import TemplateResponse
+from django.urls import path
 
-from .models import AuditLog, DiscoveredAsset, DomainVerification, Finding, Scan, Target
+from explanations.loader import get_explanation
+
+from .models import (
+    AuditLog,
+    DiscoveredAsset,
+    DomainVerification,
+    Finding,
+    FindingFeedback,
+    Scan,
+    Target,
+)
 
 
 class FindingInline(admin.TabularInline):
@@ -107,3 +121,43 @@ class AuditLogAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+
+@admin.register(FindingFeedback)
+class FindingFeedbackAdmin(admin.ModelAdmin):
+    """Which finding codes users mark "not applicable" most often: counts only.
+
+    Staff do not see other users' findings or report content, so this page
+    shows one row per finding code with a count, and nothing else: no user,
+    no website, no note, no single mark. Only the list page exists (no detail,
+    add, change, delete or history pages), and it is read-only.
+    """
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def get_urls(self):
+        info = self.opts.app_label, self.opts.model_name
+        return [path("", self.admin_site.admin_view(self.changelist_view),
+                     name="%s_%s_changelist" % info)]
+
+    def changelist_view(self, request, extra_context=None):
+        if not self.has_view_or_change_permission(request):
+            raise PermissionDenied
+        rows = (FindingFeedback.objects.values("code").annotate(marks=Count("id"))
+                .order_by("-marks", "code"))
+        context = {
+            **self.admin_site.each_context(request),
+            "opts": self.opts,
+            "title": "Findings most often marked as not applicable",
+            "rows": [{"code": r["code"], "title": get_explanation(r["code"])["title"],
+                      "marks": r["marks"]} for r in rows],
+        }
+        return TemplateResponse(request, "admin/scans/findingfeedback/code_counts.html",
+                                context)

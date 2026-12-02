@@ -409,3 +409,46 @@ class DiscoveredAsset(models.Model):
 
     def __str__(self) -> str:  # pragma: no cover - trivial
         return f"{self.hostname} ({self.source})"
+
+
+#: The longest note a user may add when marking a finding (plain text).
+FEEDBACK_NOTE_MAX_CHARS = 500
+
+
+class FindingFeedback(models.Model):
+    """A user's mark "not applicable" on one finding code of one target.
+
+    One row per (user, target, code); removing the mark deletes the row. In
+    later reports of the same user and target the finding is not deleted: it
+    is listed in its own section and left out of the traffic light, counts and
+    to-do lists (``apps.scans.feedback``). The note is plain text, shown only
+    to the user who wrote it (never in reports, e-mails or the admin).
+    """
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="finding_feedback",
+    )
+    target = models.ForeignKey(
+        Target,
+        on_delete=models.CASCADE,
+        related_name="finding_feedback",
+    )
+    code = models.CharField("finding code", max_length=100)
+    note = models.TextField(blank=True, max_length=FEEDBACK_NOTE_MAX_CHARS)
+    created_at = models.DateTimeField("marked on", auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        verbose_name = "finding marked as not applicable"
+        verbose_name_plural = "findings marked as not applicable"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "target", "code"],
+                name="uniq_finding_feedback_user_target_code",
+            ),
+        ]
+
+    def __str__(self) -> str:  # pragma: no cover - trivial
+        return f"{self.code} (not applicable)"

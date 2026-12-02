@@ -39,6 +39,9 @@ Rules this module keeps:
   earlier *succeeded* scan. A scan without a user is never compared.
 * **Codes** are returned only if they are in the explanation library, so a
   stray code string from the database cannot reach a report through here.
+* **Findings the scan's user marked "not applicable"** for this target
+  (:mod:`apps.scans.feedback`) are left out of the light, the counts, the
+  top actions and the changes.
 """
 
 from __future__ import annotations
@@ -188,7 +191,10 @@ def build_summary(scan, audience: str = DEFAULT_AUDIENCE) -> Dict[str, Any]:
     """The rule-based summary of ``scan`` (see the module docstring)."""
     if audience not in AUDIENCES:
         raise ValueError(f"Unknown audience {audience!r}; expected one of {AUDIENCES}.")
-    findings = list(scan.findings.all())
+    from apps.scans.feedback import codes_for_scan
+
+    not_applicable = codes_for_scan(scan)
+    findings = [f for f in scan.findings.all() if f.code not in not_applicable]
     business = sort_findings(_business_finding(_row(f)) for f in findings)
     light = traffic_light(f["severity"] for f in business)
     counts = _counts(f["severity"] for f in business)
@@ -254,8 +260,12 @@ def changes_since_last(scan) -> Optional[Dict[str, Any]]:
     previous = previous_scan(scan)
     if previous is None:
         return None
-    current_keys = _keys(scan.findings.all())
-    previous_keys = _keys(previous.findings.all())
+    from apps.scans.feedback import codes_for_scan
+
+    # Marked "not applicable" codes are left out on both sides.
+    not_applicable = codes_for_scan(scan)
+    current_keys = _keys(f for f in scan.findings.all() if f.code not in not_applicable)
+    previous_keys = _keys(f for f in previous.findings.all() if f.code not in not_applicable)
     return {
         "previous_scan_date": _date(previous.started_at or previous.created_at),
         "new": _items(current_keys, set(current_keys) - set(previous_keys)),

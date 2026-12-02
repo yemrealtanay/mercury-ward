@@ -132,6 +132,14 @@
   {% endfor %}
 </section>
 
+{% if not_applicable %}
+<section>
+  <h2>{{ not_applicable_heading }}</h2>
+  <p>{{ not_applicable_note }}</p>
+  <ul>{% for item in not_applicable %}<li>{{ item.title }}{% if item.count > 1 %} ({{ item.count }} places){% endif %}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+
 <section>
   <h2>What to do next</h2>
   {% if todo %}

@@ -12,7 +12,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
-from apps.scans.models import Scan
+from apps.scans.models import Finding, Scan
 from reports import REPORT_KINDS, ReportNotReady
 from reports import combined as combined_report
 
@@ -91,6 +91,8 @@ class Result:
     green_caveat: str = ""
     todo: List[Dict[str, Any]] = field(default_factory=list)
     findings: List[Dict[str, Any]] = field(default_factory=list)
+    #: Rows the owner marked "not applicable" ({"codes", "title", "count"}).
+    not_applicable: List[Dict[str, Any]] = field(default_factory=list)
     skip_reasons: List[Dict[str, Any]] = field(default_factory=list)
     checks_run_count: int = 0
     disclaimer: str = ""
@@ -98,18 +100,6 @@ class Result:
     @property
     def reportable(self) -> bool:
         return self.progress.finished and self.progress.succeeded > 0
-
-
-def _dedupe(findings: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """One row per finding title (already in priority order), with a count."""
-    rows: Dict[str, Dict[str, Any]] = {}
-    for item in findings:
-        row = rows.get(item["title"])
-        if row is None:
-            rows[item["title"]] = {**item, "count": 1}
-        else:
-            row["count"] += 1
-    return list(rows.values())
 
 
 def result(check: WebsiteCheck, *, with_findings: bool = True) -> Result:
@@ -120,7 +110,9 @@ def result(check: WebsiteCheck, *, with_findings: bool = True) -> Result:
     try:
         if with_findings:
             ctx = combined_report.build_business_context(scans)
-            res.findings = _dedupe(ctx["findings"])
+            rows = combined_report.finding_rows(scans)
+            res.findings = rows["findings"]
+            res.not_applicable = rows["not_applicable"]
             res.todo = ctx["todo"][:3]
             res.skip_reasons = ctx["skip_reasons"]
             res.checks_run_count = ctx["checks_run_count"]
@@ -139,6 +131,31 @@ def result(check: WebsiteCheck, *, with_findings: bool = True) -> Result:
     res.headline = info["headline"]
     res.sentence = info["sentence"]
     return res
+
+
+def row_codes(check: WebsiteCheck, finding_id: int) -> List[str]:
+    """The codes of the result-page row that holds finding ``finding_id``.
+
+    Empty unless the finding belongs to one of the check's succeeded scans
+    and has a code. A row is one plain title, so this is every code of the
+    check's findings with the same plain title as that finding.
+    """
+    from explanations.loader import plain_texts
+
+    findings = Finding.objects.filter(
+        scan__in=check.scans.filter(status=Scan.Status.SUCCEEDED)).exclude(code="")
+    found = findings.filter(pk=finding_id).values_list("code", flat=True).first()
+    if not found:
+        return []
+    title = plain_texts(found)["title"]
+    return sorted({code for code in findings.values_list("code", flat=True).distinct()
+                   if plain_texts(code)["title"] == title})
+
+
+def check_target(check: WebsiteCheck):
+    """The one ``Target`` of the check's scans, or ``None`` (no scans / mixed targets)."""
+    targets = {scan.target_id: scan.target for scan in scans_of(check)}
+    return next(iter(targets.values())) if len(targets) == 1 else None
 
 
 def report_rows(check: WebsiteCheck, res: Result) -> List[Dict[str, Any]]:

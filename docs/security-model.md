@@ -417,6 +417,7 @@ is stricter than the logged-in interface:
   `PUBLIC_LEAD_RETENTION_DAYS` (365); run by the W-05 maintenance, which also
   sends result e-mails that were not sent (after the 30-minute time limit).
 - `/privacy/` is a **draft** until Iceberg's legal review.
+- **No "not applicable" marks.** The public check has no way to mark a finding as not applicable (its scans have no user); only a logged-in owner can do that on their own result page.
 
 ## Continuous monitoring (W-06) — Done
 
