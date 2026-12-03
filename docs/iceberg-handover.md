@@ -5,7 +5,9 @@ done. The step-by-step guide for the hosting part is
 [docs/deploy-railway.md](deploy-railway.md); this list links to it and adds the
 legal and decision items that are not part of the deployment itself.
 
-Status: Mercury Ward runs on Railway and is live at `https://www.mercuryward.co.uk`.
+Status: Mercury Ward runs on Railway and is live at `https://app.mercuryward.co.uk`
+(the main address, decided by the mentor; `www.mercuryward.co.uk` is redirected
+to it by DNS, see section 3).
 The repository Iceberg deploys is `yemrealtanay/mercury-ward`. Our team pushes
 its tested `main` there as `develop`; Iceberg moves `develop` to `main`.
 
@@ -50,6 +52,9 @@ Secrets are entered as **sealed** variables and never committed.
 
 - [ ] **CNAME** and **TXT** records for the live domain as Railway shows them
   ([Step 7](deploy-railway.md#step-7--domain-appmercurywardcouk)). — *Who: Iceberg*
+- [ ] `www.mercuryward.co.uk` is redirected to `app.mercuryward.co.uk` by DNS
+  (at the DNS provider); the app itself answers only on `app.mercuryward.co.uk`.
+  — *Who: Iceberg*
 
 ## 4. Legal review
 

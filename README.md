@@ -18,7 +18,7 @@
 </p>
 
 <p align="center">
-  <a href="https://www.mercuryward.co.uk/check/">Try the free check</a> ·
+  <a href="https://app.mercuryward.co.uk/check/">Try the free check</a> ·
   <a href="#quick-start">Run it locally</a> ·
   <a href="docs/security-model.md">Security model</a> ·
   <a href="#contributing">Contribute</a>

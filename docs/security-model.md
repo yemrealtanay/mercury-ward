@@ -373,6 +373,10 @@ before the migrations, so an unsafe configuration never goes live.
 `/healthz` is answered by `HealthzMiddleware` before the host check (Railway
 probes from `healthcheck.railway.app`) but still gets every security header.
 Static files are served by WhiteNoise in production only.
+Every e-mail sent through SendGrid (`apps/core/sendgrid.py`) switches click,
+open and subscription tracking off in the message itself, so links (including
+one-time confirmation links) are not rewritten through sendgrid.net and no
+tracking pixel is added, whatever the SendGrid account settings are.
 
 ## Public check without an account (apps/public)
 
