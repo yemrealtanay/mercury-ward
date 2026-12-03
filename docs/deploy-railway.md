@@ -46,7 +46,7 @@ You need:
 - the SendGrid API key and the verified sender address that V1 already uses
   (`SENDGRID_API_KEY`, `MAIL_FROM`);
 - access to the DNS of `mercuryward.co.uk` (to add two records for
-  `www.mercuryward.co.uk`);
+  `app.mercuryward.co.uk`);
 - about one hour, and a time when a short interruption of V1 is acceptable.
 
 ## Important things Railway's documentation says
@@ -58,7 +58,7 @@ You need:
 | Pre-deploy command | runs "between building and deploying"; "If your command fails, it will not be retried and the deployment will not proceed." | Database updates run there. If something is wrong (for example a missing variable), the new version does not start and the running one stays. |
 | E-mail | "SMTP is only available on the Pro plan and above." Free, Trial and Hobby plans "must use transactional email services with HTTPS APIs". | Mercury Ward sends e-mail through SendGrid's HTTPS API, like V1. |
 | Client address | The edge sets `X-Real-IP` "for identifying client's remote IP" and `X-Forwarded-Proto` ("always indicates `https`"). `X-Forwarded-For` is not mentioned. | Step 10 measures what really arrives before the rate limits trust any header. |
-| Custom domain | Railway gives "a `CNAME` record ... and a `TXT` record used to verify domain ownership. Both records are required". | Iceberg adds **both** records for `www.mercuryward.co.uk`. |
+| Custom domain | Railway gives "a `CNAME` record ... and a `TXT` record used to verify domain ownership. Both records are required". | Iceberg adds **both** records for `app.mercuryward.co.uk`. |
 | Build variables | Railway variables reach a Dockerfile build only when the Dockerfile declares them with `ARG`. | The Dockerfile declares `RAILWAY_ENVIRONMENT_NAME` and `MW_IMAGE_VARIANT` and picks the browser-free image from them, unless `MW_IMAGE_VARIANT=full` (the worker). |
 
 ## Step 1 – Connect the repository
@@ -163,19 +163,20 @@ secret value to the Mercury Ward team.
 | `DATABASE_URL` | all three | `${{Postgres.DATABASE_URL}}` | reference (the value is secret, the reference is not) |
 | `REDIS_URL` | all three | `${{Redis.REDIS_URL}}` | reference |
 | `DEBUG` | all three (shared) | `False` | no |
-| `ALLOWED_HOSTS` | all three (shared) | `www.mercuryward.co.uk`. Until the domain works (step 7), also the `….up.railway.app` name Railway shows, comma-separated. No `*`. | no |
-| `WEB_CSRF_TRUSTED_ORIGINS` | all three (shared) | `https://www.mercuryward.co.uk` (plus `https://….up.railway.app` while testing) | no |
+| `ALLOWED_HOSTS` | all three (shared) | `app.mercuryward.co.uk`. Until the domain works (step 7), also the `….up.railway.app` name Railway shows, comma-separated. No `*`. | no |
+| `WEB_CSRF_TRUSTED_ORIGINS` | all three (shared) | `https://app.mercuryward.co.uk` (plus `https://….up.railway.app` while testing) | no |
 | `WEB_BEHIND_TLS_PROXY` | all three (shared) | `True` | no |
 | `WEB_SSL_REDIRECT` | all three (shared) | `True` | no |
 | `WEB_HSTS_SECONDS` | all three (shared) | `3600` for the first week, then delete it (the default is one year). Browsers remember HSTS; a short value first keeps a mistake easy to undo. | no |
-| `WEB_HSTS_INCLUDE_SUBDOMAINS` | all three (shared) | `True` (covers only names under `www.mercuryward.co.uk`) | no |
+| `WEB_HSTS_INCLUDE_SUBDOMAINS` | all three (shared) | `True` (covers only names under `app.mercuryward.co.uk`) | no |
 | `ACTIVE_SCANS_ENABLED` | all three (shared) | `False`. Stays `False` until written approval. | no |
 | `BROWSER_SCANS` | all three (shared) | `local`: the browser checks are offered and the worker runs them. Unset means `off` in the browser-free image (web and beat), so set it explicitly. Set it only after the worker runs the full image. | no |
 | `WEB_TRUSTED_PROXY_HOPS` | all three (shared) | `0` until step 10 says otherwise | no |
 | `DIAG_CLIENT_IP_ENABLED` | web | `True` only during steps 9–10, then `False` | no |
 | `SENDGRID_API_KEY` | all three (shared) | V1's SendGrid API key | **yes, sealed** |
 | `MAIL_FROM` | all three (shared) | V1's verified sender, e.g. `Mercury Ward <no-reply@mercuryward.co.uk>` (must be a verified sender in SendGrid) | no |
-| `PUBLIC_SITE_URL` | all three (shared) | `https://www.mercuryward.co.uk`: the only host e-mails of the public check (`/check/`) link to. Never a `….up.railway.app` name (refused). Unset: the public form says the check is not available. | no |
+| `PUBLIC_SITE_URL` | all three (shared) | `https://app.mercuryward.co.uk`: the only host e-mails of the public check (`/check/`) link to. Never a `….up.railway.app` name (refused). Unset: the public form says the check is not available. | no |
+| `WEB_BASE_URL` | all three (shared) | `https://app.mercuryward.co.uk`: the address that links in monitoring and verification e-mails point to. Unset: those e-mails carry no link. | no |
 | `PUBLIC_LEADS_NOTIFY_EMAIL` | worker | optional: address for a short notice per new lead (contact consent given; no report attached) | no |
 | `PUBLIC_PRIVACY_CONTACT_EMAIL` | web | contact address shown on `/privacy/` | no |
 | `PUBLIC_SCAN_REQUIRE_EMAIL_CONFIRMATION`, `PUBLIC_CONFIRMATION_HOURS`, `PUBLIC_SCAN_TIMEOUT_MINUTES`, `PUBLIC_LEAD_RETENTION_DAYS`, `PUBLIC_UNCONFIRMED_RETENTION_DAYS`, `PUBLIC_LIMIT_*` | – | leave unset (defaults: `True`, 24 h, 30 min, 365 days, 7 days; limits in `.env.example`) | no |
@@ -220,10 +221,10 @@ Check after the first deploy of worker and beat: their deployment must not
 show a health check on `/healthz`. If it does, the service is reading
 `railway.json`; clear its *Config File* path in the service settings.
 
-## Step 7 – Domain www.mercuryward.co.uk
+## Step 7 – Domain app.mercuryward.co.uk
 
 1. web service → *Settings → Public Networking* → **+ Custom Domain** →
-   `www.mercuryward.co.uk`. If the port is asked, choose the one Railway
+   `app.mercuryward.co.uk`. If the port is asked, choose the one Railway
    shows for the service (`PORT`).
 2. Railway shows two records. Iceberg adds **both** at the DNS provider of
    `mercuryward.co.uk`: the **CNAME** for `app` and the **TXT** record for
@@ -232,7 +233,7 @@ show a health check on `/healthz`. If it does, the service is reading
 3. Wait until Railway shows the domain as active. DNS changes can take up
    to 72 hours; usually minutes. Railway issues the certificate
    automatically ("Let's Encrypt").
-4. When `https://www.mercuryward.co.uk/healthz` works, remove the
+4. When `https://app.mercuryward.co.uk/healthz` works, remove the
    `….up.railway.app` name from `ALLOWED_HOSTS` and
    `WEB_CSRF_TRUSTED_ORIGINS`.
 
@@ -249,17 +250,17 @@ need them.
 
 Do these right after the first deploy, in this order.
 
-1. **Health:** open `https://www.mercuryward.co.uk/healthz`. Expected:
+1. **Health:** open `https://app.mercuryward.co.uk/healthz`. Expected:
    `{"status": "ok"}`.
 2. **First login:** with the three `DJANGO_SUPERUSER_*` variables set on the
    web service, the pre-deploy step created that account (an existing
-   account is never changed). Open `https://www.mercuryward.co.uk/login/`
+   account is never changed). Open `https://app.mercuryward.co.uk/login/`
    and log in. Then **delete the three variables**. More accounts are made
-   in `https://www.mercuryward.co.uk/admin/`.
+   in `https://app.mercuryward.co.uk/admin/`.
 3. **Admin pages look right:** `/admin/` shows its normal styling (this
    checks that static files are served).
 4. **Deployment check page:** with `DIAG_CLIENT_IP_ENABLED=True`, open
-   `https://www.mercuryward.co.uk/ops/client-ip/` while logged in as staff.
+   `https://app.mercuryward.co.uk/ops/client-ip/` while logged in as staff.
    The *This deployment* table must show:
 
    | Row | Expected |
@@ -301,7 +302,7 @@ visitors share one counter for the per-address limits).
 
 1. Find your own public IP address (for example on your router's page or a
    "what is my IP" site).
-2. Open `https://www.mercuryward.co.uk/ops/client-ip/` and look at *Your
+2. Open `https://app.mercuryward.co.uk/ops/client-ip/` and look at *Your
    request*:
    - `X-Forwarded-For`: the list of addresses, if any;
    - `X-Real-IP`;
@@ -393,8 +394,8 @@ service):
 | Message contains | Fix |
 | --- | --- |
 | `SECRET_KEY must be set` / `too weak` / `development placeholder` | set `SECRET_KEY` to 64 random characters (step 5) |
-| `ALLOWED_HOSTS must be set` / `must not contain "*"` | set `ALLOWED_HOSTS=www.mercuryward.co.uk` |
-| `WEB_CSRF_TRUSTED_ORIGINS must be set` / `must start with https://` | set `WEB_CSRF_TRUSTED_ORIGINS=https://www.mercuryward.co.uk` |
+| `ALLOWED_HOSTS must be set` / `must not contain "*"` | set `ALLOWED_HOSTS=app.mercuryward.co.uk` |
+| `WEB_CSRF_TRUSTED_ORIGINS must be set` / `must start with https://` | set `WEB_CSRF_TRUSTED_ORIGINS=https://app.mercuryward.co.uk` |
 | `security.W…` (from `check --deploy`) | a security setting of step 5 is missing or `False`; compare with the table |
 | `public.E001` (from `check --deploy`) | `PUBLIC_SCAN_REQUIRE_EMAIL_CONFIRMATION=False` with `DEBUG=False`; delete the variable (default `True`) |
 | `DJANGO_SUPERUSER_PASSWORD is too weak` | choose a longer password, or delete the `DJANGO_SUPERUSER_*` variables |

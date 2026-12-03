@@ -14,6 +14,11 @@ from apps.core.sendgrid import SendGridBackend, SendGridError, build_payload
 
 KEY = "SG.test-placeholder-key"
 BACKEND = "apps.core.sendgrid.SendGridBackend"
+NO_TRACKING = {
+    "click_tracking": {"enable": False, "enable_text": False},
+    "open_tracking": {"enable": False},
+    "subscription_tracking": {"enable": False},
+}
 
 
 def response(status, body=None):
@@ -46,7 +51,24 @@ class SendGridBackendTests(SimpleTestCase):
             "from": {"email": "no-reply@example.com", "name": "Mercury Ward"},
             "subject": "Subject line",
             "content": [{"type": "text/plain", "value": "Body text"}],
+            "tracking_settings": NO_TRACKING,
         })
+
+    def test_tracking_is_always_switched_off(self):
+        # Click tracking would send one-time confirmation links through sendgrid.net.
+        plain = EmailMessage("S", "Confirm: https://app.example.org/check/confirm/abc/",
+                             to=["a@example.org"])
+        html = EmailMultiAlternatives("S", "plain", to=["a@example.org"], cc=["c@example.org"],
+                                      bcc=["b@example.org"], reply_to=["r@example.org"])
+        html.attach_alternative('<a href="https://app.example.org/x/">x</a>', "text/html")
+        html.attach("report.pdf", b"%PDF-1.7 data", "application/pdf")
+        html_only = EmailMessage("S", "<p>hi</p>", to=["a@example.org"])
+        html_only.content_subtype = "html"
+        for message in (plain, html, html_only):
+            with self.subTest(message=message):
+                self.assertEqual(build_payload(message)["tracking_settings"], NO_TRACKING)
+        sent, post = self.send(plain)
+        self.assertEqual(post.call_args.kwargs["json"]["tracking_settings"], NO_TRACKING)
 
     def test_cc_bcc_reply_to_and_html_alternative(self):
         message = EmailMultiAlternatives(

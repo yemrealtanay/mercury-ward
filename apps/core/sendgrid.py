@@ -11,7 +11,9 @@ The sender (``DEFAULT_FROM_EMAIL`` / ``MAIL_FROM``) must be a verified
 sender in the SendGrid account.
 
 Kept small on purpose: plain-text and HTML bodies, To/Cc/Bcc, Reply-To and
-file attachments, which is everything Mercury Ward sends. No new dependency:
+file attachments, which is everything Mercury Ward sends. Click, open and
+subscription tracking are switched off in every message
+(``tracking_settings``). No new dependency:
 ``requests`` is already pinned.
 
 This is not a scanner, so ``scanners.netguard`` does not apply: the only
@@ -77,6 +79,22 @@ def _attachment(item) -> Dict[str, str]:
     }
 
 
+def tracking_settings() -> Dict:
+    """SendGrid tracking switched off for every message, whatever the account says.
+
+    With click tracking SendGrid rewrites links to go through sendgrid.net, so
+    one-time confirmation links (and their keys) would pass through SendGrid and
+    recipients could be followed without their consent. Open tracking adds a
+    tracking pixel, subscription tracking an unsubscribe footer. None of that
+    is wanted in Mercury Ward's e-mails.
+    """
+    return {
+        "click_tracking": {"enable": False, "enable_text": False},
+        "open_tracking": {"enable": False},
+        "subscription_tracking": {"enable": False},
+    }
+
+
 def build_payload(message) -> Dict:
     """The JSON body of the Mail Send request for one Django ``EmailMessage``."""
     sender = _address(message.from_email or settings.DEFAULT_FROM_EMAIL)
@@ -106,6 +124,7 @@ def build_payload(message) -> Dict:
         "from": sender,
         "subject": message.subject or "(no subject)",
         "content": content,
+        "tracking_settings": tracking_settings(),
     }
     reply_to = _addresses(message.reply_to)
     if reply_to:
