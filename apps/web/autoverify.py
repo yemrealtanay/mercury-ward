@@ -43,6 +43,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.core import ratelimit
+from apps.public import links
 from apps.scans import verification
 from apps.scans.models import DomainVerification
 from scanners.registry import scanners
@@ -128,14 +129,13 @@ def _notify(row: DomainVerification) -> None:
     if not ratelimit.hit("verified-recipient", recipient.lower(), limit=limit, window=86400):
         logger.info("verified e-mail for %s not sent: daily limit", row.hostname)
         return
-    base = (getattr(settings, "WEB_BASE_URL", "") or "").rstrip("/")
-    path = reverse("web:domain-detail", args=[row.hostname])
+    link = links.web_link(reverse("web:domain-detail", args=[row.hostname]))
     context = {
         "user": user.get_username(),
         "hostname": row.hostname,
         "active_scanners": sorted(cls.name for cls in scanners.all()
                                   if getattr(cls, "is_active", False)),
-        "link": f"{base}{path}" if base else "",
+        "link": link,
     }
     message = EmailMessage(
         subject=f"{row.hostname} is verified (Mercury Ward)",

@@ -20,7 +20,8 @@ GitHub: yemrealtanay/mercury-ward
 Railway project
    web      the website (the existing V1 service, switched to our image)
    worker   runs the checks in the background
-   beat     a clock that starts housekeeping every 15 minutes (exactly one)
+   beat     the clock (exactly one): housekeeping and monitoring every 15 min,
+            pending ownership re-checks every 5 min
    Postgres the database
    Redis    the queue and the rate-limit counters
 ```
@@ -176,7 +177,8 @@ secret value to the Mercury Ward team.
 | `SENDGRID_API_KEY` | all three (shared) | V1's SendGrid API key | **yes, sealed** |
 | `MAIL_FROM` | all three (shared) | V1's verified sender, e.g. `Mercury Ward <no-reply@mercuryward.co.uk>` (must be a verified sender in SendGrid) | no |
 | `PUBLIC_SITE_URL` | all three (shared) | `https://app.mercuryward.co.uk`: the only host e-mails of the public check (`/check/`) link to. Never a `….up.railway.app` name (refused). Unset: the public form says the check is not available. | no |
-| `WEB_BASE_URL` | all three (shared) | `https://app.mercuryward.co.uk`: the address that links in monitoring and verification e-mails point to. Unset: those e-mails carry no link. | no |
+| `WEB_BASE_URL` | all three (shared) | `https://app.mercuryward.co.uk`: the address that links in monitoring and verification e-mails point to. Same rule as `PUBLIC_SITE_URL`: https only, no path, never a `….up.railway.app` name (refused). Unset or refused: those e-mails carry no link. | no |
+| `MONITOR_EMAILS_PER_RECIPIENT`, `MONITOR_RUN_TIMEOUT_MINUTES` | – | leave unset (defaults: 10 monitoring summaries per address a day; a run waits up to 180 min for its checks, then the summary goes out anyway) | no |
 | `PUBLIC_LEADS_NOTIFY_EMAIL` | worker | optional: address for a short notice per new lead (contact consent given; no report attached) | no |
 | `PUBLIC_PRIVACY_CONTACT_EMAIL` | web | contact address shown on `/privacy/` | no |
 | `PUBLIC_SCAN_REQUIRE_EMAIL_CONFIRMATION`, `PUBLIC_CONFIRMATION_HOURS`, `PUBLIC_SCAN_TIMEOUT_MINUTES`, `PUBLIC_LEAD_RETENTION_DAYS`, `PUBLIC_UNCONFIRMED_RETENTION_DAYS`, `PUBLIC_LIMIT_*` | – | leave unset (defaults: `True`, 24 h, 30 min, 365 days, 7 days; limits in `.env.example`) | no |
