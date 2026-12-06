@@ -373,6 +373,9 @@ class BusinessContentTests(BusinessFixtures, TestCase):
             f"3 requests were recorded but not sent (2 x {browser.REASON_FAILED}; "
             f"1 x {browser.REASON_WEBSOCKET}); cookies those servers would set may be missing",
             "the page made more than 200 requests; the rest were not sent",
+            "not checked: no page text could be read",
+            "needs many TLS connections: done by the active tls-check scanner (testssl.sh) "
+            "on verified hosts only",
             "",
             None,
         )
@@ -390,7 +393,7 @@ class BusinessContentTests(BusinessFixtures, TestCase):
             "not requested: the server asked us to slow down (HTTP 429), so the scan stopped",
             "server answered HTTP 503; could not tell whether the file exists",
             "source unavailable: lookup failed",
-            "not checked: no page text could be read",
+            f"not checked: page not loaded: {browser.REASON_FAILED}",
             f"not run: {browser.NO_BROWSER_IMAGE_REASON}",
             "not run: Chromium could not start with its sandbox (No usable sandbox!).",
             "not run: Playwright is not installed in this image.",

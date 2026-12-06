@@ -174,6 +174,9 @@ SKIP_LIMIT_FIRST = (
     "requests after that were not seen", "requests made later were not seen",
     # A click took the browser to another page (the click limit).
     "navigated away", "click navigated", "popups are closed",
+    # Left to the active scanner on verified hosts, or never run by design
+    # (tls-certificate: "needs many TLS connections: done by the active ...").
+    "on verified hosts only", "done by the active", "not run by design",
 )
 SKIP_FAILED = (
     # The test browser could not run (browser-free image, no sandbox, no start).
@@ -182,7 +185,10 @@ SKIP_FAILED = (
     # The website or the network did not give a usable answer.
     "429", "rate limit", "too many requests", "slow down", "request failed", "refused",
     "server answered", "unreachable", "connection", "unavailable", "error", "no result",
-    "could not be read", "could not be fetched", "text could be read",
+    "could not be fetched", "page not loaded", "could not be loaded", "too many redirects",
+    # Not "could not be read": "no privacy policy text could be read" and the like
+    # follow from another skip (policy on another site, a page built by scripts);
+    # a real fetch failure is in that other skip's own reason.
     # Out of time.
     "timed out", "timeout", "time limit", "time budget", "deadline",
     "did not finish", "not finished",
