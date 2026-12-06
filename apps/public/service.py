@@ -306,12 +306,14 @@ def finalize(request_id) -> str:
     try:
         if succeeded:
             from reports import combined_summary, render_combined_report
+            from reports.combined import plain_coverage
 
             summary = combined_summary(scans)
             message = emails.report_message(
                 req, summary,
                 render_combined_report(scans, "business", "pdf"),
-                render_combined_report(scans, "technical", "pdf"))
+                render_combined_report(scans, "technical", "pdf"),
+                coverage=plain_coverage(scans))
             final, light = S.REPORTED, summary["light"]
         else:
             message, final, light = emails.nothing_ran_message(req), S.NOTHING_RAN, ""

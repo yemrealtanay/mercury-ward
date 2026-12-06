@@ -3,8 +3,8 @@
 Sections, in this order: cover (scanned address, date, "Website security
 check"), overall status (one traffic light), "What we found" (plain title,
 what it means for the business, priority, who can fix it), "What to do next"
-(short to-do list in priority order), scope (how many checks ran, why some
-were skipped) and the "automated check, not a penetration test" notice.
+(short to-do list in priority order), scope (the limits of the check in one
+sentence, and how many checks could not run) and the "automated check, not a penetration test" notice.
 
 Rules this module keeps:
 
@@ -15,9 +15,11 @@ Rules this module keeps:
 * **No technical detail.** Evidence values, descriptions, addresses, finding
   codes, scanner titles and check names are never put into the context, so
   the template cannot show them (the "what we checked" line of
-  :mod:`reports.evidence` is in the technical report only). Skipped checks
-  appear only as a count plus a plain reason chosen from a fixed list
-  (:data:`SKIP_REASONS`). Cookies appear only as counts
+  :mod:`reports.evidence` is in the technical report only). The scope
+  section gives no check counts: known limits of the check are one calm
+  sentence and checks that really could not run are one line with their
+  count (:func:`plain_coverage`). The plain reasons of :data:`SKIP_REASONS`
+  are for the web pages. Cookies appear only as counts
   (:func:`cookie_summary`), never by name.
 * **The target is masked** with ``redact_text`` exactly as in the technical
   report.
@@ -152,6 +154,67 @@ SKIP_REASONS = (
 )
 SKIP_REASON_FALLBACK = "Some checks could not be carried out."
 
+#: The scope section of the business report and the public check e-mail
+#: split skipped checks into two kinds (:func:`skip_kind`):
+#:
+#: * ``"limit"``: a known limit of the check (one page, nothing clicked, seed
+#:   data lists, out of scope, does not apply). Shown as one calm sentence, no
+#:   count; the technical report lists each of them.
+#: * ``"failed"``: a check that really could not run (no answer, time-out,
+#:   error, refused, the test browser could not run). Shown as one short line
+#:   with the count.
+#:
+#: Matched in this order, lower case; a reason matching neither list is a
+#: limit (the static "only the given page ..." texts of the scanners).
+SKIP_LIMIT_FIRST = (
+    # The page itself loaded; some requests it made were held back by design
+    # (their detail can mention "timed out" or "connections").
+    "were recorded but not sent",
+    # The page loaded; only requests after the settle time were not seen.
+    "requests after that were not seen", "requests made later were not seen",
+    # A click took the browser to another page (the click limit).
+    "navigated away", "click navigated", "popups are closed",
+    # Left to the active scanner on verified hosts, or never run by design
+    # (tls-certificate: "needs many TLS connections: done by the active ...").
+    "on verified hosts only", "done by the active", "not run by design",
+)
+SKIP_FAILED = (
+    # The test browser could not run (browser-free image, no sandbox, no start).
+    "runs without a browser", "browser-free image", "sandbox", "could not start",
+    "playwright is not installed", "browser not available", "browser could not",
+    # The website or the network did not give a usable answer.
+    "429", "rate limit", "too many requests", "slow down", "request failed", "refused",
+    "server answered", "unreachable", "connection", "unavailable", "error", "no result",
+    "could not be fetched", "page not loaded", "could not be loaded", "too many redirects",
+    # Not "could not be read": "no privacy policy text could be read" and the like
+    # follow from another skip (policy on another site, a page built by scripts);
+    # a real fetch failure is in that other skip's own reason.
+    # Out of time.
+    "timed out", "timeout", "time limit", "time budget", "deadline",
+    "did not finish", "not finished",
+)
+
+#: The calm sentence for known limits: one scan, and the combined (public and
+#: web) check of every passive scanner on one website.
+LIMITS_SENTENCE = (
+    "Like every automated check, this one has limits; the technical report lists what it "
+    "does not cover."
+)
+COMBINED_LIMITS_SENTENCE = (
+    "This check looks at your home page the way a visitor sees it; the technical report "
+    "lists what it does not cover."
+)
+FAILED_SENTENCE = {
+    "one": ("1 check could not finish this time, so this report says nothing about what it "
+            "would have looked at. Running the check again may help."),
+    "other": ("{count} checks could not finish this time, so this report says nothing about "
+              "what they would have looked at. Running the check again may help."),
+}
+NO_COVERAGE_SENTENCE = (
+    "We do not have a record of which checks ran, so this report makes no claim about any "
+    "of them."
+)
+
 #: The scanner whose page load counts the cookies set before any choice.
 COOKIE_SCANNER = "privacy-trackers"
 COOKIE_INTRO = "Cookies are small files a website saves in a visitor's browser."
@@ -206,6 +269,7 @@ def build_context(scan, audience: str = DEFAULT_AUDIENCE) -> Dict[str, Any]:
         "checks_skipped_count": len(checks_skipped),
         "skip_reasons": skip_reasons(checks_skipped),
         "coverage_reported": bool(checks_run or checks_skipped),
+        "coverage": plain_coverage(checks_run, checks_skipped),
         "disclaimer": DISCLAIMER,
         "summary": _summary(scan, audience),
         "cookies": cookie_summary([scan]),
@@ -349,6 +413,40 @@ def skip_reasons(checks_skipped: Iterable[Any]) -> List[Dict[str, Any]]:
         plain = _plain_reason(str(reason or ""))
         counts[plain] = counts.get(plain, 0) + 1
     return [{"reason": reason, "count": count} for reason, count in counts.items()]
+
+
+def skip_kind(reason: Any) -> str:
+    """``"failed"`` for a check that really could not run, else ``"limit"``."""
+    text = str(reason or "").lower()
+    if any(phrase in text for phrase in SKIP_LIMIT_FIRST):
+        return "limit"
+    if any(word in text for word in SKIP_FAILED):
+        return "failed"
+    return "limit"
+
+
+def plain_coverage(checks_run: Iterable[Any], checks_skipped: Iterable[Any],
+                   limits_sentence: str = LIMITS_SENTENCE) -> Dict[str, Any]:
+    """The plain scope text for a non-technical reader.
+
+    ``{"reported", "limits", "failed_count", "failed"}``: ``limits`` is one
+    calm sentence (no count), ``failed`` one line with the number of checks
+    that could not run (``""`` when none did). How many checks ran and how
+    many were skipped as known limits is never given here: the technical
+    report lists every check. Without any coverage record ``limits`` is the
+    "no claim" sentence.
+    """
+    run, skipped = list(checks_run or []), list(checks_skipped or [])
+    if not run and not skipped:
+        return {"reported": False, "limits": NO_COVERAGE_SENTENCE, "failed_count": 0,
+                "failed": ""}
+    failed = sum(1 for item in skipped
+                 if skip_kind(item.get("reason") if isinstance(item, dict) else "") == "failed")
+    text = ""
+    if failed:
+        text = (FAILED_SENTENCE["one"] if failed == 1
+                else FAILED_SENTENCE["other"].format(count=failed))
+    return {"reported": True, "limits": limits_sentence, "failed_count": failed, "failed": text}
 
 
 def _plain_reason(reason: str) -> str:

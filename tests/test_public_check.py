@@ -521,6 +521,36 @@ class ResultEmailTests(ResultTestCase):
         self.assertEqual(self.req.light, "red")
         self.assertIsNotNone(self.req.finished_at)
 
+    def test_e_mail_gives_no_check_counts_only_failed_ones(self):
+        from reports.business import COMBINED_LIMITS_SENTENCE
+
+        service.finalize(self.req.pk)
+        body = mail.outbox[0].body
+        self.assertIn(COMBINED_LIMITS_SENTENCE, body)
+        # The browser check that could not run is the only number given.
+        self.assertIn("1 check could not finish this time", body)
+        self.assertNotIn("We ran", body)
+        self.assertNotIn("could not be carried out", body)
+
+    def test_e_mail_known_limits_only(self):
+        from reports.business import COMBINED_LIMITS_SENTENCE
+
+        req = self.scanning_request(hostname="limits.co.uk", email="c@limits.co.uk")
+        self.add_scan(req, "insecure-forms", coverage={
+            "checks_run": ["a", "b"],
+            "checks_skipped": [
+                {"check": "other-pages",
+                 "reason": "only the given page is read, not the rest of the website"},
+                {"check": "tracker-catalogue:complete-data",
+                 "reason": "only the hand-written seed list of common trackers is installed"},
+            ]})
+        service.finalize(req.pk)
+        body = mail.outbox[0].body
+        self.assertIn(COMBINED_LIMITS_SENTENCE, body)
+        self.assertNotIn("could not finish", body)
+        self.assertNotIn("We ran", body)
+        self.assertNotRegex(body, r"\b2 checks\b")
+
     def test_result_is_sent_once(self):
         service.finalize(self.req.pk)
         self.assertEqual(service.finalize(self.req.pk), "skipped")
