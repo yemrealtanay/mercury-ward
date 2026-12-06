@@ -50,6 +50,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.core import ratelimit
+from apps.public import links
 from apps.scans.models import Scan
 from reports.business import LIGHTS
 from scanners.registry import scanners
@@ -291,15 +292,14 @@ def _send(run: MonitorRun, scans, now: datetime) -> None:
 def _email(run: MonitorRun, digest: Digest, recipient: str) -> None:
     monitor = run.monitor
     hostname = monitor.domain.hostname
-    path = reverse("web:domain-detail", args=[hostname])
-    base = (getattr(settings, "WEB_BASE_URL", "") or "").rstrip("/")
+    link = links.web_link(reverse("web:domain-detail", args=[hostname]))
     context = {
         "user": monitor.domain.user.get_username(),
         "hostname": hostname,
         "period": "weekly" if monitor.frequency == Monitor.Frequency.WEEKLY else "monthly",
         "date": run.started_at,
         "digest": digest,
-        "link": f"{base}{path}" if base else "",
+        "link": link,
     }
     status = digest.headline or "Checks could not run"
     message = EmailMessage(

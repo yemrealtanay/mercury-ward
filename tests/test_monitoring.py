@@ -12,6 +12,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.public import links
 from apps.scans import maintenance
 from apps.scans.models import AuditLog, DomainVerification, Finding, Scan, Target
 from apps.web import domains as dom
@@ -279,6 +280,17 @@ class SummaryTests(MonitoringTestCase):
         monitoring.finish_runs(self.now)
         self.assertIn(f"https://app.mercuryward.co.uk/domains/{HOST}/", mail.outbox[0].body)
 
+    @override_settings(WEB_BASE_URL="https://mercuryward-production.up.railway.app",
+                       DEBUG=False)
+    def test_no_link_to_a_shared_hosting_address(self):
+        # Same rule as PUBLIC_SITE_URL (apps/public/links.py).
+        run = self.start_run()
+        self.finish(run)
+        monitoring.finish_runs(self.now)
+        body = mail.outbox[0].body
+        self.assertNotIn("railway.app", body)
+        self.assertNotIn(f"/domains/{HOST}/", body)
+
     @override_settings(WEB_BASE_URL="")
     def test_brand_is_two_words_without_link(self):
         self.assert_brand()
@@ -379,3 +391,28 @@ class PageTests(MonitoringTestCase):
         monitoring.start_due(self.now)
         response = self.client.get(reverse("web:audit"))
         self.assertContains(response, "scheduled")
+
+
+class WebLinkTests(TestCase):
+    """links.web_link: WEB_BASE_URL under the PUBLIC_SITE_URL rule."""
+
+    def test_own_https_address(self):
+        for value in ["https://app.mercuryward.co.uk", "https://app.mercuryward.co.uk/",
+                      " https://App.Mercuryward.co.uk "]:
+            with self.subTest(value=value), override_settings(WEB_BASE_URL=value):
+                self.assertEqual(links.web_link("/domains/x/"),
+                                 "https://app.mercuryward.co.uk/domains/x/")
+
+    @override_settings(DEBUG=False)
+    def test_refused_addresses_give_no_link(self):
+        for value in ["", "https://mercuryward-production.up.railway.app",
+                      "https://x.railway.app", "https://x.railway.internal",
+                      "http://app.mercuryward.co.uk", "https://user@app.mercuryward.co.uk",
+                      "https://app.mercuryward.co.uk/x", "https://app.mercuryward.co.uk/?a=1",
+                      "app.mercuryward.co.uk", "javascript:alert(1)"]:
+            with self.subTest(value=value), override_settings(WEB_BASE_URL=value):
+                self.assertEqual(links.web_link("/domains/x/"), "")
+
+    @override_settings(DEBUG=True, WEB_BASE_URL="http://localhost:8000")
+    def test_plain_http_only_in_debug(self):
+        self.assertEqual(links.web_link("/domains/x/"), "http://localhost:8000/domains/x/")

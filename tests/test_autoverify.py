@@ -122,6 +122,24 @@ class RunTests(AutoVerifyTestCase):
         self.assertEqual(autoverify.run_due(self.now + timedelta(days=1))["checked"], 0)
         self.assertEqual(len(mail.outbox), 1)
 
+    @override_settings(WEB_BASE_URL="https://mercuryward-production.up.railway.app", DEBUG=False)
+    def test_no_link_to_a_shared_hosting_address(self):
+        row, auto = self.pending()
+        self.record_published(row)
+        self.due(auto)
+        autoverify.run_due(self.now)
+        body = mail.outbox[0].body
+        self.assertNotIn("railway.app", body)
+        self.assertNotIn(f"/domains/{HOST}/", body)
+
+    @override_settings(WEB_BASE_URL="https://app.mercuryward.co.uk/")
+    def test_link_to_our_own_address(self):
+        row, auto = self.pending()
+        self.record_published(row)
+        self.due(auto)
+        autoverify.run_due(self.now)
+        self.assertIn(f"https://app.mercuryward.co.uk/domains/{HOST}/", mail.outbox[0].body)
+
     @override_settings(WEB_BASE_URL="")
     def test_brand_is_two_words_without_link(self):
         self.assert_brand()
