@@ -23,7 +23,16 @@ def _is_shared(host: str) -> bool:
 
 def site_url() -> str:
     """``scheme://host[:port]`` of our own site, or ``""`` if not configured or not allowed."""
-    raw = str(getattr(settings, "PUBLIC_SITE_URL", "") or "").strip()
+    return checked_base(getattr(settings, "PUBLIC_SITE_URL", ""))
+
+
+def checked_base(value) -> str:
+    """``value`` as ``scheme://host[:port]`` if it is a usable own address, else ``""``.
+
+    https only (http too with DEBUG), no path, query, credentials or shared
+    hosting name. Used for ``PUBLIC_SITE_URL`` and ``WEB_BASE_URL``.
+    """
+    raw = str(value or "").strip()
     if not raw:
         return ""
     try:
@@ -49,6 +58,18 @@ def site_host() -> str:
 def own_link(path: str) -> str:
     """Absolute link to ``path`` on our site, or ``""`` when no site URL is usable."""
     base = site_url()
+    if not base:
+        return ""
+    return base + "/" + path.lstrip("/")
+
+
+def web_link(path: str) -> str:
+    """Absolute link into the web interface (``WEB_BASE_URL``), or ``""``.
+
+    Monitoring and "verified" e-mails (W-06, W-07) use it; the same rule as
+    :func:`own_link`, so a ``*.up.railway.app`` address is never linked.
+    """
+    base = checked_base(getattr(settings, "WEB_BASE_URL", ""))
     if not base:
         return ""
     return base + "/" + path.lstrip("/")

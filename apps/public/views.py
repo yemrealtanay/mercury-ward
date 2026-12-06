@@ -91,5 +91,6 @@ def privacy(request):
         unconfirmed_days=getattr(settings, "PUBLIC_UNCONFIRMED_RETENTION_DAYS", 7),
         scan_days=getattr(settings, "SCAN_RETENTION_DAYS", 90),
         lead_days=getattr(settings, "PUBLIC_LEAD_RETENTION_DAYS", 365),
+        session_hours=settings.SESSION_COOKIE_AGE // 3600,
         contact_email=getattr(settings, "PUBLIC_PRIVACY_CONTACT_EMAIL", ""),
     ))

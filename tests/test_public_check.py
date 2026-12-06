@@ -10,6 +10,7 @@ import time
 from datetime import timedelta
 from unittest import mock
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core import mail, serializers, signing
 from django.core.cache import cache
@@ -126,6 +127,19 @@ class FormPageTests(PublicTestCase):
             self.assertNotIn("<style", html, url)
             self.assertNotIn("style=", html, url)
             self.assertIn("script-src 'self'", response["Content-Security-Policy"], url)
+
+    def test_privacy_page_lists_the_cookies_the_site_sets(self):
+        html = self.client.get(reverse("public:privacy")).content.decode()
+        self.assertIn("<h2>Cookies</h2>", html)
+        for name in [settings.CSRF_COOKIE_NAME, settings.SESSION_COOKIE_NAME, "messages"]:
+            self.assertIn(f"<strong>{name}</strong>", html)
+        self.assertIn(f"expires after {settings.SESSION_COOKIE_AGE // 3600} hours", html)
+        self.assertIn("no analytics, advertising or", html)
+        # What the text promises about the flags must stay true.
+        self.assertTrue(settings.SESSION_COOKIE_HTTPONLY and settings.CSRF_COOKIE_HTTPONLY)
+        # The public pages set only the CSRF cookie.
+        response = self.client.get(reverse("public:check"))
+        self.assertEqual(set(response.cookies), {settings.CSRF_COOKIE_NAME})
 
     def test_privacy_page_is_marked_as_draft(self):
         html = self.client.get(reverse("public:privacy")).content.decode()
