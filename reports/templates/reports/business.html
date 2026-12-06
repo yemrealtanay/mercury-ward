@@ -154,14 +154,11 @@
 
 <section>
   <h2>What we checked</h2>
-  {% if not coverage_reported %}
-  <div class="empty">We do not have a record of which checks ran, so this report makes no claim about any of them.</div>
+  {% if not coverage.reported %}
+  <div class="empty">{{ coverage.limits }}</div>
   {% else %}
-  <p>We ran <strong>{{ checks_run_count }}</strong> check{{ checks_run_count|pluralize }}{% if checks_skipped_count %} and skipped <strong>{{ checks_skipped_count }}</strong>{% endif %}.</p>
-  {% if skip_reasons %}
-  <p>Skipped checks were <strong>not carried out</strong>, so we cannot say anything about them:</p>
-  <ul>{% for item in skip_reasons %}<li>{{ item.reason }} ({{ item.count }} check{{ item.count|pluralize }})</li>{% endfor %}</ul>
-  {% endif %}
+  <p>{{ coverage.limits }}</p>
+  {% if coverage.failed %}<p class="failed-checks">{{ coverage.failed }}</p>{% endif %}
   {% endif %}
 </section>
 

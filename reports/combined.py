@@ -18,7 +18,8 @@ Rules, the same as for one scan:
 * the business report keeps its rules: the library's plain texts only, no
   location, evidence values, description, code or check name, cookies only
   as counts (:func:`reports.business.cookie_summary`), and skipped checks
-  only as plain reasons (:func:`reports.business.skip_reasons`);
+  only as one calm sentence about the check's limits plus the number of
+  checks that could not run (:func:`plain_coverage`);
 * the technical report redacts titles, locations, descriptions, evidence,
   check names, reasons and errors with ``scanners.redact``;
 * the summary is rule-based (``explanations/summary.yaml``), no AI. There is
@@ -215,6 +216,17 @@ def coverage_note(scans: List[Scan]) -> str:
     return note
 
 
+def plain_coverage(scans: Iterable[Scan]) -> Dict[str, Any]:
+    """The plain scope text of the group (:func:`reports.business.plain_coverage`).
+
+    Used by the business report and the public check e-mail; the technical
+    report keeps :func:`coverage_note` and its full list of checks.
+    """
+    coverage = combined_coverage(scans)
+    return business.plain_coverage(coverage["checks_run"], coverage["checks_skipped"],
+                                   limits_sentence=business.COMBINED_LIMITS_SENTENCE)
+
+
 # --------------------------------------------------------------------------- #
 # Business report (same template as one scan)
 # --------------------------------------------------------------------------- #
@@ -250,6 +262,7 @@ def build_business_context(scans: Iterable[Scan],
         "checks_skipped_count": len(coverage["checks_skipped"]),
         "skip_reasons": business.skip_reasons(coverage["checks_skipped"]),
         "coverage_reported": bool(coverage["checks_run"] or coverage["checks_skipped"]),
+        "coverage": plain_coverage(items),
         "disclaimer": business.DISCLAIMER,
         "summary": {"text": summary["text"], "changes": None},
         "cookies": business.cookie_summary(_succeeded(items)),

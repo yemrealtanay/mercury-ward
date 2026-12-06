@@ -68,7 +68,11 @@ def attachment_names(hostname: str) -> Tuple[str, str]:
             f"mercury-ward-{hostname}-technical-report.pdf")
 
 
-def report_message(req, summary: Dict, business_pdf: bytes, technical_pdf: bytes) -> EmailMessage:
+def report_message(req, summary: Dict, business_pdf: bytes, technical_pdf: bytes,
+                   coverage: Dict) -> EmailMessage:
+    """``coverage`` is :func:`reports.combined.plain_coverage` of the scans:
+    the e-mail gives no check counts, only the limits sentence and, when some
+    checks could not run, how many."""
     business_name, technical_name = attachment_names(req.hostname)
     light = summary["light"]
     context = {
@@ -77,6 +81,7 @@ def report_message(req, summary: Dict, business_pdf: bytes, technical_pdf: bytes
         "light_label": LIGHT_LABELS.get(light, light),
         "light_headline": LIGHTS[light]["headline"],
         "summary": summary,
+        "coverage": coverage,
         "business_name": business_name,
         "technical_name": technical_name,
         "disclaimer": DISCLAIMER,

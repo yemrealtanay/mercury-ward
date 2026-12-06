@@ -86,6 +86,25 @@ Cookie names appear only in the technical report (in the evidence of the
 tracker and cookie findings); the full first-visit list is in the scan data
 (`metadata.cookies`, JSON API).
 
+### Scope in plain words ("What we checked")
+
+The business report (single and combined) and the public check's e-mail give
+no check counts. `reports.business.plain_coverage(checks_run, checks_skipped)`
+(`reports.combined.plain_coverage(scans)` for a group) splits the skipped
+checks with `skip_kind(reason)`:
+
+- **known limits** of the check (one page, nothing clicked, seed data lists,
+  another site, does not apply): one calm sentence and no count, for the
+  combined check *"This check looks at your home page the way a visitor sees
+  it; the technical report lists what it does not cover."*;
+- **checks that could not run** (no answer, time-out, error, refused, the test
+  browser could not run, a scan that failed or did not finish): one short line
+  with their number, *"3 checks could not finish this time, ..."*.
+
+A reason that matches neither keyword list is a known limit. The technical
+report keeps the full list of checks run and skipped with each reason, and
+its `coverage_note`.
+
 ## Summary (S3-04): rule-based, no AI
 
 `reports/summary.py`, `build_summary(scan, audience="general")`; the public

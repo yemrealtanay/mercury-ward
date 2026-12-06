@@ -304,7 +304,7 @@ class BusinessContentTests(BusinessFixtures, TestCase):
         priorities = [f["priority"] for f in build_context(scan)["findings"]]
         self.assertEqual(priorities, ["fix_now", "good_to_fix"])
 
-    def test_scope_shows_counts_and_plain_reasons(self):
+    def test_scope_splits_limits_from_checks_that_could_not_run(self):
         scan = self.make_scan(coverage={
             "checks_run": ["hsts", "csp", "x-frame-options"],
             "checks_skipped": [
@@ -315,14 +315,90 @@ class BusinessContentTests(BusinessFixtures, TestCase):
             ],
         })
         html = self.bhtml(scan)
-        self.assertIn("We ran <strong>3</strong> checks", html)
-        self.assertIn("skipped <strong>4</strong>", html)
-        self.assertIn("We ran out of time for some checks. (2 checks)", html)
-        self.assertIn("could not be completed. (1 check)", html)
-        self.assertIn("not part of this type of check yet. (1 check)", html)
+        self.assertIn(business.LIMITS_SENTENCE, html)
+        self.assertIn("3 checks could not finish this time", html)
+        # No counts of checks run or skipped, no per-reason list.
+        self.assertNotIn("We ran", html)
+        self.assertNotIn("skipped <strong>", html)
+        self.assertNotIn("(1 check)", html)
         for raw in ("/.env", "/.git/HEAD", "weak-ciphers", "time budget", "boom",
                     "enumeration", "hsts", "x-frame-options"):
             self.assertNotIn(raw, html)
+
+    def test_only_known_limits_give_one_calm_sentence(self):
+        scan = self.make_scan(coverage={
+            "checks_run": ["a"],
+            "checks_skipped": [
+                {"check": "other-pages",
+                 "reason": "only the given page is loaded, not the rest of the website"},
+                {"check": "consent-banner-interaction",
+                 "reason": "no button is clicked in this scan (first load only)"},
+                {"check": "tracker-catalogue:complete-data",
+                 "reason": "only the hand-written seed list of common trackers is installed"},
+                {"check": "dkim", "reason": "selector unknown; DKIM cannot be verified without it"},
+            ],
+        })
+        html = self.bhtml(scan)
+        self.assertIn(business.LIMITS_SENTENCE, html)
+        self.assertNotIn("could not finish", html)
+        self.assertNotIn("could not be carried out", html)
+        self.assertNotIn("<strong>4</strong>", html)
+
+    def test_one_failed_check_is_singular(self):
+        coverage = business.plain_coverage(
+            ["a"], [{"check": "x", "reason": "request failed or timed out"}])
+        self.assertEqual(coverage["failed_count"], 1)
+        self.assertEqual(coverage["failed"], business.FAILED_SENTENCE["one"])
+
+    def test_skip_kind_known_limits(self):
+        from scanners import browser
+        from scanners.privacy_notice import SCRIPT_NOTE
+
+        limits = (
+            "only the given page is loaded, not the rest of the website",
+            "only the first 512 KB of the page were read",
+            "no button is clicked in this scan (first load only)",
+            "nothing is typed into forms and nothing is clicked",
+            "only the hand-written seed list of common trackers is installed",
+            "not performed (passive discovery only)",
+            "result capped at 500 hostnames",
+            "not checked: no privacy policy link was found",
+            "not checked: the link points to another site, which is not fetched",
+            f"not checked: {SCRIPT_NOTE}",
+            f"not checked: page not loaded: {browser.REASON_NAVIGATION}",
+            "the page was not reached over HTTPS, so the Secure flag check does not apply",
+            "selector unknown; DKIM cannot be verified without it",
+            "the time limit was reached; requests after that were not seen",
+            "the page was still loading 5 s after it opened; requests made later were not seen",
+            f"3 requests were recorded but not sent (2 x {browser.REASON_FAILED}; "
+            f"1 x {browser.REASON_WEBSOCKET}); cookies those servers would set may be missing",
+            "the page made more than 200 requests; the rest were not sent",
+            "",
+            None,
+        )
+        for reason in limits:
+            self.assertEqual(business.skip_kind(reason), "limit", reason)
+
+    def test_skip_kind_checks_that_could_not_run(self):
+        from reports.combined import REASON_FAILED, REASON_NOT_FINISHED
+        from scanners import browser
+
+        failed = (
+            "not requested: time budget exhausted",
+            "request failed or refused: boom",
+            f"request {browser.REASON_FAILED}",
+            "not requested: the server asked us to slow down (HTTP 429), so the scan stopped",
+            "server answered HTTP 503; could not tell whether the file exists",
+            "source unavailable: lookup failed",
+            "not checked: no page text could be read",
+            f"not run: {browser.NO_BROWSER_IMAGE_REASON}",
+            "not run: Chromium could not start with its sandbox (No usable sandbox!).",
+            "not run: Playwright is not installed in this image.",
+            REASON_NOT_FINISHED,
+            REASON_FAILED.format(error="ScannerRunError: x"),
+        )
+        for reason in failed:
+            self.assertEqual(business.skip_kind(reason), "failed", reason)
 
     def test_browser_check_reasons_have_their_own_sentences(self):
         from scanners import browser
@@ -370,8 +446,10 @@ class BusinessContentTests(BusinessFixtures, TestCase):
             ],
         })
         html = self.bhtml(scan)
-        self.assertIn("Your privacy policy is on another website.", html)
-        self.assertIn("A button we clicked took us to another page", html)
+        # Both are known limits: the calm sentence, no list and no count.
+        self.assertIn(business.LIMITS_SENTENCE, html)
+        self.assertNotIn("Your privacy policy is on another website.", html)
+        self.assertNotIn("could not finish", html)
         self.assertNotIn("Some checks could not be carried out.", html)
         self.assertNotIn("navigated away", html)
 
