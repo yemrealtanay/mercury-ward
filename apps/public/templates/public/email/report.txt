@@ -10,7 +10,8 @@ What to do first:
 {% for item in summary.top_actions %}{{ forloop.counter }}. [{{ item.priority_label }}] {{ item.title }}
    {{ item.what_to_do }}
 {% endfor %}{% endif %}
-{{ summary.coverage_note }}
+{{ coverage.limits }}{% if coverage.failed %}
+{{ coverage.failed }}{% endif %}
 
 Two reports are attached:
 - {{ business_name }}: the plain-language report for you.

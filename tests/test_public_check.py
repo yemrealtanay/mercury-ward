@@ -10,6 +10,7 @@ import time
 from datetime import timedelta
 from unittest import mock
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core import mail, serializers, signing
 from django.core.cache import cache
@@ -126,6 +127,19 @@ class FormPageTests(PublicTestCase):
             self.assertNotIn("<style", html, url)
             self.assertNotIn("style=", html, url)
             self.assertIn("script-src 'self'", response["Content-Security-Policy"], url)
+
+    def test_privacy_page_lists_the_cookies_the_site_sets(self):
+        html = self.client.get(reverse("public:privacy")).content.decode()
+        self.assertIn("<h2>Cookies</h2>", html)
+        for name in [settings.CSRF_COOKIE_NAME, settings.SESSION_COOKIE_NAME, "messages"]:
+            self.assertIn(f"<strong>{name}</strong>", html)
+        self.assertIn(f"expires after {settings.SESSION_COOKIE_AGE // 3600} hours", html)
+        self.assertIn("no analytics, advertising or", html)
+        # What the text promises about the flags must stay true.
+        self.assertTrue(settings.SESSION_COOKIE_HTTPONLY and settings.CSRF_COOKIE_HTTPONLY)
+        # The public pages set only the CSRF cookie.
+        response = self.client.get(reverse("public:check"))
+        self.assertEqual(set(response.cookies), {settings.CSRF_COOKIE_NAME})
 
     def test_privacy_page_is_marked_as_draft(self):
         html = self.client.get(reverse("public:privacy")).content.decode()
@@ -506,6 +520,36 @@ class ResultEmailTests(ResultTestCase):
         self.req.refresh_from_db()
         self.assertEqual(self.req.light, "red")
         self.assertIsNotNone(self.req.finished_at)
+
+    def test_e_mail_gives_no_check_counts_only_failed_ones(self):
+        from reports.business import COMBINED_LIMITS_SENTENCE
+
+        service.finalize(self.req.pk)
+        body = mail.outbox[0].body
+        self.assertIn(COMBINED_LIMITS_SENTENCE, body)
+        # The browser check that could not run is the only number given.
+        self.assertIn("1 check could not finish this time", body)
+        self.assertNotIn("We ran", body)
+        self.assertNotIn("could not be carried out", body)
+
+    def test_e_mail_known_limits_only(self):
+        from reports.business import COMBINED_LIMITS_SENTENCE
+
+        req = self.scanning_request(hostname="limits.co.uk", email="c@limits.co.uk")
+        self.add_scan(req, "insecure-forms", coverage={
+            "checks_run": ["a", "b"],
+            "checks_skipped": [
+                {"check": "other-pages",
+                 "reason": "only the given page is read, not the rest of the website"},
+                {"check": "tracker-catalogue:complete-data",
+                 "reason": "only the hand-written seed list of common trackers is installed"},
+            ]})
+        service.finalize(req.pk)
+        body = mail.outbox[0].body
+        self.assertIn(COMBINED_LIMITS_SENTENCE, body)
+        self.assertNotIn("could not finish", body)
+        self.assertNotIn("We ran", body)
+        self.assertNotRegex(body, r"\b2 checks\b")
 
     def test_result_is_sent_once(self):
         service.finalize(self.req.pk)

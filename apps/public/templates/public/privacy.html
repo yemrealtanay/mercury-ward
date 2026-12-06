@@ -54,6 +54,23 @@
     service.</li>
 </ul>
 
+<h2>Cookies</h2>
+<p>We use only the few cookies the site needs to work. There are no analytics, advertising or
+  tracking cookies, and the pages load nothing from other websites (fonts and images come from
+  our own server).</p>
+<ul>
+  <li><strong>csrftoken</strong>: protects the forms on this site against being sent from
+    another website. Set when you open a page with a form; it holds a random value and nothing
+    about you. It expires after a year unless you delete it.</li>
+  <li><strong>sessionid</strong>: only if you sign in to an account. Keeps you signed in; it
+    expires after {{ session_hours }} hours or when you log out.</li>
+  <li><strong>messages</strong>: only if you are signed in. Carries a short notice such as
+    "Website added" to the next page, then is deleted.</li>
+</ul>
+<p>All of them are sent only over a secure connection and cannot be read by scripts on the
+  page. Because they are needed for the site to work, we do not ask for consent; you can still
+  block or delete them in your browser, but the forms will then not work.</p>
+
 <h2>Your rights and contact</h2>
 <p>You can ask for a copy of your data, ask us to correct or delete it, and object to its use.
   {% if contact_email %}Write to <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>.

@@ -17,7 +17,7 @@ from reports import (
     render_report,
     report_summary,
 )
-from reports import combined
+from reports import business, combined
 from scanners import browser, privacy_trackers
 
 EVIDENCE_MARKER = "EVIDENCE-MARKER-123"
@@ -138,15 +138,32 @@ class BusinessReportTests(CombinedReportTestCase):
         self.assertIn(CHECKED_LINE, html)
         self.assertEqual(html.count('<p class="checked">'), 1)
 
-    def test_browser_checks_are_shown_as_not_carried_out(self):
+    def test_checks_that_could_not_run_are_one_counted_line(self):
         html = self.html()
-        self.assertIn("need our test browser", html)
-        self.assertIn("not carried out", html)
-        self.assertIn("We ran out of time for some checks.", html)
-        run = 3
-        skipped = 1 + len(privacy_trackers.CHECKS) + 2
-        self.assertIn(f"We ran <strong>{run}</strong> checks and skipped <strong>{skipped}</strong>",
-                      html)
+        # Refused request, browser-free image, failed scan, scan not finished in time.
+        failed = 1 + len(privacy_trackers.CHECKS) + 2
+        self.assertIn(f"{failed} checks could not finish this time", html)
+        self.assertIn(business.COMBINED_LIMITS_SENTENCE, html)
+        self.assertNotIn("We ran", html)
+        self.assertNotIn("skipped <strong>", html)
+        self.assertNotIn("need our test browser", html)
+
+    def test_known_limits_are_one_sentence_without_counts(self):
+        limits = [{"check": c, "reason": "only the given page is loaded, not the rest of the "
+                                         "website"} for c in ("a", "b", "c")]
+        self.tls.coverage = {"checks_run": ["tls-certificate:expiry"], "checks_skipped": limits}
+        self.tls.save()
+        coverage = combined.plain_coverage([self.headers, self.tls])
+        self.assertEqual(coverage, {"reported": True,
+                                    "limits": business.COMBINED_LIMITS_SENTENCE,
+                                    "failed_count": 0, "failed": ""})
+        html = render_combined_report([self.headers, self.tls], "business", "html").decode()
+        self.assertIn(business.COMBINED_LIMITS_SENTENCE, html)
+        self.assertNotIn("could not finish", html)
+        self.assertNotIn("could not be carried out", html)
+        # The technical report still lists every skipped check.
+        technical = render_combined_report([self.headers, self.tls], "technical", "html").decode()
+        self.assertIn("only the given page is loaded", technical)
 
     def test_traffic_light_and_library_texts(self):
         html = self.html()
@@ -214,7 +231,9 @@ class BrowserFreeImageTests(TestCase):
         scan.refresh_from_db()
         business = render_combined_report([ok, scan], "business", "html").decode()
         technical = render_combined_report([ok, scan], "technical", "html").decode()
-        self.assertIn("need our test browser", business)
+        # The browser checks did not run: counted on the "could not finish" line.
+        n = len(privacy_trackers.CHECKS)
+        self.assertIn(f"{n} check{'s' if n != 1 else ''} could not finish this time", business)
         for check in privacy_trackers.CHECKS:
             self.assertIn(check, technical)
         self.assertIn("runs without a browser", technical)
