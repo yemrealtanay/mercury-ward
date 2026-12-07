@@ -135,6 +135,7 @@ class MtaStsCheckTests(SimpleTestCase):
         with self.assertRaises(MtaStsUnavailable):
             check_mta_sts("example.com")
 
+    @patch("scanners.email_security.cname_target", new=lambda _host: "")
     @patch("scanners.email_security.has_mx_records", return_value=True)
     @patch("scanners.email_security.check_mta_sts", side_effect=MtaStsUnavailable("policy host not public"))
     @patch("scanners.email_security.check_dmarc", return_value={"valid": False, "error": "none"})
@@ -159,6 +160,7 @@ class MtaStsCheckTests(SimpleTestCase):
 
 
 class EmailNoMxTests(SimpleTestCase):
+    @patch("scanners.email_security.cname_target", new=lambda _host: "")
     @patch("scanners.email_security.has_mx_records", return_value=False)
     @patch("scanners.email_security.check_mta_sts")
     @patch("scanners.email_security.check_dmarc", return_value={"valid": False, "error": "none"})

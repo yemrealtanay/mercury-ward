@@ -55,7 +55,7 @@
 
   {% for group in groups %}
   <section class="findings">
-    <h2><span class="chip chip-{{ group.severity }}">{{ group.label }}</span> {{ group.items|length }} finding{{ group.items|length|pluralize }}</h2>
+    <h2><span class="chip sev-{{ group.severity }}">{{ group.label }}</span> {{ group.items|length }} finding{{ group.items|length|pluralize }}</h2>
     {% for row in group.items %}
     <article class="panel finding">
       <h3>{{ row.plain.title }}</h3>

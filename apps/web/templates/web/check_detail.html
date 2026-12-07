@@ -41,7 +41,7 @@
   <ol class="todo">
     {% for item in result.todo %}
     <li><strong>{{ item.title }}</strong>
-      <span class="hint"><span class="chip chip-{{ item.priority }}">{{ item.priority_label }}</span> Who fixes it: {{ item.who_fixes }}</span></li>
+      <span class="hint"><span class="chip sev-{{ item.severity }}">{{ item.priority_label }}</span> Who fixes it: {{ item.who_fixes }}</span></li>
     {% endfor %}
   </ol>
 </section>
@@ -58,7 +58,7 @@
   <h2>Everything we found</h2>
   {% for item in result.findings %}
   <article class="panel finding">
-    <p><span class="chip chip-{{ item.priority }}">{{ item.priority_label }}</span>{% if item.count > 1 %} <span class="hint">found {{ item.count }} times</span>{% endif %}</p>
+    <p><span class="chip sev-{{ item.severity }}">{{ item.priority_label }}</span>{% if item.count > 1 %} <span class="hint">found {{ item.count }} times</span>{% endif %}</p>
     <h3>{{ item.title }}</h3>
     <p>{{ item.impact }}</p>
     <p>{{ item.what_to_do }}</p>

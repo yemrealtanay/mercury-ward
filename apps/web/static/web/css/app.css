@@ -156,12 +156,10 @@ a.card:hover { transform: translateY(-4px); border-color: rgba(230, 25, 125, .35
 }
 .panel p { margin: 0; color: var(--muted); }
 
-/* Severity chips for scan and report pages. Always show the label text too:
+/* Chips. Severity colours (.sev-<severity>) come from reports/severity.py through
+   /severity.css, the same as in the reports. Always show the label text too:
    colour alone must never carry the meaning (colour-blind users). */
 .chip { display: inline-block; padding: 4px 10px; border-radius: 8px; font-size: 12px; font-weight: 600; border: 1px solid; }
-.chip-critical, .chip-high { color: var(--high); border-color: rgba(255, 61, 122, .35); background: rgba(255, 61, 122, .08); }
-.chip-medium { color: var(--med); border-color: rgba(255, 181, 71, .35); background: rgba(255, 181, 71, .07); }
-.chip-low { color: var(--low); border-color: rgba(124, 183, 255, .35); background: rgba(124, 183, 255, .07); }
 .chip-info { color: var(--muted); border-color: var(--line-strong); background: rgba(255, 255, 255, .03); }
 .chip-pass { color: var(--pass); border-color: rgba(61, 220, 151, .3); background: rgba(61, 220, 151, .07); }
 
@@ -356,9 +354,6 @@ a.link-btn:hover { color: var(--text); }
 .verdict.light-amber { border-left-color: var(--med); }
 .verdict.light-green { border-left-color: var(--pass); }
 .verdict p { margin-top: 10px; }
-.chip-fix_now { color: var(--high); border-color: rgba(255, 61, 122, .35); background: rgba(255, 61, 122, .08); }
-.chip-fix_soon { color: var(--med); border-color: rgba(255, 181, 71, .35); background: rgba(255, 181, 71, .07); }
-.chip-good_to_fix { color: var(--low); border-color: rgba(124, 183, 255, .35); background: rgba(124, 183, 255, .07); }
 .todo { margin: 12px 0 0; padding-left: 22px; }
 .todo li + li { margin-top: 12px; }
 .todo strong { display: block; }

@@ -10,8 +10,9 @@ Flow::
 
 Safety rules kept here:
 
-* **Passive only.** Only registered scanners with ``is_active = False`` that
-  take a domain are started; :func:`start_scan` refuses an active scanner
+* **Passive only, three areas.** Only registered scanners with
+  ``is_active = False`` that take a domain and belong to one of the free
+  check's three areas (:data:`apps.public.scope.FREE_SCANNERS`) are started; :func:`start_scan` refuses an active scanner
   even if asked for one, and ``assert_scan_allowed`` (user ``None``) refuses
   every active scanner in the API path and again in the worker.
 * **No account.** ``Scan.user`` is ``None``; the operator in the audit log is
@@ -41,7 +42,7 @@ from apps.scans.tasks import enqueue_scan
 from scanners.base import ScannerValidationError
 from scanners.registry import scanners
 
-from . import emails, tokens
+from . import emails, scope, tokens
 from .forms import CONSENT_VERSION
 from .hostnames import HostnameRefused, clean_public_hostname
 from .links import site_url
@@ -73,14 +74,18 @@ def operator(req: PublicScanRequest) -> str:
 
 
 def passive_slugs() -> List[str]:
-    """Every registered passive scanner that takes a domain and can run here.
+    """The free check's scanners: passive, take a domain, can run here.
 
-    Browser scanners are left out while BROWSER_SCANS is "off", so a visitor's
-    report is not filled with checks that could never run.
+    Only the three areas of :mod:`apps.public.scope` (secure connection,
+    protection against fake e-mails, cookies and consent). Browser scanners
+    are left out while BROWSER_SCANS is "off", so a visitor's report is not
+    filled with checks that could never run; the report then says which part
+    was not checked.
     """
     return sorted(
         cls.slug for cls in scanners.all()
-        if not getattr(cls, "is_active", False) and "domain" in getattr(cls, "target_kinds", ())
+        if cls.slug in scope.FREE_SCANNERS
+        and not getattr(cls, "is_active", False) and "domain" in getattr(cls, "target_kinds", ())
         and scanner_available(cls)
     )
 
@@ -309,11 +314,12 @@ def finalize(request_id) -> str:
             from reports.combined import plain_coverage
 
             summary = combined_summary(scans)
+            free_check = scope.free_check_context(scan.scanner for scan in scans)
             message = emails.report_message(
                 req, summary,
-                render_combined_report(scans, "business", "pdf"),
-                render_combined_report(scans, "technical", "pdf"),
-                coverage=plain_coverage(scans))
+                render_combined_report(scans, "business", "pdf", free_check=free_check),
+                render_combined_report(scans, "technical", "pdf", free_check=free_check),
+                coverage=plain_coverage(scans), free_check=free_check)
             final, light = S.REPORTED, summary["light"]
         else:
             message, final, light = emails.nothing_ran_message(req), S.NOTHING_RAN, ""

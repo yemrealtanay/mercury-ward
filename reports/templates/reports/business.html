@@ -46,12 +46,10 @@
   .status .headline { font-size: 15pt; font-weight: bold; margin-bottom: 4px; }
   .caveat { padding: 10px 12px; background: var(--soft); border: 1px solid var(--line); }
   .summary-box { padding: 12px 14px; border: 1px solid var(--line); border-left: 5px solid var(--ink); background: var(--soft); }
-  .tag { display: inline-block; padding: 1px 9px; border-radius: 3px; color: #ffffff; font-size: 8.5pt; font-weight: bold; letter-spacing: .03em; }
-  .tag-fix_now { background: var(--red); } .tag-fix_soon { background: var(--amber); } .tag-good_to_fix { background: var(--green); }
-
-  .item { border: 1px solid var(--line); border-left: 6px solid var(--green); padding: 12px 14px; margin: 0 0 12px; page-break-inside: avoid; break-inside: avoid; }
-  .item.border-fix_now { border-left-color: var(--red); } .item.border-fix_soon { border-left-color: var(--amber); }
-  .who { color: var(--muted); margin: 6px 0 0; }
+  .tag { display: inline-block; padding: 1px 9px; border-radius: 3px; border: 1px solid; font-size: 8.5pt; font-weight: bold; letter-spacing: .03em; }
+  .item { border: 1px solid var(--line); border-left: 6px solid; padding: 12px 14px; margin: 0 0 12px; page-break-inside: avoid; break-inside: avoid; }
+  /* One colour per severity, from reports/severity.py (the same in every report and page). */
+{{ severity_css|safe }}  .who { color: var(--muted); margin: 6px 0 0; }
   .who strong { color: var(--ink); }
   .cookies { margin: 0 0 12px; }
 
@@ -117,8 +115,8 @@
   </div>
   {% endif %}
   {% for f in findings %}
-  <article class="item border-{{ f.priority }}">
-    <h3><span class="tag tag-{{ f.priority }}">{{ f.priority_label }}</span> {{ f.title }}</h3>
+  <article class="item sev-border-{{ f.severity }}">
+    <h3><span class="tag sev-{{ f.severity }}">{{ f.priority_label }}</span> {{ f.title }}</h3>
     <p><strong>What this means for you:</strong> {{ f.impact }}</p>
     <p><strong>What to do:</strong> {{ f.what_to_do }}</p>
     <p class="who"><strong>Who can fix this:</strong> {{ f.who_fixes }}</p>
@@ -144,7 +142,7 @@
   <h2>What to do next</h2>
   {% if todo %}
   <ol class="todo">
-    {% for item in todo %}<li><span class="tag tag-{{ item.priority }}">{{ item.priority_label }}</span> {{ item.title }} <span class="who">({{ item.who_fixes }})</span></li>{% endfor %}
+    {% for item in todo %}<li><span class="tag sev-{{ item.severity }}">{{ item.priority_label }}</span> {{ item.title }} <span class="who">({{ item.who_fixes }})</span></li>{% endfor %}
   </ol>
   {% else %}
   <p>Nothing needs fixing from this check. Running it again from time to time helps you spot new problems early.</p>
@@ -154,7 +152,14 @@
 
 <section>
   <h2>What we checked</h2>
-  {% if not coverage.reported %}
+  {% if free_check %}
+  <p class="free-areas">{{ free_check.areas_sentence }}</p>
+  {% for sentence in free_check.partial %}<p class="free-partial">{{ sentence }}</p>{% endfor %}
+  {% if coverage.failed %}<p class="failed-checks">{{ coverage.failed }}</p>{% endif %}
+  <p>{{ free_check.not_covered_intro }}</p>
+  <ul class="not-covered">{% for item in free_check.not_covered %}<li>{{ item }}</li>{% endfor %}</ul>
+  <p class="cta">{{ free_check.cta }}{% if free_check.contact %} <a href="{{ free_check.contact.href }}">{{ free_check.contact.text }}</a>{% endif %}</p>
+  {% elif not coverage.reported %}
   <div class="empty">{{ coverage.limits }}</div>
   {% else %}
   <p>{{ coverage.limits }}</p>

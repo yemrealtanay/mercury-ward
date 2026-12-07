@@ -1,7 +1,10 @@
 """Combined reports: one report for a group of scans of the same target.
 
-Used by the public check (``apps.public``), which runs every passive scanner
-on one hostname and sends one business and one technical report. The single
+Used by the public check (``apps.public``), which runs the passive scanners of
+its three areas (``apps.public.scope``) on one hostname and sends one business
+and one technical report (with ``free_check``: the areas checked, what the full
+check also looks at and the offer of the full check), and by a logged-in
+user's website check (``apps.web.checks``, every passive scanner). The single
 scan reports (:func:`reports.render_report`) are unchanged.
 
 Rules, the same as for one scan:
@@ -232,7 +235,11 @@ def plain_coverage(scans: Iterable[Scan]) -> Dict[str, Any]:
 # --------------------------------------------------------------------------- #
 
 def build_business_context(scans: Iterable[Scan],
-                           audience: str = business.DEFAULT_AUDIENCE) -> Dict[str, Any]:
+                           audience: str = business.DEFAULT_AUDIENCE,
+                           free_check: Dict[str, Any] | None = None) -> Dict[str, Any]:
+    """``free_check``: the scope text of a free public check
+    (:func:`apps.public.scope.free_check_context`); the scope section then
+    names the three areas checked and what the full check also looks at."""
     if audience not in business.AUDIENCES:
         raise ValueError(f"Unknown audience {audience!r}; expected one of {business.AUDIENCES}.")
     items = group(scans)
@@ -264,8 +271,10 @@ def build_business_context(scans: Iterable[Scan],
         "coverage_reported": bool(coverage["checks_run"] or coverage["checks_skipped"]),
         "coverage": plain_coverage(items),
         "disclaimer": business.DISCLAIMER,
+        "severity_css": business.scale.severity_css(),
         "summary": {"text": summary["text"], "changes": None},
         "cookies": business.cookie_summary(_succeeded(items)),
+        "free_check": free_check,
     }
 
 
@@ -312,9 +321,9 @@ def finding_rows(scans: Iterable[Scan]) -> Dict[str, List[Dict[str, Any]]]:
                                                  key=lambda r: r["title"])]}
 
 
-def render_business_html(scans: Iterable[Scan]) -> str:
+def render_business_html(scans: Iterable[Scan], free_check: Dict[str, Any] | None = None) -> str:
     template = _ENGINE.get_template(business.TEMPLATE_NAME)
-    return template.render(Context(build_business_context(scans)))
+    return template.render(Context(build_business_context(scans, free_check=free_check)))
 
 
 # --------------------------------------------------------------------------- #
@@ -325,7 +334,8 @@ def _scanner_name(slug: str) -> str:
     return registry.get(slug).name if registry.has(slug) else slug
 
 
-def build_technical_context(scans: Iterable[Scan]) -> Dict[str, Any]:
+def build_technical_context(scans: Iterable[Scan],
+                            free_check: Dict[str, Any] | None = None) -> Dict[str, Any]:
     items = group(scans)
     active, marked = _split(items)
     rows = []
@@ -364,8 +374,8 @@ def build_technical_context(scans: Iterable[Scan]) -> Dict[str, Any]:
         "finished_at": technical._when(_last_finished(items)),
         "generated_at": technical._when(datetime.now(dt_timezone.utc)),
         "scanners": scanner_rows,
-        "summary": [{"severity": s, "label": s.capitalize(), "count": counts[s]}
-                    for s in technical.SEVERITY_ORDER],
+        "summary": technical.summary_rows(counts),
+        "severity_css": technical.scale.severity_css(),
         "total_findings": len(rows),
         "findings": rows,
         "not_applicable": technical.not_applicable_rows(marked),
@@ -373,12 +383,15 @@ def build_technical_context(scans: Iterable[Scan]) -> Dict[str, Any]:
         "checks_run": checks_run,
         "checks_skipped": checks_skipped,
         "coverage_reported": bool(checks_run or checks_skipped),
+        "notes": [{"scanner": _scanner_name(scan.scanner), "note": note}
+                  for scan in _succeeded(items) for note in technical.scan_notes(scan)],
+        "free_check": free_check,
         "disclaimer": technical.DISCLAIMER,
         "overview": {"headline": summary["headline"], "text": summary["text"],
                      "coverage_note": summary["coverage_note"]},
     }
 
 
-def render_technical_html(scans: Iterable[Scan]) -> str:
+def render_technical_html(scans: Iterable[Scan], free_check: Dict[str, Any] | None = None) -> str:
     template = _ENGINE.get_template(TECHNICAL_TEMPLATE)
-    return template.render(Context(build_technical_context(scans)))
+    return template.render(Context(build_technical_context(scans, free_check=free_check)))

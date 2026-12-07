@@ -8,8 +8,8 @@ web UI::
       "light": "red" | "amber" | "green",
       "headline": str,                # one sentence, matches the traffic light
       "counts": {"critical": n, "high": n, "medium": n, "low": n, "info": n, "total": n},
-      "top_actions": [{"title", "what_to_do", "priority", "priority_label",
-                       "who_fixes"}],  # max 3
+      "top_actions": [{"title", "what_to_do", "severity", "priority_label",
+                       "who_fixes"}],  # max 3; label from reports.severity
       "coverage_note": str,
       "changes_since_last": None | {
           "previous_scan_date": str,
@@ -54,7 +54,7 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple
 import yaml
 
 from apps.scans.models import Scan
-from explanations.loader import PRIORITIES, get_explanation, has_explanation
+from explanations.loader import get_explanation, has_explanation
 from scanners.redact import redact_text
 
 from .business import (
@@ -317,18 +317,15 @@ def _items(severities: Dict[Key, str], keys: Iterable[Key]) -> List[Dict[str, An
                 "code": code if has_explanation(code) else None,
                 "title": business["title"],
                 "count": 1,
-                "_priority": business["priority"],
                 "_severity": severity,
             }
             continue
         item["count"] += 1
         if SEVERITY_ORDER.index(severity) < SEVERITY_ORDER.index(item["_severity"]):
             item["_severity"] = severity
-            item["_priority"] = _business_finding({"code": code, "severity": severity})["priority"]
     ordered = sorted(
         grouped.values(),
-        key=lambda i: (PRIORITIES.index(i["_priority"]), SEVERITY_ORDER.index(i["_severity"]),
-                       i["title"], i["code"] or ""),
+        key=lambda i: (SEVERITY_ORDER.index(i["_severity"]), i["title"], i["code"] or ""),
     )
     return [{"code": i["code"], "title": i["title"], "count": i["count"]} for i in ordered]
 

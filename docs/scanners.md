@@ -26,6 +26,15 @@ Notes:
   through `safe_get` (DNS-pinned, no redirects as RFC 8461 requires, 64 KB cap).
   checkdmarc fetched it with its own resolver, which re-resolved the name after
   our check.
+  A hostname that is an alias (CNAME, for example `app.example.co.uk`) cannot
+  have TXT records of its own, so SPF, DMARC and MTA-STS are checked on its
+  organisational domain (`example.co.uk`, from the public suffix list bundled
+  with `checkdmarc`, no network). Every finding then has that domain as its
+  location and says so in its title and description; `metadata["notes"]`
+  explains it in the technical report, including whether the organisational
+  domain's DMARC policy for subdomains (`sp=`, else `p=`) is quarantine or
+  reject, in which case the alias needs no SPF record and none is reported as
+  missing. A failed CNAME lookup counts as "not an alias".
 - `tls-certificate`: one handshake to the checked IP on port 443. An expired or
   not-yet-valid certificate is re-verified with dates ignored, so a date
   problem is not also reported as an untrusted chain. Covered by real-handshake
@@ -78,7 +87,8 @@ address). The path list lives in `PROBES` in `scanners/admin_exposure.py`
 - **Active, like `exposed-files`**: it requests addresses a normal visitor
   would not open, so it runs only for a verified owner and inside the active
   scan scope (`self.fetch`, verified host only). The public check, which runs
-  passive scanners only, never runs it.
+  only the passive scanners of its three areas (`apps/public/scope.py`), never
+  runs it.
 - **GET only, nothing submitted**: no form is sent, no user name or password
   is tried. Traffic: the site root (same-host redirects only, finds http vs
   https), one random path as soft-404 reference, then one `GET` per path with

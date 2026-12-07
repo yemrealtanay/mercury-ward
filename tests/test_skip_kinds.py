@@ -145,10 +145,12 @@ NAMED_REASONS = {
     combined.REASON_FAILED.format(error="ScannerRunError: x"): FAILED,
 }
 
-#: The 31 skipped checks of a public check of an ordinary site, rebuilt from
-#: the scanners' code: one page, no cookie banner, the privacy policy on
-#: another site, seed data lists, a web server that names no version, and
-#: weak TLS settings left to the active scanner. Every one is a known limit.
+#: The 31 skipped checks of a passive check of every scanner (a logged-in
+#: user's quick check) of an ordinary site, rebuilt from the scanners' code:
+#: one page, no cookie banner, the privacy policy on another site, seed data
+#: lists, a web server that names no version, and weak TLS settings left to
+#: the active scanner. Every one is a known limit. The free public check runs
+#: only the scanners of its three areas (:data:`FREE_CHECK_SCANNERS`).
 PUBLIC_CHECK_REASONS = [
     # tls-certificate
     "needs many TLS connections: done by the active tls-check scanner (testssl.sh) on "
@@ -209,6 +211,15 @@ PUBLIC_CHECK_REASONS = [
     "unknown",
     "not checked: no privacy policy text could be read",
 ]
+
+
+#: The scanners of the free public check (apps.public.scope) and their entries
+#: of PUBLIC_CHECK_REASONS: tls-certificate, email-security, cookie-flags,
+#: privacy-trackers (3) and privacy-consent (7).
+FREE_CHECK_SCANNERS = frozenset({"tls-certificate", "email-security", "cookie-flags",
+                                 "privacy-trackers", "privacy-consent"})
+FREE_CHECK_REASONS = (PUBLIC_CHECK_REASONS[0:2] + PUBLIC_CHECK_REASONS[3:4]
+                      + PUBLIC_CHECK_REASONS[8:18])
 
 
 def _text(node):
@@ -274,3 +285,18 @@ class ScannerReasonKindTests(SimpleTestCase):
         self.assertEqual(coverage["failed_count"], 0)
         self.assertEqual(coverage["failed"], "")
         self.assertEqual(coverage["limits"], business.COMBINED_LIMITS_SENTENCE)
+
+    def test_free_check_of_an_ordinary_site_has_no_failed_check(self):
+        """The free check's 13 skipped checks are known limits too (see #52)."""
+        from apps.public import scope
+
+        self.assertEqual(scope.FREE_SCANNERS, FREE_CHECK_SCANNERS)
+        reasons = FREE_CHECK_REASONS
+        self.assertEqual(len(reasons), 13)
+        self.assertIn("selector unknown; DKIM cannot be verified without it", reasons)
+        self.assertNotIn("not performed (passive discovery only)", reasons)  # asset-discovery
+        self.assertNotIn("nginx found, but no version is shown", reasons)    # software-versions
+        skipped = [{"check": f"c{i}", "reason": r} for i, r in enumerate(reasons)]
+        coverage = business.plain_coverage(
+            ["a"], skipped, limits_sentence=business.COMBINED_LIMITS_SENTENCE)
+        self.assertEqual((coverage["failed_count"], coverage["failed"]), (0, ""))

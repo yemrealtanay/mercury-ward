@@ -15,7 +15,7 @@ The sender is ``DEFAULT_FROM_EMAIL`` (``MAIL_FROM``). Every link is built by
 
 from __future__ import annotations
 
-from typing import Dict, Iterable, Tuple
+from typing import Dict, Iterable, Optional, Tuple
 
 from django.conf import settings
 from django.core.mail import EmailMessage
@@ -69,10 +69,12 @@ def attachment_names(hostname: str) -> Tuple[str, str]:
 
 
 def report_message(req, summary: Dict, business_pdf: bytes, technical_pdf: bytes,
-                   coverage: Dict) -> EmailMessage:
+                   coverage: Dict, free_check: Optional[Dict] = None) -> EmailMessage:
     """``coverage`` is :func:`reports.combined.plain_coverage` of the scans:
-    the e-mail gives no check counts, only the limits sentence and, when some
-    checks could not run, how many."""
+    the e-mail gives no check counts, only, when some checks could not run,
+    how many. ``free_check`` (:func:`apps.public.scope.free_check_context`)
+    names the three areas checked, what the full check also looks at and
+    the offer of the full check; without it the limits sentence is shown."""
     business_name, technical_name = attachment_names(req.hostname)
     light = summary["light"]
     context = {
@@ -82,6 +84,7 @@ def report_message(req, summary: Dict, business_pdf: bytes, technical_pdf: bytes
         "light_headline": LIGHTS[light]["headline"],
         "summary": summary,
         "coverage": coverage,
+        "free_check": free_check,
         "business_name": business_name,
         "technical_name": technical_name,
         "disclaimer": DISCLAIMER,

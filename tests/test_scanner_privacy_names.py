@@ -300,8 +300,12 @@ class RegistryTests(SimpleTestCase):
         self.assertFalse(PrivacyNamesScanner.is_active)
         self.assertEqual(tuple(PrivacyNamesScanner.target_kinds), ("domain",))
 
-    def test_public_check_runs_it(self):
-        self.assertIn("privacy-names", service.passive_slugs())
+    def test_public_check_leaves_it_to_the_full_check(self):
+        # Not one of the free check's three areas; a logged-in user's check runs it.
+        from apps.web.domains import passive_domain_scanners
+
+        self.assertNotIn("privacy-names", service.passive_slugs())
+        self.assertIn("privacy-names", passive_domain_scanners())
 
 
 class PageHtmlKeepCaseTests(SimpleTestCase):

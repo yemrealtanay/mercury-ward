@@ -454,6 +454,10 @@ PUBLIC_LEAD_RETENTION_DAYS = int(os.environ.get('PUBLIC_LEAD_RETENTION_DAYS', '3
 PUBLIC_LEADS_NOTIFY_EMAIL = os.environ.get('PUBLIC_LEADS_NOTIFY_EMAIL', '').strip()
 # Shown on /privacy/ as the contact for data requests.
 PUBLIC_PRIVACY_CONTACT_EMAIL = os.environ.get('PUBLIC_PRIVACY_CONTACT_EMAIL', '').strip()
+# The free check's reports and e-mail end with "Want the full check? Contact
+# Iceberg Digital." This is the contact shown with it: an e-mail address or an
+# https:// link. Empty (or invalid): the sentence is shown without a link.
+PUBLIC_FULL_CHECK_CONTACT = os.environ.get('PUBLIC_FULL_CHECK_CONTACT', '').strip()
 # Limits (hashed counters, apps/core/ratelimit.py): form posts per IP an hour,
 # requests (= confirmation e-mails) per IP an hour, per e-mail address and per
 # website a day. High in the test runner, like the scan limits.
