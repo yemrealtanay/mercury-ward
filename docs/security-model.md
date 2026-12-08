@@ -45,6 +45,7 @@ crawling. A scanner declares this with `BaseScanner.is_active`.
 | Scan API requires login, operator from session | `apps/scans/api.py`, `SCAN_API_REQUIRE_AUTH` |
 | CSRF-exempt `POST /api/scans/` accepts only `Content-Type: application/json` (else 415, audited), so HTML forms cannot submit it | `apps/scans/api.py` |
 | Every request, start, result and rejection logged | `AuditLog` (read-only in admin) |
+| Staff never see report content of any user (logged-in or public check): the admin has no finding, discovered-asset or "not applicable" pages; scans show only who, host, scanner, status, times and the number of findings (never metadata, coverage, error text or reports); targets, scans, audit log and domain verifications are read-only, without bulk actions | `apps/scans/admin.py`, `tests/test_scans_admin.py` |
 | Results state what was and was not checked | `ScanResult.checks_run` / `checks_skipped` → `Scan.coverage` |
 | Secrets and personal data redacted before storage, in audit entries and in logs | `scanners/redact.py`, `run_scan`, `AuditLog.save`, `install_log_redaction` |
 

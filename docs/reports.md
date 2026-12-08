@@ -64,7 +64,7 @@ finding is not deleted: it moves to its own section "Marked as not
 applicable by the user" and is left out of the traffic light, the counts,
 the to-do lists and the changes. The note is never in a report, an e-mail or
 the admin: only the user who wrote it sees it, on their result page. The
-admin shows only how often each finding code was marked. Scans without a
+admin has no page for marks at all. Scans without a
 user (the public check) never have marks.
 
 ### Plain texts
