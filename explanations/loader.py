@@ -18,10 +18,9 @@ import yaml
 
 YAML_PATH = Path(__file__).resolve().parent / "findings.yaml"
 
-#: Business report fields (S3-01): how urgent, and who can fix it.
-BUSINESS_FIELDS = ("priority", "who_fixes")
-#: Allowed ``priority`` values, most urgent first.
-PRIORITIES = ("fix_now", "fix_soon", "good_to_fix")
+#: Business report field (S3-01): who can fix it. How urgent a finding is
+#: comes only from its severity (``reports.severity``), never from here.
+BUSINESS_FIELDS = ("who_fixes",)
 #: The ``plain`` mapping: the only finding texts shown to business owners
 #: (business report, public check e-mail, result page). No jargon.
 PLAIN_FIELDS = ("title", "what_it_means", "what_to_do")
@@ -41,11 +40,8 @@ OPTIONAL_FIELDS = ("checked",)
 
 PLACEHOLDER_TEXT = "No explanation available yet."
 
-#: Safe, general business texts for a code that is not in the YAML. The
-#: priority here is only a floor; the business report raises it from the
-#: finding's severity.
+#: Safe, general business texts for a code that is not in the YAML.
 BUSINESS_PLACEHOLDER: Dict[str, str] = {
-    "priority": "good_to_fix",
     "who_fixes": "Your web developer",
 }
 

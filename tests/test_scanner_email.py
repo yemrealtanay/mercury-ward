@@ -115,6 +115,7 @@ class EmailSecurityScannerTests(SimpleTestCase):
         with self.assertRaises(ScannerValidationError):
             scanner.validate(T())
 
+    @patch("scanners.email_security.cname_target", new=lambda _host: "")
     @patch("scanners.email_security.has_mx_records", return_value=True)
     @patch("scanners.email_security.check_spf", return_value={"valid": False, "error": "none"})
     @patch("scanners.email_security.check_dmarc", return_value={"valid": False, "error": "none"})

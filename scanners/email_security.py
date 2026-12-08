@@ -4,6 +4,20 @@ The analysis is a pure function (:func:`check_email_security`) that receives
 the parsed results from ``checkdmarc``, so it can be tested without DNS.
 DKIM cannot be checked without knowing the selector, so it is always reported
 as skipped and never as OK.
+
+Aliases (CNAME): a hostname that is a CNAME cannot have TXT records of its
+own (a CNAME cannot sit next to other records), so asking for its SPF record
+only finds whatever the alias target publishes, and "SPF missing" would be a
+false alarm about something its owner cannot add. For such a hostname the
+checks run on its organisational domain (``app.example.co.uk`` ->
+``example.co.uk``, from the bundled public suffix list, no network):
+
+* every SPF, DMARC and MTA-STS finding is about the organisational domain,
+  its ``location`` is that domain and its description says so;
+* the scan's ``metadata["notes"]`` explains this for the technical report,
+  including whether the organisational domain's DMARC policy covers
+  subdomains (``sp=``, or ``p=`` without ``sp=``, is quarantine or reject),
+  in which case no SPF record is needed on the alias.
 """
 
 from __future__ import annotations
@@ -14,6 +28,7 @@ import dns.exception
 import dns.resolver
 from checkdmarc.dmarc import check_dmarc
 from checkdmarc.spf import check_spf
+from checkdmarc.utils import get_base_domain
 
 from .base import BaseScanner, FindingData, ScannerRunError, ScannerValidationError, ScanResult
 from .netguard import assert_public_host, safe_get
@@ -55,6 +70,18 @@ def _finding(code, severity, title, description, *, domain, record_type, observe
         location=domain,
         evidence={"record_type": record_type, "observed": observed, "domain": domain or None},
     )
+
+
+def _for_organisational_domain(finding: FindingData, alias: str, domain: str) -> FindingData:
+    """Say in the finding that it is about the organisational domain of ``alias``."""
+    finding.title = f"{finding.title} on {domain}"
+    finding.description = (
+        f"{finding.description} This is about {domain}, the organisational domain of "
+        f"{alias}: {alias} is an alias (CNAME) and cannot have its own email records, "
+        f"so {domain} was checked instead."
+    )
+    finding.evidence = {**(finding.evidence or {}), "checked_for": alias}
+    return finding
 
 
 def _missing(result: Optional[Dict[str, Any]]) -> bool:
@@ -240,15 +267,76 @@ def check_email_security(
     mta_sts: Optional[Dict[str, Any]] = None,
     domain: str = "",
     mta_sts_checked: bool = True,
+    alias: str = "",
 ) -> List[FindingData]:
     """Return findings for the given results (``None`` = not found).
 
     ``mta_sts_checked=False`` means MTA-STS was skipped: no finding either way.
+    ``alias``: the scanned hostname when it is a CNAME and ``domain`` is its
+    organisational domain; every finding then says it is about ``domain``.
     """
     findings = _spf_findings(spf, domain) + _dmarc_findings(dmarc, domain)
     if mta_sts_checked:
         findings += _mta_sts_findings(mta_sts, domain)
+    if alias and alias != domain:
+        findings = [_for_organisational_domain(f, alias, domain) for f in findings]
     return findings
+
+
+#: DMARC policies that make receivers act on mail that fails the check.
+ENFORCING_POLICIES = frozenset({"quarantine", "reject"})
+
+
+def subdomain_policy(dmarc: Optional[Dict[str, Any]]) -> str:
+    """The DMARC policy for subdomains (``sp=``, else ``p=``), ``""`` if no valid record."""
+    if not dmarc or not dmarc.get("valid"):
+        return ""
+    tags = dmarc.get("tags") or {}
+    for name in ("sp", "p"):
+        value = str((tags.get(name) or {}).get("value") or "").lower()
+        if value:
+            return value
+    return ""
+
+
+def alias_note(alias: str, target: str, domain: str, dmarc: Optional[Dict[str, Any]]) -> str:
+    """The technical report's note for a CNAME hostname checked on ``domain``."""
+    note = (f"{alias} is an alias (CNAME) of {target}, so it cannot have its own TXT "
+            f"records (SPF, DMARC). Its e-mail records were checked on its "
+            f"organisational domain {domain} instead.")
+    policy = subdomain_policy(dmarc)
+    if policy in ENFORCING_POLICIES:
+        return (f"{note} The DMARC record of {domain} covers its subdomains (policy for "
+                f"subdomains: {policy}), so mail claiming to come from {alias} that fails "
+                f"the check is {'rejected' if policy == 'reject' else 'sent to spam'}; "
+                f"no SPF record is needed on {alias}, and none is reported as missing.")
+    if policy:
+        return (f"{note} The DMARC record of {domain} applies to its subdomains, but its "
+                f"policy for subdomains is {policy}, so it does not stop mail claiming to "
+                f"come from {alias}. Any finding below is about {domain}.")
+    return f"{note} Any finding below is about {domain}."
+
+
+def cname_target(hostname: str) -> str:
+    """The CNAME target of ``hostname`` (no trailing dot), ``""`` if it is not an alias.
+
+    A failed lookup counts as "not an alias": the hostname is then checked
+    itself, as before.
+    """
+    try:
+        answer = dns.resolver.resolve(hostname, "CNAME", lifetime=DNS_TIMEOUT_SECONDS)
+    except dns.exception.DNSException:
+        return ""
+    for record in answer:
+        target = str(getattr(record, "target", "")).rstrip(".").lower()
+        if target:
+            return target
+    return ""
+
+
+def organisational_domain(hostname: str) -> str:
+    """``app.example.co.uk`` -> ``example.co.uk`` (bundled public suffix list, no network)."""
+    return (get_base_domain(hostname) or hostname).lower().rstrip(".")
 
 
 def has_mx_records(domain: str) -> bool | None:
@@ -285,9 +373,18 @@ class EmailSecurityScanner(BaseScanner):
         assert_public_host(domain)
 
     def run(self, target, *, scan=None) -> ScanResult:
-        domain = _normalise_domain(target.value)
+        hostname = _normalise_domain(target.value)
         checks_run = list(CHECKS)
         skipped = [dict(DKIM_SKIPPED)]
+        notes: List[str] = []
+
+        # An alias cannot have records of its own: check its organisational domain.
+        alias_of = cname_target(hostname)
+        domain = hostname
+        if alias_of:
+            org = organisational_domain(hostname)
+            if org and org != hostname:
+                domain = org
 
         spf = check_spf(domain, timeout=DNS_TIMEOUT_SECONDS)
         dmarc = check_dmarc(domain, timeout=DNS_TIMEOUT_SECONDS)
@@ -311,14 +408,20 @@ class EmailSecurityScanner(BaseScanner):
         findings = check_email_security(
             spf=spf, dmarc=dmarc, mta_sts=mta_sts, domain=domain,
             mta_sts_checked=mta_skip_reason is None,
+            alias=hostname if domain != hostname else "",
         )
+        if domain != hostname:
+            notes.append(alias_note(hostname, alias_of, domain, dmarc))
 
         return ScanResult(
             findings=findings,
             checks_run=checks_run,
             checks_skipped=skipped,
             metadata={
-                "domain": domain,
+                "domain": hostname,
+                "alias_of": alias_of or None,
+                "checked_domain": domain,
+                "notes": notes,
                 "spf_record": (spf or {}).get("record"),
                 "dmarc_record": (dmarc or {}).get("record"),
                 "has_mx": has_mx,

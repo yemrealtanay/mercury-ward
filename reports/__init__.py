@@ -23,8 +23,9 @@ Combined reports (public check): one report for a group of scans of the same
 target, see :mod:`reports.combined`. The single-scan functions above are
 unchanged::
 
-    render_combined_report(scans, kind, fmt) -> bytes   # ValueError, ReportNotReady
-    combined_summary(scans) -> dict                     # same keys as report_summary
+    render_combined_report(scans, kind, fmt, free_check=None) -> bytes
+                                                        # ValueError, ReportNotReady
+    combined_summary(scans, free_check=None) -> dict    # same keys as report_summary
 
 ``report_summary`` is the rule-based summary (no AI) described in
 :mod:`reports.summary`: headline, counts, top actions, coverage note, what
@@ -111,8 +112,11 @@ def report_summary(scan) -> dict:
     return build_summary(scan)
 
 
-def render_combined_report(scans, kind: str, fmt: str) -> bytes:
+def render_combined_report(scans, kind: str, fmt: str, free_check=None) -> bytes:
     """One ``kind`` report (``html`` or ``pdf``) for a group of scans of one target.
+
+    ``free_check`` is the scope text of a free public check
+    (:func:`apps.public.scope.free_check_context`), ``None`` for every other check.
 
     Raises ``ValueError`` for an unknown kind or format, no scans or scans of
     different targets, and :class:`ReportNotReady` when no scan succeeded.
@@ -125,9 +129,9 @@ def render_combined_report(scans, kind: str, fmt: str) -> bytes:
 
     scans = list(scans)
     if kind == "business":
-        html = combined.render_business_html(scans)
+        html = combined.render_business_html(scans, free_check=free_check)
     else:
-        html = combined.render_technical_html(scans)
+        html = combined.render_technical_html(scans, free_check=free_check)
     if fmt == "html":
         return html.encode("utf-8")
     from .pdf import html_to_pdf
@@ -135,11 +139,11 @@ def render_combined_report(scans, kind: str, fmt: str) -> bytes:
     return html_to_pdf(html)
 
 
-def combined_summary(scans) -> dict:
+def combined_summary(scans, free_check=None) -> dict:
     """Rule-based summary of a group of scans (see :func:`reports.combined.build_summary`)."""
     from .combined import build_summary
 
-    return build_summary(scans)
+    return build_summary(scans, free_check)
 
 
 def _scan_is_reportable(scan) -> bool:

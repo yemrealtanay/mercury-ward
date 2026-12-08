@@ -181,6 +181,7 @@ secret value to the Mercury Ward team.
 | `MONITOR_EMAILS_PER_RECIPIENT`, `MONITOR_RUN_TIMEOUT_MINUTES` | – | leave unset (defaults: 10 monitoring summaries per address a day; a run waits up to 180 min for its checks, then the summary goes out anyway) | no |
 | `PUBLIC_LEADS_NOTIFY_EMAIL` | worker | optional: address for a short notice per new lead (contact consent given; no report attached) | no |
 | `PUBLIC_PRIVACY_CONTACT_EMAIL` | web | contact address shown on `/privacy/` | no |
+| `PUBLIC_FULL_CHECK_CONTACT` | worker | optional: the contact after "Want the full check? Contact Iceberg Digital." at the end of the free check's reports and e-mail; an e-mail address (`mailto:` link) or an `https://` link. Unset or invalid: the sentence is shown without a link. | no |
 | `PUBLIC_SCAN_REQUIRE_EMAIL_CONFIRMATION`, `PUBLIC_CONFIRMATION_HOURS`, `PUBLIC_SCAN_TIMEOUT_MINUTES`, `PUBLIC_LEAD_RETENTION_DAYS`, `PUBLIC_UNCONFIRMED_RETENTION_DAYS`, `PUBLIC_LIMIT_*` | – | leave unset (defaults: `True`, 24 h, 30 min, 365 days, 7 days; limits in `.env.example`) | no |
 | `MW_IMAGE_VARIANT` | web and beat: `app` · worker: **`full`** | `app` is the browser-free image (also chosen automatically on Railway); the worker needs `full` for the browser checks. Not a shared variable. | no |
 | `DJANGO_SUPERUSER_USERNAME`, `DJANGO_SUPERUSER_PASSWORD`, `DJANGO_SUPERUSER_EMAIL` | web, **first deploy only** | the first staff account (step 9). Delete all three after the first login. | password: **yes, sealed** |

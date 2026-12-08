@@ -271,4 +271,4 @@ class PolicyTests(TestCase):
         from apps.public import service
 
         self.assertNotIn("admin-exposure", service.passive_slugs())
-        self.assertIn("http-headers", service.passive_slugs())
+        self.assertIn("tls-certificate", service.passive_slugs())

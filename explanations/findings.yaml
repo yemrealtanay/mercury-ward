@@ -23,9 +23,10 @@
 #     what_it_means  1-2 short sentences: what this means for you
 #     what_to_do     1-2 sentences: what to do, or "Tell your web developer: ..."
 #
-# Business report fields (S3-01):
-#   priority         fix_now | fix_soon | good_to_fix
+# Business report field (S3-01):
 #   who_fixes        who can fix it (usually your web developer or hosting provider)
+#   How urgent a finding is comes only from its severity (reports/severity.py:
+#   one plain label and one colour per severity), so there is no priority here.
 #
 # Optional:
 #   checked          lower-case sentence part, no full stop, for the reports'
@@ -64,7 +65,6 @@ http-headers.hsts-missing:
   references:
     - https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Strict-Transport-Security
     - https://www.rfc-editor.org/rfc/rfc6797
-  priority: fix_soon
   who_fixes: >-
     Your web developer or hosting provider
 
@@ -93,7 +93,6 @@ http-headers.hsts-max-age-zero:
   references:
     - https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Strict-Transport-Security
     - https://www.rfc-editor.org/rfc/rfc6797
-  priority: good_to_fix
   who_fixes: >-
     Your web developer or hosting provider
 
@@ -123,7 +122,6 @@ http-headers.csp-missing:
   references:
     - https://developer.mozilla.org/en-US/docs/Web/HTTP/CSP
     - https://cheatsheetseries.owasp.org/cheatsheets/Content_Security_Policy_Cheat_Sheet.html
-  priority: fix_soon
   who_fixes: >-
     Your web developer
 
@@ -152,7 +150,6 @@ http-headers.csp-report-only:
   references:
     - https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Content-Security-Policy-Report-Only
     - https://cheatsheetseries.owasp.org/cheatsheets/Content_Security_Policy_Cheat_Sheet.html
-  priority: good_to_fix
   who_fixes: >-
     Your web developer
 
@@ -179,7 +176,6 @@ http-headers.x-content-type-options-missing:
   references:
     - https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/X-Content-Type-Options
     - https://cheatsheetseries.owasp.org/cheatsheets/HTTP_Headers_Cheat_Sheet.html
-  priority: good_to_fix
   who_fixes: >-
     Your web developer
 
@@ -208,7 +204,6 @@ http-headers.clickjacking-protection-missing:
   references:
     - https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/X-Frame-Options
     - https://cheatsheetseries.owasp.org/cheatsheets/Clickjacking_Defense_Cheat_Sheet.html
-  priority: good_to_fix
   who_fixes: >-
     Your web developer
 
@@ -237,7 +232,6 @@ http-headers.x-frame-options-weak:
   references:
     - https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/X-Frame-Options
     - https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Content-Security-Policy/frame-ancestors
-  priority: good_to_fix
   who_fixes: >-
     Your web developer
 
@@ -266,7 +260,6 @@ http-headers.referrer-policy-missing:
   references:
     - https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Referrer-Policy
     - https://cheatsheetseries.owasp.org/cheatsheets/HTTP_Headers_Cheat_Sheet.html
-  priority: good_to_fix
   who_fixes: >-
     Your web developer
 
@@ -295,7 +288,6 @@ http-headers.server-version-disclosure:
   references:
     - https://cheatsheetseries.owasp.org/cheatsheets/HTTP_Headers_Cheat_Sheet.html
     - https://nginx.org/en/docs/http/ngx_http_core_module.html#server_tokens
-  priority: good_to_fix
   who_fixes: >-
     Your web developer or hosting provider
 
@@ -326,7 +318,6 @@ email-security.spf-missing:
     listing every service that sends mail for you.
   references:
     - https://www.rfc-editor.org/rfc/rfc7208
-  priority: fix_soon
   who_fixes: >-
     Whoever manages your domain and email (often your IT support or email
     provider)
@@ -349,7 +340,6 @@ email-security.spf-multiple-records:
   fix: Merge all entries into a single v=spf1 record and delete the others.
   references:
     - https://www.rfc-editor.org/rfc/rfc7208#section-4.5
-  priority: fix_soon
   who_fixes: >-
     Whoever manages your domain and email (often your IT support or email
     provider)
@@ -377,7 +367,6 @@ email-security.spf-invalid:
     provider's tools.
   references:
     - https://www.rfc-editor.org/rfc/rfc7208
-  priority: fix_soon
   who_fixes: >-
     Whoever manages your domain and email (often your IT support or email
     provider)
@@ -402,7 +391,6 @@ email-security.spf-allows-all:
   fix: Replace "+all" with "-all" (or "~all" while testing).
   references:
     - https://www.rfc-editor.org/rfc/rfc7208#section-5.1
-  priority: fix_now
   who_fixes: >-
     Whoever manages your domain and email (often your IT support or email
     provider)
@@ -426,7 +414,6 @@ email-security.spf-neutral-all:
   fix: Use "-all" (or "~all" while testing) once all real senders are listed.
   references:
     - https://www.rfc-editor.org/rfc/rfc7208#section-5.1
-  priority: good_to_fix
   who_fixes: >-
     Whoever manages your domain and email (often your IT support or email
     provider)
@@ -453,7 +440,6 @@ email-security.spf-too-many-lookups:
     lookups or fewer.
   references:
     - https://www.rfc-editor.org/rfc/rfc7208#section-4.6.4
-  priority: fix_soon
   who_fixes: >-
     Whoever manages your domain and email (often your IT support or email
     provider)
@@ -481,7 +467,6 @@ email-security.dmarc-missing:
   references:
     - https://www.rfc-editor.org/rfc/rfc7489
     - https://dmarc.org/overview/
-  priority: fix_soon
   who_fixes: >-
     Whoever manages your domain and email (often your IT support or email
     provider)
@@ -504,7 +489,6 @@ email-security.dmarc-invalid:
   fix: Correct the syntax (v=DMARC1 must come first, tags separated by ";").
   references:
     - https://www.rfc-editor.org/rfc/rfc7489#section-6.4
-  priority: fix_soon
   who_fixes: >-
     Whoever manages your domain and email (often your IT support or email
     provider)
@@ -531,7 +515,6 @@ email-security.dmarc-policy-none:
   references:
     - https://www.rfc-editor.org/rfc/rfc7489#section-6.3
     - https://dmarc.org/overview/
-  priority: fix_soon
   who_fixes: >-
     Whoever manages your domain and email (often your IT support or email
     provider)
@@ -554,7 +537,6 @@ email-security.dmarc-no-rua:
   fix: Add "rua=mailto:<address>" pointing to a mailbox or DMARC report service.
   references:
     - https://www.rfc-editor.org/rfc/rfc7489#section-7.2
-  priority: good_to_fix
   who_fixes: >-
     Whoever manages your domain and email (often your IT support or email
     provider)
@@ -584,7 +566,6 @@ email-security.mta-sts-missing:
     _mta-sts TXT record; many mail providers document the exact values.
   references:
     - https://www.rfc-editor.org/rfc/rfc8461
-  priority: good_to_fix
   who_fixes: >-
     Whoever manages your domain and email (often your IT support or email
     provider)
@@ -606,7 +587,6 @@ email-security.mta-sts-mode-none:
     Switch to "mode: testing", then to "mode: enforce".
   references:
     - https://www.rfc-editor.org/rfc/rfc8461#section-5
-  priority: good_to_fix
   who_fixes: >-
     Whoever manages your domain and email (often your IT support or email
     provider)
@@ -631,7 +611,6 @@ email-security.mta-sts-testing:
   references:
     - https://www.rfc-editor.org/rfc/rfc8461#section-5
     - https://www.rfc-editor.org/rfc/rfc8460
-  priority: good_to_fix
   who_fixes: >-
     Whoever manages your domain and email (often your IT support or email
     provider)
@@ -662,7 +641,6 @@ tls-certificate.expired:
   references:
     - https://letsencrypt.org/docs/
     - https://www.rfc-editor.org/rfc/rfc5280#section-4.1.2.5
-  priority: fix_now
   who_fixes: >-
     Your web developer or hosting provider
 
@@ -682,7 +660,6 @@ tls-certificate.expires-within-14-days:
   fix: Renew now and check that automatic renewal is working.
   references:
     - https://letsencrypt.org/docs/integration-guide/
-  priority: fix_now
   who_fixes: >-
     Your web developer or hosting provider
 
@@ -704,7 +681,6 @@ tls-certificate.expires-within-30-days:
   fix: Confirm automatic renewal works, or plan a manual renewal.
   references:
     - https://letsencrypt.org/docs/integration-guide/
-  priority: fix_soon
   who_fixes: >-
     Your web developer or hosting provider
 
@@ -726,7 +702,6 @@ tls-certificate.not-yet-valid:
     that is valid now.
   references:
     - https://www.rfc-editor.org/rfc/rfc5280#section-4.1.2.5
-  priority: fix_soon
   who_fixes: >-
     Your web developer or hosting provider
 
@@ -753,7 +728,6 @@ tls-certificate.hostname-mismatch:
     wildcard) and install it.
   references:
     - https://www.rfc-editor.org/rfc/rfc6125
-  priority: fix_now
   who_fixes: >-
     Your web developer or hosting provider
 
@@ -779,7 +753,6 @@ tls-certificate.self-signed:
     available through Let's Encrypt.
   references:
     - https://letsencrypt.org/getting-started/
-  priority: fix_now
   who_fixes: >-
     Your web developer or hosting provider
 
@@ -806,7 +779,6 @@ tls-certificate.untrusted-chain:
   references:
     - https://www.rfc-editor.org/rfc/rfc5280#section-6
     - https://letsencrypt.org/certificates/
-  priority: fix_now
   who_fixes: >-
     Your web developer or hosting provider
 
@@ -831,7 +803,6 @@ tls-certificate.old-protocol:
   references:
     - https://www.rfc-editor.org/rfc/rfc8996
     - https://wiki.mozilla.org/Security/Server_Side_TLS
-  priority: fix_soon
   who_fixes: >-
     Your web developer or hosting provider
 
@@ -862,7 +833,6 @@ asset-discovery.hosts-discovered:
   references:
     - https://certificate.transparency.dev/
     - https://www.rfc-editor.org/rfc/rfc6962
-  priority: good_to_fix
   who_fixes: >-
     Your web developer
 
@@ -890,7 +860,6 @@ asset-discovery.non-prod-host-exposed:
     allow-list or login) or remove it.
   references:
     - https://owasp.org/Top10/A05_2021-Security_Misconfiguration/
-  priority: good_to_fix
   who_fixes: >-
     Your web developer
 
@@ -923,7 +892,6 @@ exposed-files.env-file:
   references:
     - https://owasp.org/Top10/A05_2021-Security_Misconfiguration/
     - https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html
-  priority: fix_now
   who_fixes: >-
     Your web developer
 
@@ -951,7 +919,6 @@ exposed-files.git-repository:
   references:
     - https://owasp.org/Top10/A05_2021-Security_Misconfiguration/
     - https://git-scm.com/docs/gitrepository-layout
-  priority: fix_now
   who_fixes: >-
     Your web developer
 
@@ -977,7 +944,6 @@ exposed-files.svn-repository:
     and rotate secrets found in the code.
   references:
     - https://owasp.org/Top10/A05_2021-Security_Misconfiguration/
-  priority: fix_now
   who_fixes: >-
     Your web developer
 
@@ -1004,7 +970,6 @@ exposed-files.ds-store:
     block dot-files in the web server.
   references:
     - https://owasp.org/Top10/A05_2021-Security_Misconfiguration/
-  priority: good_to_fix
   who_fixes: >-
     Your web developer
 
@@ -1031,7 +996,6 @@ exposed-files.backup-archive:
     and rotate any passwords they contain.
   references:
     - https://owasp.org/Top10/A05_2021-Security_Misconfiguration/
-  priority: fix_now
   who_fixes: >-
     Your web developer
 
@@ -1061,7 +1025,6 @@ exposed-files.database-dump:
   references:
     - https://owasp.org/Top10/A05_2021-Security_Misconfiguration/
     - https://ico.org.uk/for-organisations/report-a-breach/
-  priority: fix_now
   who_fixes: >-
     Your web developer
 
@@ -1089,7 +1052,6 @@ exposed-files.config-backup:
   references:
     - https://owasp.org/Top10/A05_2021-Security_Misconfiguration/
     - https://developer.wordpress.org/advanced-administration/security/hardening/
-  priority: fix_now
   who_fixes: >-
     Your web developer
 
@@ -1117,7 +1079,6 @@ exposed-files.htpasswd:
   references:
     - https://httpd.apache.org/docs/2.4/howto/auth.html
     - https://owasp.org/Top10/A05_2021-Security_Misconfiguration/
-  priority: fix_now
   who_fixes: >-
     Your web developer or hosting provider
 
@@ -1143,7 +1104,6 @@ exposed-files.server-status:
     local" or "Require ip").
   references:
     - https://httpd.apache.org/docs/2.4/mod/mod_status.html
-  priority: fix_soon
   who_fixes: >-
     Your web developer or hosting provider
 
@@ -1170,7 +1130,6 @@ exposed-files.directory-listing:
   references:
     - https://owasp.org/Top10/A05_2021-Security_Misconfiguration/
     - https://cwe.mitre.org/data/definitions/548.html
-  priority: fix_soon
   who_fixes: >-
     Your web developer or hosting provider
 
@@ -1201,7 +1160,6 @@ nuclei-checks.owasp-juice-shop-detect:
     servers.
   references:
     - https://owasp.org/www-project-juice-shop/
-  priority: good_to_fix
   who_fixes: >-
     Your web developer
 
@@ -1227,7 +1185,6 @@ nuclei-checks.apache-detect:
   references:
     - https://httpd.apache.org/docs/2.4/mod/core.html#servertokens
     - https://httpd.apache.org/security/vulnerabilities_24.html
-  priority: good_to_fix
   who_fixes: >-
     Your web developer or hosting provider
 
@@ -1254,7 +1211,6 @@ nuclei-checks.nginx-version:
   references:
     - https://nginx.org/en/docs/http/ngx_http_core_module.html#server_tokens
     - https://nginx.org/en/security_advisories.html
-  priority: good_to_fix
   who_fixes: >-
     Your web developer or hosting provider
 
@@ -1282,7 +1238,6 @@ nuclei-checks.wordpress-login:
   references:
     - https://developer.wordpress.org/advanced-administration/security/hardening/
     - https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html
-  priority: good_to_fix
   who_fixes: >-
     Your web developer
 
@@ -1309,7 +1264,6 @@ nuclei-checks.joomla-panel:
   references:
     - https://docs.joomla.org/Security_Checklist/Joomla!_Setup
     - https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html
-  priority: good_to_fix
   who_fixes: >-
     Your web developer
 
@@ -1335,7 +1289,6 @@ nuclei-checks.cpanel-login-detect:
   references:
     - https://docs.cpanel.net/cpanel/security/two-factor-authentication/
     - https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html
-  priority: good_to_fix
   who_fixes: >-
     Your hosting provider
 
@@ -1361,7 +1314,6 @@ nuclei-checks.grafana-detect:
   references:
     - https://grafana.com/docs/grafana/latest/setup-grafana/configure-security/
     - https://grafana.com/security/security-advisories/
-  priority: good_to_fix
   who_fixes: >-
     Your web developer
 
@@ -1388,7 +1340,6 @@ nuclei-checks.jenkins-login:
   references:
     - https://www.jenkins.io/doc/book/security/
     - https://www.jenkins.io/security/advisories/
-  priority: good_to_fix
   who_fixes: >-
     Your web developer
 
@@ -1415,7 +1366,6 @@ nuclei-checks.wp-install:
   references:
     - https://developer.wordpress.org/advanced-administration/before-install/howto-install/
     - https://owasp.org/Top10/A05_2021-Security_Misconfiguration/
-  priority: fix_now
   who_fixes: >-
     Your web developer
 
@@ -1441,7 +1391,6 @@ nuclei-checks.django-debug-config-enabled:
   references:
     - https://docs.djangoproject.com/en/stable/ref/settings/#debug
     - https://docs.djangoproject.com/en/stable/howto/deployment/checklist/
-  priority: fix_soon
   who_fixes: >-
     Your web developer
 
@@ -1469,7 +1418,6 @@ nuclei-checks.laravel-debug-enabled:
   references:
     - https://laravel.com/docs/configuration#debug-mode
     - https://nvd.nist.gov/vuln/detail/CVE-2021-3129
-  priority: fix_soon
   who_fixes: >-
     Your web developer
 
@@ -1495,7 +1443,6 @@ nuclei-checks.laravel-debugbar-exposure:
   references:
     - https://github.com/barryvdh/laravel-debugbar
     - https://laravel.com/docs/configuration#debug-mode
-  priority: fix_soon
   who_fixes: >-
     Your web developer
 
@@ -1522,7 +1469,6 @@ nuclei-checks.prometheus-metrics:
   references:
     - https://prometheus.io/docs/operating/security/
     - https://cwe.mitre.org/data/definitions/200.html
-  priority: fix_soon
   who_fixes: >-
     Your web developer
 
@@ -1553,7 +1499,6 @@ tls-check.protocol-sslv2:
   references:
     - https://www.rfc-editor.org/rfc/rfc6176
     - https://wiki.mozilla.org/Security/Server_Side_TLS
-  priority: fix_now
   who_fixes: >-
     Your web developer or hosting provider
 
@@ -1580,7 +1525,6 @@ tls-check.protocol-sslv3:
   references:
     - https://www.rfc-editor.org/rfc/rfc7568
     - https://wiki.mozilla.org/Security/Server_Side_TLS
-  priority: fix_now
   who_fixes: >-
     Your web developer or hosting provider
 
@@ -1607,7 +1551,6 @@ tls-check.protocol-tls10:
   references:
     - https://www.rfc-editor.org/rfc/rfc8996
     - https://wiki.mozilla.org/Security/Server_Side_TLS
-  priority: fix_soon
   who_fixes: >-
     Your web developer or hosting provider
 
@@ -1634,7 +1577,6 @@ tls-check.protocol-tls11:
   references:
     - https://www.rfc-editor.org/rfc/rfc8996
     - https://wiki.mozilla.org/Security/Server_Side_TLS
-  priority: fix_soon
   who_fixes: >-
     Your web developer or hosting provider
 
@@ -1661,7 +1603,6 @@ tls-check.no-tls12-or-13:
   references:
     - https://www.rfc-editor.org/rfc/rfc8446
     - https://wiki.mozilla.org/Security/Server_Side_TLS
-  priority: fix_now
   who_fixes: >-
     Your web developer or hosting provider
 
@@ -1691,7 +1632,6 @@ tls-check.weak-ciphers:
     - https://wiki.mozilla.org/Security/Server_Side_TLS
     - https://ssl-config.mozilla.org/
     - https://sweet32.info/
-  priority: fix_soon
   who_fixes: >-
     Your web developer or hosting provider
 
@@ -1718,7 +1658,6 @@ tls-check.no-forward-secrecy:
   references:
     - https://wiki.mozilla.org/Security/Server_Side_TLS
     - https://ssl-config.mozilla.org/
-  priority: fix_soon
   who_fixes: >-
     Your web developer or hosting provider
 
@@ -1746,7 +1685,6 @@ tls-check.cert-expired:
   references:
     - https://letsencrypt.org/docs/
     - https://www.rfc-editor.org/rfc/rfc5280#section-4.1.2.5
-  priority: fix_now
   who_fixes: >-
     Your web developer or hosting provider
 
@@ -1770,7 +1708,6 @@ tls-check.cert-expires-soon:
   fix: Confirm automatic renewal works, or plan a manual renewal now.
   references:
     - https://letsencrypt.org/docs/integration-guide/
-  priority: fix_soon
   who_fixes: >-
     Your web developer or hosting provider
 
@@ -1792,7 +1729,6 @@ tls-check.cert-not-yet-valid:
     that is valid now.
   references:
     - https://www.rfc-editor.org/rfc/rfc5280#section-4.1.2.5
-  priority: fix_soon
   who_fixes: >-
     Your web developer or hosting provider
 
@@ -1820,7 +1756,6 @@ tls-check.cert-hostname-mismatch:
     wildcard) and install it.
   references:
     - https://www.rfc-editor.org/rfc/rfc6125
-  priority: fix_now
   who_fixes: >-
     Your web developer or hosting provider
 
@@ -1848,7 +1783,6 @@ tls-check.cert-untrusted-chain:
   references:
     - https://www.rfc-editor.org/rfc/rfc5280#section-6
     - https://letsencrypt.org/certificates/
-  priority: fix_now
   who_fixes: >-
     Your web developer or hosting provider
 
@@ -1874,7 +1808,6 @@ tls-check.cert-self-signed:
     certificates are available through Let's Encrypt.
   references:
     - https://letsencrypt.org/getting-started/
-  priority: fix_now
   who_fixes: >-
     Your web developer or hosting provider
 
@@ -1902,7 +1835,6 @@ tls-check.cert-weak-key:
   references:
     - https://cabforum.org/working-groups/server/baseline-requirements/requirements/
     - https://wiki.mozilla.org/Security/Server_Side_TLS
-  priority: fix_soon
   who_fixes: >-
     Your web developer or hosting provider
 
@@ -1929,7 +1861,6 @@ tls-check.cert-weak-signature:
   references:
     - https://cabforum.org/working-groups/server/baseline-requirements/requirements/
     - https://shattered.io/
-  priority: fix_soon
   who_fixes: >-
     Your web developer or hosting provider
 
@@ -1967,7 +1898,6 @@ software-versions.version-disclosed:
     - https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/01-Information_Gathering/02-Fingerprint_Web_Server
     - https://nginx.org/en/docs/http/ngx_http_core_module.html#server_tokens
     - https://www.php.net/manual/en/ini.core.php#ini.expose-php
-  priority: good_to_fix
   who_fixes: >-
     Your web developer or hosting provider
 
@@ -2005,7 +1935,6 @@ software-versions.known-vulnerable:
   references:
     - https://nvd.nist.gov/vuln
     - https://www.cisa.gov/known-exploited-vulnerabilities-catalog
-  priority: fix_soon
   who_fixes: >-
     Your web developer or hosting provider
 
@@ -2036,7 +1965,6 @@ software-versions.outdated-major:
     security updates for this version and until when.
   references:
     - https://endoflife.date/
-  priority: fix_soon
   who_fixes: >-
     Your web developer or hosting provider
 
@@ -2076,7 +2004,6 @@ privacy-trackers.advertising-before-consent:
   references:
     - https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/guide-to-pecr/cookies-and-similar-technologies/
     - https://www.legislation.gov.uk/uksi/2003/2426/regulation/6
-  priority: fix_now
   who_fixes: >-
     Your web developer, or whoever manages your website's cookie banner
 
@@ -2108,7 +2035,6 @@ privacy-trackers.session-replay-before-consent:
     the setup with your privacy adviser.
   references:
     - https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/guide-to-pecr/cookies-and-similar-technologies/
-  priority: fix_now
   who_fixes: >-
     Your web developer, or whoever manages your website's cookie banner
 
@@ -2144,7 +2070,6 @@ privacy-trackers.analytics-before-consent:
   references:
     - https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/guide-to-pecr/cookies-and-similar-technologies/
     - https://www.legislation.gov.uk/ukpga/2025/18/contents
-  priority: good_to_fix
   who_fixes: >-
     Whoever manages your website's cookie banner, with your privacy adviser
 
@@ -2176,7 +2101,6 @@ privacy-trackers.social-before-consent:
     clicks. Review with your privacy adviser.
   references:
     - https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/guide-to-pecr/cookies-and-similar-technologies/
-  priority: fix_soon
   who_fixes: >-
     Your web developer
 
@@ -2206,7 +2130,6 @@ privacy-trackers.tag-manager-loaded:
     consent (consent settings or triggers), and remove tags you no longer use.
   references:
     - https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/guide-to-pecr/cookies-and-similar-technologies/
-  priority: good_to_fix
   who_fixes: >-
     Whoever manages your website's marketing tools
 
@@ -2240,7 +2163,6 @@ privacy-trackers.unknown-third-party-cookies:
     adviser.
   references:
     - https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/guide-to-pecr/cookies-and-similar-technologies/
-  priority: good_to_fix
   who_fixes: >-
     Your web developer
 
@@ -2286,7 +2208,6 @@ privacy-consent.trackers-without-banner:
   references:
     - https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/guide-to-pecr/cookies-and-similar-technologies/
     - https://www.legislation.gov.uk/uksi/2003/2426/regulation/6
-  priority: fix_now
   who_fixes: >-
     Your web developer, or whoever manages your website's cookie banner
 
@@ -2318,7 +2239,6 @@ privacy-consent.no-reject-first-layer:
     Review with your privacy adviser.
   references:
     - https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/guide-to-pecr/cookies-and-similar-technologies/
-  priority: fix_soon
   who_fixes: >-
     Whoever manages your website's cookie banner
 
@@ -2354,7 +2274,6 @@ privacy-consent.trackers-after-reject:
   references:
     - https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/guide-to-pecr/cookies-and-similar-technologies/
     - https://www.legislation.gov.uk/uksi/2003/2426/regulation/6
-  priority: fix_now
   who_fixes: >-
     Your web developer, or whoever manages your website's cookie banner
 
@@ -2390,7 +2309,6 @@ privacy-consent.analytics-after-reject:
   references:
     - https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/guide-to-pecr/cookies-and-similar-technologies/
     - https://www.legislation.gov.uk/ukpga/2025/18/contents
-  priority: good_to_fix
   who_fixes: >-
     Whoever manages your website's cookie banner, with your privacy adviser
 
@@ -2424,7 +2342,6 @@ privacy-consent.session-replay-in-use:
   references:
     - https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/individual-rights/the-right-to-be-informed/
     - https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/guide-to-pecr/cookies-and-similar-technologies/
-  priority: good_to_fix
   who_fixes: >-
     Your web developer, with whoever writes your privacy notice
 
@@ -2457,7 +2374,6 @@ privacy-consent.consent-check-incomplete:
     the requests), or ask your web developer to do it.
   references:
     - https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/guide-to-pecr/cookies-and-similar-technologies/
-  priority: good_to_fix
   who_fixes: >-
     Your web developer
 
@@ -2497,7 +2413,6 @@ cookie-flags.missing-secure:
   references:
     - https://developer.mozilla.org/en-US/docs/Web/HTTP/Cookies#block_access_to_your_cookies
     - https://owasp.org/www-community/controls/SecureCookieAttribute
-  priority: fix_soon
   who_fixes: >-
     Your web developer
 
@@ -2532,7 +2447,6 @@ cookie-flags.session-cookie-without-httponly:
   references:
     - https://owasp.org/www-community/HttpOnly
     - https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html
-  priority: fix_soon
   who_fixes: >-
     Your web developer
 
@@ -2564,7 +2478,6 @@ cookie-flags.samesite-none-without-secure:
   references:
     - https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Set-Cookie#samesitesamesite-value
     - https://web.dev/articles/samesite-cookies-explained
-  priority: fix_soon
   who_fixes: >-
     Your web developer
 
@@ -2597,7 +2510,6 @@ cookie-flags.missing-samesite:
   references:
     - https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Set-Cookie#samesitesamesite-value
     - https://owasp.org/www-community/SameSite
-  priority: good_to_fix
   who_fixes: >-
     Your web developer
 
@@ -2642,7 +2554,6 @@ privacy-data-leaks.page-url-sent-to-third-party:
   references:
     - https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/guide-to-pecr/cookies-and-similar-technologies/
     - https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/data-sharing/
-  priority: fix_now
   who_fixes: >-
     Your web developer, or whoever manages your website's tracking tools
 
@@ -2678,7 +2589,6 @@ privacy-data-leaks.hashed-data-sent-to-third-party:
   references:
     - https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/data-protection-principles/a-guide-to-the-data-protection-principles/
     - https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/guide-to-pecr/cookies-and-similar-technologies/
-  priority: fix_now
   who_fixes: >-
     Your web developer, or whoever manages your website's tracking tools
 
@@ -2711,7 +2621,6 @@ privacy-data-leaks.personal-data-in-third-party-request:
     sharing it is necessary, explained and, where needed, agreed to.
   references:
     - https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/data-sharing/
-  priority: fix_soon
   who_fixes: >-
     Your web developer
 
@@ -2748,7 +2657,6 @@ privacy-notice.privacy-policy-not-found:
   references:
     - https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/individual-rights/the-right-to-be-informed/
     - https://ico.org.uk/for-organisations/advice-for-small-organisations/make-your-own-privacy-notice/
-  priority: fix_soon
   who_fixes: >-
     Your web developer, with your privacy adviser for the text
 
@@ -2774,7 +2682,6 @@ privacy-notice.privacy-policy-unreachable:
     who is not logged in.
   references:
     - https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/individual-rights/the-right-to-be-informed/
-  priority: fix_soon
   who_fixes: >-
     Your web developer
 
@@ -2804,7 +2711,6 @@ privacy-notice.cookie-information-not-found:
     and link to it from the cookie banner and the footer.
   references:
     - https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/guide-to-pecr/cookies-and-similar-technologies/
-  priority: good_to_fix
   who_fixes: >-
     Whoever writes your privacy notice, with your web developer
 
@@ -2832,7 +2738,6 @@ privacy-notice.contact-details-not-found:
     and put your contact details in the privacy notice.
   references:
     - https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/individual-rights/the-right-to-be-informed/
-  priority: good_to_fix
   who_fixes: >-
     Your web developer
 
@@ -2861,7 +2766,6 @@ privacy-notice.rights-or-ico-not-mentioned:
     notice template. Check it with your privacy adviser.
   references:
     - https://ico.org.uk/for-organisations/advice-for-small-organisations/make-your-own-privacy-notice/
-  priority: good_to_fix
   who_fixes: >-
     Whoever writes your privacy notice, with your privacy adviser
 
@@ -2898,7 +2802,6 @@ insecure-forms.form-sends-over-http:
   references:
     - https://developer.mozilla.org/en-US/docs/Web/Security/Mixed_content
     - https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/security/a-guide-to-data-security/
-  priority: fix_now
   who_fixes: >-
     Your web developer
 
@@ -2928,7 +2831,6 @@ insecure-forms.form-page-over-http:
   references:
     - https://developer.mozilla.org/en-US/docs/Web/Security/Mixed_content
     - https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/security/a-guide-to-data-security/
-  priority: fix_now
   who_fixes: >-
     Your web developer or hosting provider
 
@@ -2969,7 +2871,6 @@ privacy-names.names-on-pages:
   references:
     - https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/data-protection-principles/a-guide-to-the-data-protection-principles/
     - https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/individual-rights/the-right-to-be-informed/
-  priority: good_to_fix
   who_fixes: >-
     You or the person who looks after your website's content
 
@@ -3003,7 +2904,6 @@ admin-exposure.wordpress-login:
     - https://developer.wordpress.org/advanced-administration/security/hardening/
     - https://owasp.org/www-community/attacks/Credential_stuffing
     - https://www.ncsc.gov.uk/collection/top-tips-for-staying-secure-online/turn-on-2-step-verification
-  priority: good_to_fix
   who_fixes: >-
     Your web developer
 
@@ -3033,7 +2933,6 @@ admin-exposure.joomla-admin:
     - https://docs.joomla.org/Security_Checklist/Joomla!_Setup
     - https://owasp.org/www-community/attacks/Credential_stuffing
     - https://www.ncsc.gov.uk/collection/top-tips-for-staying-secure-online/turn-on-2-step-verification
-  priority: good_to_fix
   who_fixes: >-
     Your web developer
 
@@ -3061,7 +2960,6 @@ admin-exposure.drupal-login:
     - https://www.drupal.org/docs/administering-a-drupal-site/security-in-drupal
     - https://owasp.org/www-community/attacks/Credential_stuffing
     - https://www.ncsc.gov.uk/collection/top-tips-for-staying-secure-online/turn-on-2-step-verification
-  priority: good_to_fix
   who_fixes: >-
     Your web developer
 
@@ -3090,7 +2988,6 @@ admin-exposure.django-admin:
     - https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/
     - https://owasp.org/www-community/attacks/Credential_stuffing
     - https://www.ncsc.gov.uk/collection/top-tips-for-staying-secure-online/turn-on-2-step-verification
-  priority: good_to_fix
   who_fixes: >-
     Your web developer
 
@@ -3121,7 +3018,6 @@ admin-exposure.generic-admin-login:
     - https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html
     - https://owasp.org/www-community/attacks/Credential_stuffing
     - https://www.ncsc.gov.uk/collection/top-tips-for-staying-secure-online/turn-on-2-step-verification
-  priority: good_to_fix
   who_fixes: >-
     Your web developer
 
@@ -3151,7 +3047,6 @@ admin-exposure.database-admin:
     - https://docs.phpmyadmin.net/en/latest/setup.html#securing-your-phpmyadmin-installation
     - https://owasp.org/www-community/attacks/Credential_stuffing
     - https://www.ncsc.gov.uk/collection/top-tips-for-staying-secure-online/turn-on-2-step-verification
-  priority: fix_soon
   who_fixes: >-
     Your web developer or hosting provider
 
@@ -3181,6 +3076,5 @@ admin-exposure.hosting-panel:
     - https://docs.cpanel.net/cpanel/security/two-factor-authentication/
     - https://owasp.org/www-community/attacks/Credential_stuffing
     - https://www.ncsc.gov.uk/collection/top-tips-for-staying-secure-online/turn-on-2-step-verification
-  priority: fix_soon
   who_fixes: >-
     Your hosting provider
