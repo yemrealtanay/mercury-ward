@@ -15,7 +15,7 @@ from django.contrib.admin.forms import AdminAuthenticationForm
 from django.contrib.auth import REDIRECT_FIELD_NAME
 from django.contrib.auth import views as auth_views
 from django.forms.utils import ErrorDict
-from django.http import HttpResponseRedirect
+from django.http import HttpResponse, HttpResponseRedirect
 from django.urls import reverse
 from django.utils.translation import gettext as _
 
@@ -149,3 +149,17 @@ def home(request):
         return HttpResponseRedirect(reverse("public:check"))
     # W-08: signed-in users start at their websites (one place to check them).
     return HttpResponseRedirect(reverse("web:domains"))
+
+
+def severity_css(request):
+    """The severity badge colours as a stylesheet, from :mod:`reports.severity`.
+
+    The site's CSP allows no inline style, so the one scale is served as a
+    same-origin stylesheet instead of being copied into ``app.css``. No login:
+    it holds nothing but colours.
+    """
+    from reports.severity import severity_css as css
+
+    response = HttpResponse(css(), content_type="text/css; charset=utf-8")
+    response["Cache-Control"] = "public, max-age=3600"
+    return response

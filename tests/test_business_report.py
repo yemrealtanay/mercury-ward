@@ -25,17 +25,15 @@ from explanations.loader import (
     BUSINESS_PLACEHOLDER,
     PLAIN_FIELDS,
     PLAIN_PLACEHOLDER,
-    PRIORITIES,
     get_explanation,
     plain_texts,
 )
 from reports import business, render_report
+from reports import severity as scale
 from reports.business import (
     GREEN_CAVEAT,
     LIGHTS,
-    PRIORITY_LABELS,
     build_context,
-    effective_priority,
     render_business_html,
     traffic_light,
 )
@@ -77,9 +75,9 @@ def _business_texts():
     texts = []
     for code in loader.all_codes():
         entry = get_explanation(code)
-        texts += [entry[name] for name in BUSINESS_FIELDS if name != "priority"]
+        texts += [entry[name] for name in BUSINESS_FIELDS]
         texts += list(plain_texts(code).values())
-    texts += [v for k, v in BUSINESS_PLACEHOLDER.items() if k != "priority"]
+    texts += list(BUSINESS_PLACEHOLDER.values())
     texts += list(PLAIN_PLACEHOLDER.values())
     texts += [business.COOKIE_INTRO, business.COOKIE_WHAT_TO_DO]
     for light in LIGHTS.values():
@@ -87,7 +85,7 @@ def _business_texts():
     texts += [GREEN_CAVEAT, business.DISCLAIMER, business.SEND_TECHNICAL,
               business.SKIP_REASON_FALLBACK]
     texts += [plain for _, plain in business.SKIP_REASONS]
-    texts += list(PRIORITY_LABELS.values())
+    texts += [level.plain for level in scale.LEVELS.values()]
     return texts
 
 
@@ -112,7 +110,8 @@ class BusinessLibraryTests(SimpleTestCase):
             for name in BUSINESS_FIELDS:
                 self.assertIsInstance(entry.get(name), str, f"{code}.{name}")
                 self.assertTrue(entry[name].strip(), f"{code}.{name} is empty")
-            self.assertIn(entry["priority"], PRIORITIES, code)
+            # How urgent a finding is comes only from its severity.
+            self.assertNotIn("priority", entry, code)
 
     def test_business_texts_have_no_technical_terms(self):
         for code in test_explanations.ALL_CODES:
@@ -147,7 +146,7 @@ class BusinessLibraryTests(SimpleTestCase):
             for name in BUSINESS_FIELDS:
                 self.assertEqual(entry[name], BUSINESS_PLACEHOLDER[name])
             self.assertEqual(plain_texts(code), PLAIN_PLACEHOLDER)
-        self.assertIn(BUSINESS_PLACEHOLDER["priority"], PRIORITIES)
+        self.assertNotIn("priority", BUSINESS_PLACEHOLDER)
 
 
 class SectorNeutralityTests(SimpleTestCase):
@@ -182,16 +181,9 @@ class TrafficLightRuleTests(SimpleTestCase):
         self.assertEqual(traffic_light(["info"]), "green")
         self.assertEqual(traffic_light([]), "green")
 
-    def test_priority_never_below_severity(self):
-        self.assertEqual(effective_priority("good_to_fix", "critical"), "fix_now")
-        self.assertEqual(effective_priority("good_to_fix", "high"), "fix_now")
-        self.assertEqual(effective_priority("good_to_fix", "medium"), "fix_soon")
-        self.assertEqual(effective_priority("good_to_fix", "low"), "good_to_fix")
-        # A more urgent library priority wins.
-        self.assertEqual(effective_priority("fix_now", "info"), "fix_now")
-        self.assertEqual(effective_priority("fix_soon", "low"), "fix_soon")
-        # Garbage in the library falls back to the severity.
-        self.assertEqual(effective_priority("whenever", "medium"), "fix_soon")
+    def test_red_light_names_the_labels_of_critical_and_high(self):
+        self.assertIn(f"“{scale.plain_label('critical')}”", LIGHTS["red"]["sentence"])
+        self.assertIn(f"“{scale.plain_label('high')}”", LIGHTS["red"]["sentence"])
 
 
 class TrafficLightReportTests(BusinessFixtures, TestCase):
@@ -247,11 +239,11 @@ class BusinessContentTests(BusinessFixtures, TestCase):
         self.assertIn(scan.started_at.strftime("%d %B %Y"), html)
         self.assertIn('lang="en-GB"', html)
 
-    def test_findings_sorted_by_priority_with_labels(self):
+    def test_findings_sorted_by_severity_with_labels(self):
         codes = {
-            "low": "http-headers.referrer-policy-missing",   # good_to_fix
-            "medium": "http-headers.csp-missing",            # fix_soon
-            "critical": "exposed-files.env-file",            # fix_now
+            "low": "http-headers.referrer-policy-missing",
+            "medium": "http-headers.csp-missing",
+            "critical": "exposed-files.env-file",
         }
         scan = self.make_scan(findings=[
             {"severity": severity, "code": code, "title": "t"} for severity, code in codes.items()
@@ -264,12 +256,14 @@ class BusinessContentTests(BusinessFixtures, TestCase):
         self.assertEqual(positions, sorted(positions))
         context = build_context(scan)
         self.assertEqual([f["priority_label"] for f in context["findings"]],
-                         ["Fix now", "Fix soon", "Good to fix"])
+                         ["Fix now", "Good to fix", "Small improvement"])
         self.assertEqual([t["title"] for t in context["todo"]],
                          [plain_texts(codes[s])["title"]
                           for s in ("critical", "medium", "low")])
-        for label in ("Fix now", "Fix soon", "Good to fix"):
+        for label in ("Fix now", "Good to fix", "Small improvement"):
             self.assertIn(label, html)
+        for severity in ("critical", "medium", "low"):
+            self.assertIn(f'class="tag sev-{severity}"', html)
         # The to-do list follows the same order.
         todo = html[html.index("What to do next"):]
         positions = [todo.index(t) for t in titles]
@@ -284,11 +278,15 @@ class BusinessContentTests(BusinessFixtures, TestCase):
             self.assertIn(escape(plain_texts(code)[name]), html)
         self.assertIn(escape(" ".join(get_explanation(code)["who_fixes"].split())), html)
 
-    def test_severity_raises_a_low_library_priority(self):
-        scan = self.make_scan(findings=[
-            {"severity": "high", "code": "http-headers.referrer-policy-missing", "title": "t"},
-        ])
-        self.assertEqual(build_context(scan)["findings"][0]["priority"], "fix_now")
+    def test_label_comes_only_from_the_severity(self):
+        for severity in scale.SEVERITY_ORDER:
+            scan = self.make_scan(findings=[
+                {"severity": severity, "code": "http-headers.referrer-policy-missing",
+                 "title": "t"},
+            ])
+            row = build_context(scan)["findings"][0]
+            self.assertEqual(row["priority_label"], scale.LEVELS[severity].plain, severity)
+            self.assertEqual(row["severity"], severity)
 
     def test_unknown_code_uses_the_general_text(self):
         scan = self.make_scan(findings=[
@@ -301,8 +299,8 @@ class BusinessContentTests(BusinessFixtures, TestCase):
         self.assertNotIn("Weird scanner title", html)
         self.assertNotIn("No code at all", html)
         self.assertNotIn("No explanation available yet.", html)
-        priorities = [f["priority"] for f in build_context(scan)["findings"]]
-        self.assertEqual(priorities, ["fix_now", "good_to_fix"])
+        labels = [f["priority_label"] for f in build_context(scan)["findings"]]
+        self.assertEqual(labels, ["Fix soon", "Small improvement"])
 
     def test_scope_splits_limits_from_checks_that_could_not_run(self):
         scan = self.make_scan(coverage={

@@ -279,11 +279,12 @@ class LimitTests(PublicTestCase):
         self.assertEqual(response.status_code, 429)
         clean.assert_not_called()
 
-    @override_settings(SCAN_LIMIT_PER_TARGET=3)
     def test_scan_limits_are_checked_when_the_link_is_used(self):
         self.post()
         url = self.confirm_url(mail.outbox[-1])
-        response = self.client.post(url, REMOTE_ADDR=CLIENT_IP)
+        # One scan fewer than the free check starts (3 without a browser, 5 with one).
+        with override_settings(SCAN_LIMIT_PER_TARGET=len(service.passive_slugs()) - 1):
+            response = self.client.post(url, REMOTE_ADDR=CLIENT_IP)
         self.assertEqual(response.status_code, 429)
         req = PublicScanRequest.objects.get()
         self.assertEqual(req.status, PublicScanRequest.Status.PENDING)  # link still usable
@@ -490,10 +491,15 @@ class ResultEmailTests(ResultTestCase):
     def setUp(self):
         super().setUp()
         self.req = self.scanning_request()
-        ok = self.add_scan(self.req, "http-headers",
-                           coverage={"checks_run": ["http-headers:hsts"], "checks_skipped": []})
-        Finding.objects.create(scan=ok, severity="high", code="http-headers.hsts-missing",
-                               title="HSTS", evidence={"x": "EVIDENCE-MARKER"})
+        # Every scanner of the free check's three areas was started.
+        ok = self.add_scan(self.req, "tls-certificate",
+                           coverage={"checks_run": ["tls-certificate:expiry"],
+                                     "checks_skipped": []})
+        Finding.objects.create(scan=ok, severity="high", code="tls-certificate.expired",
+                               title="Expired", evidence={"x": "EVIDENCE-MARKER"})
+        for slug in ("email-security", "cookie-flags", "privacy-consent"):
+            self.add_scan(self.req, slug, coverage={"checks_run": [f"{slug}:a"],
+                                                    "checks_skipped": []})
         self.add_scan(self.req, "privacy-trackers", Scan.Status.FAILED,
                       coverage={"checks_run": [], "checks_skipped": [
                           {"check": "trackers:before-consent",
@@ -508,7 +514,8 @@ class ResultEmailTests(ResultTestCase):
         self.assertIn("Hi Jane,", message.body)
         self.assertIn("Overall status: Red", message.body)
         self.assertIn("What to do first:", message.body)
-        self.assertIn("1. [Fix now]", message.body)
+        # High is "Fix soon" everywhere (reports.severity).
+        self.assertIn("1. [Fix soon]", message.body)
         self.assertNotIn("EVIDENCE-MARKER", message.body)
         names = [a[0] for a in message.attachments]
         self.assertEqual(names, list(emails.attachment_names("example.co.uk")))
@@ -522,21 +529,26 @@ class ResultEmailTests(ResultTestCase):
         self.assertIsNotNone(self.req.finished_at)
 
     def test_e_mail_gives_no_check_counts_only_failed_ones(self):
+        from apps.public import scope
         from reports.business import COMBINED_LIMITS_SENTENCE
 
         service.finalize(self.req.pk)
         body = mail.outbox[0].body
-        self.assertIn(COMBINED_LIMITS_SENTENCE, body)
+        # The free check names its three areas instead of the general limits sentence.
+        self.assertIn(scope.free_check_context([])["areas_sentence"], body)
+        self.assertNotIn(COMBINED_LIMITS_SENTENCE, body)
+        for area in scope.FREE_AREAS:  # everything was started: no "not checked" sentence
+            self.assertNotIn(area.partial, body)
         # The browser check that could not run is the only number given.
         self.assertIn("1 check could not finish this time", body)
         self.assertNotIn("We ran", body)
         self.assertNotIn("could not be carried out", body)
 
     def test_e_mail_known_limits_only(self):
-        from reports.business import COMBINED_LIMITS_SENTENCE
+        from apps.public import scope
 
         req = self.scanning_request(hostname="limits.co.uk", email="c@limits.co.uk")
-        self.add_scan(req, "insecure-forms", coverage={
+        self.add_scan(req, "cookie-flags", coverage={
             "checks_run": ["a", "b"],
             "checks_skipped": [
                 {"check": "other-pages",
@@ -546,7 +558,7 @@ class ResultEmailTests(ResultTestCase):
             ]})
         service.finalize(req.pk)
         body = mail.outbox[0].body
-        self.assertIn(COMBINED_LIMITS_SENTENCE, body)
+        self.assertIn(scope.free_check_context([])["areas_sentence"], body)
         self.assertNotIn("could not finish", body)
         self.assertNotIn("We ran", body)
         self.assertNotRegex(body, r"\b2 checks\b")

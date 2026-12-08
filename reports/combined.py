@@ -1,7 +1,10 @@
 """Combined reports: one report for a group of scans of the same target.
 
-Used by the public check (``apps.public``), which runs every passive scanner
-on one hostname and sends one business and one technical report. The single
+Used by the public check (``apps.public``), which runs the passive scanners of
+its three areas (``apps.public.scope``) on one hostname and sends one business
+and one technical report (with ``free_check``: the areas checked, what the full
+check also looks at and the offer of the full check), and by a logged-in
+user's website check (``apps.web.checks``, every passive scanner). The single
 scan reports (:func:`reports.render_report`) are unchanged.
 
 Rules, the same as for one scan:
@@ -89,12 +92,56 @@ def _succeeded(scans: List[Scan]) -> List[Scan]:
     return [scan for scan in scans if scan.status == Scan.Status.SUCCEEDED]
 
 
+Hidden = Dict[str, Dict[str, Any]]
+
+
+def hidden_parts(free_check: Dict[str, Any] | None) -> Hidden:
+    """``{scanner: {"checks", "codes"}}`` the free check leaves out of its reports.
+
+    Today the MTA-STS (and TLS-RPT) part of ``email-security``: the free check
+    shows SPF and DMARC only (``apps.public.scope.FREE_HIDDEN``). Empty for
+    every other check, which keeps everything.
+    """
+    return (free_check or {}).get("hidden") or {}
+
+
+def _check_name(item: Any) -> str:
+    return str(item.get("check") if isinstance(item, dict) else item or "")
+
+
+def _shows_check(scanner: str, item: Any, hidden: Hidden) -> bool:
+    rule = hidden.get(scanner)
+    if not rule:
+        return True
+    name = _check_name(item)
+    return not any(name == c or name.startswith(f"{c}:") for c in rule.get("checks") or ())
+
+
+def _shows_finding(scanner: str, code: Any, hidden: Hidden) -> bool:
+    rule = hidden.get(scanner)
+    if not rule:
+        return True
+    code = str(code or "")
+    return not any(code == c or code.startswith(f"{c}-") for c in rule.get("codes") or ())
+
+
 def _coverage(scan: Scan) -> Dict[str, Any]:
     return scan.coverage if isinstance(scan.coverage, dict) else {}
 
 
-def scan_coverage(scan: Scan) -> Dict[str, List[Any]]:
-    """``{"checks_run", "checks_skipped"}`` that one scan adds to the group."""
+def scan_coverage(scan: Scan, hidden: Hidden | None = None) -> Dict[str, List[Any]]:
+    """``{"checks_run", "checks_skipped"}`` that one scan adds to the group.
+
+    Checks in ``hidden`` (:func:`hidden_parts`) are left out.
+    """
+    part = _scan_coverage(scan)
+    if not hidden:
+        return part
+    return {key: [item for item in items if _shows_check(scan.scanner, item, hidden)]
+            for key, items in part.items()}
+
+
+def _scan_coverage(scan: Scan) -> Dict[str, List[Any]]:
     coverage = _coverage(scan)
     if scan.status == Scan.Status.SUCCEEDED:
         return {"checks_run": list(coverage.get("checks_run") or []),
@@ -111,30 +158,36 @@ def scan_coverage(scan: Scan) -> Dict[str, List[Any]]:
                                 "reason": REASON_NOT_FINISHED}]}
 
 
-def combined_coverage(scans: Iterable[Scan]) -> Dict[str, List[Any]]:
+def combined_coverage(scans: Iterable[Scan], hidden: Hidden | None = None
+                      ) -> Dict[str, List[Any]]:
     run: List[Any] = []
     skipped: List[Any] = []
     for scan in scans:
-        part = scan_coverage(scan)
+        part = scan_coverage(scan, hidden)
         run.extend(part["checks_run"])
         skipped.extend(part["checks_skipped"])
     return {"checks_run": run, "checks_skipped": skipped}
 
 
-def _finding_items(scans: List[Scan]) -> List[Dict[str, Any]]:
-    """Serialized findings of the succeeded scans, each with its scanner slug."""
+def _finding_items(scans: List[Scan], hidden: Hidden | None = None) -> List[Dict[str, Any]]:
+    """Serialized findings of the succeeded scans, each with its scanner slug.
+
+    Findings in ``hidden`` (:func:`hidden_parts`) are left out.
+    """
     items = []
     for scan in _succeeded(scans):
         for item in serialize_scan(scan)["findings"]:
+            if hidden and not _shows_finding(scan.scanner, item.get("code"), hidden):
+                continue
             items.append({**item, "scanner": scan.scanner})
     return items
 
 
-def _split(scans: List[Scan]):
+def _split(scans: List[Scan], hidden: Hidden | None = None):
     """``(active, marked)`` finding items; marked = codes the group's user marked "not applicable"."""
     from apps.scans.feedback import codes_for_scans
 
-    return business.split_not_applicable(_finding_items(scans), codes_for_scans(scans))
+    return business.split_not_applicable(_finding_items(scans, hidden), codes_for_scans(scans))
 
 
 def _target_value(scans: List[Scan]) -> str:
@@ -167,13 +220,16 @@ def _uses_limited_data(scans: List[Scan]) -> bool:
 # Summary
 # --------------------------------------------------------------------------- #
 
-def build_summary(scans: Iterable[Scan]) -> Dict[str, Any]:
+def build_summary(scans: Iterable[Scan], free_check: Dict[str, Any] | None = None
+                  ) -> Dict[str, Any]:
     """Rule-based summary of the group, same keys as :func:`reports.summary.build_summary`.
 
-    ``changes_since_last`` is always ``None``.
+    ``changes_since_last`` is always ``None``. With ``free_check`` the parts
+    the free check does not show are left out (:func:`hidden_parts`).
     """
     items = group(scans)
-    active, _marked = _split(items)
+    hidden = hidden_parts(free_check)
+    active, _marked = _split(items, hidden)
     findings = business.sort_findings(
         business.finding_context({"code": i["code"], "severity": i["severity"]})
         for i in active)
@@ -195,14 +251,14 @@ def build_summary(scans: Iterable[Scan]) -> Dict[str, Any]:
         "headline": headline,
         "counts": counts,
         "top_actions": top_actions,
-        "coverage_note": coverage_note(items),
+        "coverage_note": coverage_note(items, hidden),
         "changes_since_last": None,
         "text": " ".join(sentences),
     }
 
 
-def coverage_note(scans: List[Scan]) -> str:
-    coverage = combined_coverage(scans)
+def coverage_note(scans: List[Scan], hidden: Hidden | None = None) -> str:
+    coverage = combined_coverage(scans, hidden)
     run, skipped = coverage["checks_run"], coverage["checks_skipped"]
     if not run and not skipped:
         return fill("coverage.unknown")
@@ -216,13 +272,14 @@ def coverage_note(scans: List[Scan]) -> str:
     return note
 
 
-def plain_coverage(scans: Iterable[Scan]) -> Dict[str, Any]:
+def plain_coverage(scans: Iterable[Scan], free_check: Dict[str, Any] | None = None
+                   ) -> Dict[str, Any]:
     """The plain scope text of the group (:func:`reports.business.plain_coverage`).
 
     Used by the business report and the public check e-mail; the technical
     report keeps :func:`coverage_note` and its full list of checks.
     """
-    coverage = combined_coverage(scans)
+    coverage = combined_coverage(scans, hidden_parts(free_check))
     return business.plain_coverage(coverage["checks_run"], coverage["checks_skipped"],
                                    limits_sentence=business.COMBINED_LIMITS_SENTENCE)
 
@@ -232,18 +289,23 @@ def plain_coverage(scans: Iterable[Scan]) -> Dict[str, Any]:
 # --------------------------------------------------------------------------- #
 
 def build_business_context(scans: Iterable[Scan],
-                           audience: str = business.DEFAULT_AUDIENCE) -> Dict[str, Any]:
+                           audience: str = business.DEFAULT_AUDIENCE,
+                           free_check: Dict[str, Any] | None = None) -> Dict[str, Any]:
+    """``free_check``: the scope text of a free public check
+    (:func:`apps.public.scope.free_check_context`); the scope section then
+    names the three areas checked and what the full check also looks at."""
     if audience not in business.AUDIENCES:
         raise ValueError(f"Unknown audience {audience!r}; expected one of {business.AUDIENCES}.")
     items = group(scans)
-    active, marked = _split(items)
+    hidden = hidden_parts(free_check)
+    active, marked = _split(items, hidden)
     # Only code and severity reach the business helpers.
     findings = business.sort_findings(
         business.finding_context({"code": i["code"], "severity": i["severity"]})
         for i in active)
     light = business.traffic_light(f["severity"] for f in findings)
-    coverage = combined_coverage(items)
-    summary = build_summary(items)
+    coverage = combined_coverage(items, hidden)
+    summary = build_summary(items, free_check)
     return {
         "audience": audience,
         "target": _target_value(items),
@@ -262,10 +324,12 @@ def build_business_context(scans: Iterable[Scan],
         "checks_skipped_count": len(coverage["checks_skipped"]),
         "skip_reasons": business.skip_reasons(coverage["checks_skipped"]),
         "coverage_reported": bool(coverage["checks_run"] or coverage["checks_skipped"]),
-        "coverage": plain_coverage(items),
+        "coverage": plain_coverage(items, free_check),
         "disclaimer": business.DISCLAIMER,
+        "severity_css": business.scale.severity_css(),
         "summary": {"text": summary["text"], "changes": None},
         "cookies": business.cookie_summary(_succeeded(items)),
+        "free_check": free_check,
     }
 
 
@@ -312,26 +376,32 @@ def finding_rows(scans: Iterable[Scan]) -> Dict[str, List[Dict[str, Any]]]:
                                                  key=lambda r: r["title"])]}
 
 
-def render_business_html(scans: Iterable[Scan]) -> str:
+def render_business_html(scans: Iterable[Scan], free_check: Dict[str, Any] | None = None) -> str:
     template = _ENGINE.get_template(business.TEMPLATE_NAME)
-    return template.render(Context(build_business_context(scans)))
+    return template.render(Context(build_business_context(scans, free_check=free_check)))
 
 
 # --------------------------------------------------------------------------- #
 # Technical report
 # --------------------------------------------------------------------------- #
 
-def _scanner_name(slug: str) -> str:
+def _scanner_name(slug: str, hidden: Hidden | None = None) -> str:
+    """The scanner's name; a free check may show a narrower one (``hidden``)."""
+    rule = (hidden or {}).get(slug) or {}
+    if rule.get("name"):
+        return str(rule["name"])
     return registry.get(slug).name if registry.has(slug) else slug
 
 
-def build_technical_context(scans: Iterable[Scan]) -> Dict[str, Any]:
+def build_technical_context(scans: Iterable[Scan],
+                            free_check: Dict[str, Any] | None = None) -> Dict[str, Any]:
     items = group(scans)
-    active, marked = _split(items)
+    hidden = hidden_parts(free_check)
+    active, marked = _split(items, hidden)
     rows = []
     for item in active:
         row = technical.finding_context(item)
-        row["scanner"] = _scanner_name(item["scanner"])
+        row["scanner"] = _scanner_name(item["scanner"], hidden)
         rows.append(row)
     rows.sort(key=lambda r: (technical.SEVERITY_ORDER.index(r["severity"]), r["scanner"],
                              r["code"]))
@@ -342,8 +412,8 @@ def build_technical_context(scans: Iterable[Scan]) -> Dict[str, Any]:
     checks_skipped: List[Dict[str, str]] = []
     scanner_rows = []
     for scan in items:
-        part = scan_coverage(scan)
-        name = _scanner_name(scan.scanner)
+        part = scan_coverage(scan, hidden)
+        name = _scanner_name(scan.scanner, hidden)
         checks_run.extend({"scanner": name, "check": redact_text(str(c))}
                           for c in part["checks_run"])
         checks_skipped.extend({"scanner": name, **technical.skipped_context(s)}
@@ -357,15 +427,15 @@ def build_technical_context(scans: Iterable[Scan]) -> Dict[str, Any]:
             "checks_skipped": len(part["checks_skipped"]),
             "scan_id": str(scan.pk),
         })
-    summary = build_summary(items)
+    summary = build_summary(items, free_check)
     return {
         "target": {"value": _target_value(items), "kind": items[0].target.kind},
         "started_at": technical._when(_first_started(items)),
         "finished_at": technical._when(_last_finished(items)),
         "generated_at": technical._when(datetime.now(dt_timezone.utc)),
         "scanners": scanner_rows,
-        "summary": [{"severity": s, "label": s.capitalize(), "count": counts[s]}
-                    for s in technical.SEVERITY_ORDER],
+        "summary": technical.summary_rows(counts),
+        "severity_css": technical.scale.severity_css(),
         "total_findings": len(rows),
         "findings": rows,
         "not_applicable": technical.not_applicable_rows(marked),
@@ -373,12 +443,15 @@ def build_technical_context(scans: Iterable[Scan]) -> Dict[str, Any]:
         "checks_run": checks_run,
         "checks_skipped": checks_skipped,
         "coverage_reported": bool(checks_run or checks_skipped),
+        "notes": [{"scanner": _scanner_name(scan.scanner, hidden), "note": note}
+                  for scan in _succeeded(items) for note in technical.scan_notes(scan)],
+        "free_check": free_check,
         "disclaimer": technical.DISCLAIMER,
         "overview": {"headline": summary["headline"], "text": summary["text"],
                      "coverage_note": summary["coverage_note"]},
     }
 
 
-def render_technical_html(scans: Iterable[Scan]) -> str:
+def render_technical_html(scans: Iterable[Scan], free_check: Dict[str, Any] | None = None) -> str:
     template = _ENGINE.get_template(TECHNICAL_TEMPLATE)
-    return template.render(Context(build_technical_context(scans)))
+    return template.render(Context(build_technical_context(scans, free_check=free_check)))

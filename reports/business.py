@@ -2,15 +2,15 @@
 
 Sections, in this order: cover (scanned address, date, "Website security
 check"), overall status (one traffic light), "What we found" (plain title,
-what it means for the business, priority, who can fix it), "What to do next"
-(short to-do list in priority order), scope (the limits of the check in one
+what it means for the business, plain label of the severity, who can fix it), "What to do next"
+(short to-do list, most severe first), scope (the limits of the check in one
 sentence, and how many checks could not run) and the "automated check, not a penetration test" notice.
 
 Rules this module keeps:
 
 * **Texts come from** ``explanations/findings.yaml`` (the ``plain`` mapping:
-  title, what it means, what to do; plus ``priority`` and ``who_fixes``)
-  keyed by the finding code, never from AI. An unknown code gets a safe,
+  title, what it means, what to do; plus ``who_fixes``) keyed by the
+  finding code, never from AI. An unknown code gets a safe,
   general text.
 * **No technical detail.** Evidence values, descriptions, addresses, finding
   codes, scanner titles and check names are never put into the context, so
@@ -36,8 +36,9 @@ from typing import Any, Dict, Iterable, List
 from django.template import Context, Engine
 
 from apps.scans.api import serialize_scan
-from explanations.loader import BUSINESS_PLACEHOLDER, PRIORITIES, get_explanation, plain_texts
+from explanations.loader import BUSINESS_PLACEHOLDER, get_explanation, plain_texts
 
+from . import severity as scale
 from .technical import SEVERITY_ORDER, _target, _when
 
 TEMPLATE_DIR = Path(__file__).resolve().parent / "templates"
@@ -47,22 +48,6 @@ TEMPLATE_NAME = "reports/business.html"
 AUDIENCES = ("general",)
 DEFAULT_AUDIENCE = "general"
 
-PRIORITY_LABELS = {
-    "fix_now": "Fix now",
-    "fix_soon": "Fix soon",
-    "good_to_fix": "Good to fix",
-}
-
-#: The least urgent priority a finding of this severity may get, so the
-#: priority shown never contradicts the traffic light.
-SEVERITY_PRIORITY_FLOOR = {
-    "critical": "fix_now",
-    "high": "fix_now",
-    "medium": "fix_soon",
-    "low": "good_to_fix",
-    "info": "good_to_fix",
-}
-
 LIGHTS = {
     "red": {
         "label": "Red",
@@ -70,15 +55,15 @@ LIGHTS = {
         "sentence": (
             "We found at least one serious problem that could put your business "
             "or your customers at risk. Please deal with the items marked "
-            "“Fix now” straight away."
+            f"“{scale.plain_label('critical')}” and “{scale.plain_label('high')}” first."
         ),
     },
     "amber": {
         "label": "Amber",
         "headline": "Some things need attention",
         "sentence": (
-            "We found problems that are not urgent emergencies but should be "
-            "fixed soon to keep your website and your customers safe."
+            "We found problems that are not urgent emergencies but are worth "
+            "fixing to keep your website and your customers safe."
         ),
     },
     "green": {
@@ -271,6 +256,7 @@ def build_context(scan, audience: str = DEFAULT_AUDIENCE) -> Dict[str, Any]:
         "coverage_reported": bool(checks_run or checks_skipped),
         "coverage": plain_coverage(checks_run, checks_skipped),
         "disclaimer": DISCLAIMER,
+        "severity_css": scale.severity_css(),
         "summary": _summary(scan, audience),
         "cookies": cookie_summary([scan]),
         "not_applicable_heading": NOT_APPLICABLE_HEADING,
@@ -387,22 +373,9 @@ def traffic_light(severities: Iterable[str]) -> str:
     return "green"
 
 
-def effective_priority(priority: str, severity: str) -> str:
-    """The more urgent of the library priority and the severity floor."""
-    floor = SEVERITY_PRIORITY_FLOOR.get(severity, "good_to_fix")
-    if priority not in PRIORITIES:
-        priority = floor
-    return min(priority, floor, key=PRIORITIES.index)
-
-
 def sort_findings(findings: Iterable[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """Most urgent priority first, then most severe, then by title."""
-    return sorted(
-        findings,
-        key=lambda f: (PRIORITIES.index(f["priority"]),
-                       SEVERITY_ORDER.index(f["severity"]),
-                       f["title"]),
-    )
+    """Most severe first (the plain label follows the severity), then by title."""
+    return sorted(findings, key=lambda f: (scale.rank(f["severity"]), f["title"]))
 
 
 def skip_reasons(checks_skipped: Iterable[Any]) -> List[Dict[str, Any]]:
@@ -462,25 +435,24 @@ def finding_context(item: Dict[str, Any]) -> Dict[str, Any]:
 
     ``item`` is one element of ``serialize_scan(scan)["findings"]`` (only
     ``code`` and ``severity`` are read). Only the library's plain texts
-    (``title``, ``impact`` = what it means, ``what_to_do``), the priority and
-    who can fix it. Nothing the scanner wrote (no location, evidence values or
+    (``title``, ``impact`` = what it means, ``what_to_do``), the plain label
+    of the severity (:mod:`reports.severity`, ``priority_label``) and who can
+    fix it. Nothing the scanner wrote (no location, evidence values or
     description). Ownership is not checked here: that is the caller's job.
     """
     explanation = get_explanation(item["code"])
-    severity = item["severity"] if item["severity"] in SEVERITY_ORDER else "info"
+    severity = scale.normalise(item["severity"])
     texts = {
         name: " ".join(str(explanation.get(name) or BUSINESS_PLACEHOLDER[name]).split())
         for name in BUSINESS_PLACEHOLDER
     }
     plain = plain_texts(item["code"])
-    priority = effective_priority(texts["priority"], severity)
     return {
         "severity": severity,
         "title": plain["title"],
         "impact": plain["what_it_means"],
         "what_to_do": plain["what_to_do"],
-        "priority": priority,
-        "priority_label": PRIORITY_LABELS[priority],
+        "priority_label": scale.plain_label(severity),
         "who_fixes": texts["who_fixes"],
     }
 
@@ -490,14 +462,14 @@ _finding = finding_context
 
 
 def _todo(findings: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """One line per distinct finding title, already in priority order."""
+    """One line per distinct finding title, already in order (most severe first)."""
     seen, items = set(), []
     for f in findings:
         if f["title"] in seen:
             continue
         seen.add(f["title"])
         items.append({"title": f["title"], "what_to_do": f["what_to_do"],
-                      "priority": f["priority"], "priority_label": f["priority_label"],
+                      "severity": f["severity"], "priority_label": f["priority_label"],
                       "who_fixes": f["who_fixes"]})
     return items
 

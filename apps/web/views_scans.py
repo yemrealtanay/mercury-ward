@@ -30,6 +30,7 @@ from apps.scans.models import DomainVerification, Scan, Target
 from apps.scans.policy import BROWSER_SCANS_OFF_REASON, scanner_available
 from reports import ReportNotReady, report_summary
 from reports import business as business_report
+from reports import severity as severity_scale
 from reports import technical as technical_report
 from scanners.redact import redact_text
 from scanners.registry import scanners
@@ -38,8 +39,6 @@ from . import domains as dom
 from .models import Domain
 
 SEVERITY_ORDER = technical_report.SEVERITY_ORDER
-SEVERITY_LABELS = {"critical": "Critical", "high": "High", "medium": "Medium", "low": "Low",
-                   "info": "Information"}
 REFRESH_SECONDS = 5
 MAX_LISTED_SCANS = 50
 
@@ -126,7 +125,7 @@ def _finding_rows(data):
         tech = technical_report.finding_context(item)
         plain = business_report.finding_context(item)
         groups[tech["severity"]].append({"tech": tech, "plain": plain})
-    return [{"severity": s, "label": SEVERITY_LABELS[s], "items": groups[s]}
+    return [{"severity": s, "label": severity_scale.level(s).both, "items": groups[s]}
             for s in SEVERITY_ORDER if groups[s]]
 
 

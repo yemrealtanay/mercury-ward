@@ -16,7 +16,6 @@
   @page :first { @bottom-left { content: none; } }
   :root {
     --ink: #111827; --muted: #4b5563; --line: #d1d5db; --soft: #f3f4f6;
-    --critical: #7f1d1d; --high: #b91c1c; --medium: #b45309; --low: #1d4ed8; --info: #4b5563;
   }
   * { box-sizing: border-box; }
   html { background: #ffffff; }
@@ -50,14 +49,12 @@
   .summary td, .summary th { padding: 8px 10px; border: 1px solid var(--line); text-align: center; }
   .summary th { background: var(--soft); font-weight: bold; }
   .summary .count { font-size: 16pt; font-weight: bold; }
+  .summary .plain-label { font-weight: normal; font-size: 8pt; color: var(--muted); }
 
-  .badge { display: inline-block; padding: 1px 8px; border-radius: 3px; color: #ffffff; font-size: 8pt; font-weight: bold; text-transform: uppercase; letter-spacing: .05em; }
-  .sev-critical { background: var(--critical); } .sev-high { background: var(--high); }
-  .sev-medium { background: var(--medium); } .sev-low { background: var(--low); } .sev-info { background: var(--info); }
-
-  .finding { border: 1px solid var(--line); border-left: 5px solid var(--info); padding: 12px 14px; margin: 0 0 14px; page-break-inside: avoid; break-inside: avoid; }
-  .finding.sev-border-critical { border-left-color: var(--critical); } .finding.sev-border-high { border-left-color: var(--high); }
-  .finding.sev-border-medium { border-left-color: var(--medium); } .finding.sev-border-low { border-left-color: var(--low); }
+  .badge { display: inline-block; padding: 1px 8px; border-radius: 3px; border: 1px solid; font-size: 8pt; font-weight: bold; letter-spacing: .03em; }
+  .finding { border: 1px solid var(--line); border-left: 5px solid; padding: 12px 14px; margin: 0 0 14px; page-break-inside: avoid; break-inside: avoid; }
+  /* One colour per severity, from reports/severity.py (the same in every report and page). */
+{{ severity_css|safe }}
   .meta { color: var(--muted); margin-bottom: 6px; }
   .evidence { width: 100%; margin-top: 2px; }
   .checked { color: var(--muted); word-break: break-all; }
@@ -96,7 +93,7 @@
 <section>
   <h2>Summary</h2>
   <table class="summary">
-    <tr>{% for row in summary %}<th><span class="badge sev-{{ row.severity }}">{{ row.label }}</span></th>{% endfor %}</tr>
+    <tr>{% for row in summary %}<th><span class="badge sev-{{ row.severity }}">{{ row.label }}</span><br><span class="plain-label">{{ row.plain }}</span></th>{% endfor %}</tr>
     <tr>{% for row in summary %}<td class="count">{{ row.count }}</td>{% endfor %}</tr>
   </table>
   <p class="after-table">
@@ -152,12 +149,34 @@
   <p>Found by the scan, but the owner marked these as not applicable to their website. They are not counted in the summary above.</p>
   <table>
     <tr><th>Severity</th><th>Code</th><th>Title</th><th>Found</th></tr>
-    {% for item in not_applicable %}<tr><td><span class="badge sev-{{ item.severity }}">{{ item.severity|capfirst }}</span></td><td><code>{{ item.code }}</code></td><td>{{ item.title }}</td><td>{{ item.count }}</td></tr>{% endfor %}
+    {% for item in not_applicable %}<tr><td><span class="badge sev-{{ item.severity }}">{{ item.severity_label }}</span></td><td><code>{{ item.code }}</code></td><td>{{ item.title }}</td><td>{{ item.count }}</td></tr>{% endfor %}
+  </table>
+</section>
+{% endif %}
+{% if notes %}
+<section>
+  <h2>Notes</h2>
+  <p>How some checks were carried out. These are not findings.</p>
+  <table class="scope">
+    <tr><th>Scanner</th><th>Note</th></tr>
+    {% for item in notes %}<tr><td>{{ item.scanner }}</td><td>{{ item.note }}</td></tr>{% endfor %}
   </table>
 </section>
 {% endif %}
 <section>
   <h2>Scope</h2>
+  {% if free_check %}
+  <h4>Free check</h4>
+  <p>{{ free_check.areas_sentence }}</p>
+  <table class="scope">
+    <tr><th>Area</th><th>Scanners</th></tr>
+    {% for area in free_check.areas %}<tr><td>{{ area.title }}</td><td><code>{{ area.scanners|join:", " }}</code></td></tr>{% endfor %}
+  </table>
+  {% for sentence in free_check.partial %}<p>{{ sentence }}</p>{% endfor %}
+  <p>{{ free_check.not_covered_intro }}</p>
+  <ul>{% for item in free_check.not_covered %}<li>{{ item }}</li>{% endfor %}</ul>
+  <p class="cta">{{ free_check.cta }}{% if free_check.contact %} <a href="{{ free_check.contact.href }}">{{ free_check.contact.text }}</a>{% endif %}</p>
+  {% endif %}
   {% if not coverage_reported %}
   <div class="empty">The scanners did not report which checks they ran, so this report makes no claim about any check.</div>
   {% endif %}

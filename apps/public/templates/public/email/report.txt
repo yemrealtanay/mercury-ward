@@ -10,9 +10,17 @@ What to do first:
 {% for item in summary.top_actions %}{{ forloop.counter }}. [{{ item.priority_label }}] {{ item.title }}
    {{ item.what_to_do }}
 {% endfor %}{% endif %}
-{{ coverage.limits }}{% if coverage.failed %}
+{% if free_check %}{{ free_check.areas_sentence }}{% for sentence in free_check.partial %}
+{{ sentence }}{% endfor %}{% if coverage.failed %}
 {{ coverage.failed }}{% endif %}
 
+{{ free_check.not_covered_intro }}
+{% for item in free_check.not_covered %}- {{ item }}
+{% endfor %}
+{{ free_check.cta }}{% if free_check.contact %} {{ free_check.contact.text }}{% endif %}
+{% else %}{{ coverage.limits }}{% if coverage.failed %}
+{{ coverage.failed }}{% endif %}
+{% endif %}
 Two reports are attached:
 - {{ business_name }}: the plain-language report for you.
 - {{ technical_name }}: the details for your web developer or IT support.

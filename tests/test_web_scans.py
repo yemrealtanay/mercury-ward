@@ -245,7 +245,7 @@ class ScanPageTests(ScanTestCase):
                                title="CSP missing", location=f"https://{HOST}",
                                evidence={"note": "contact admin@example.co.uk"})
         html = self.page(scan).content.decode()
-        self.assertLess(html.index("chip-medium"), html.index("chip-low"))
+        self.assertLess(html.index("chip sev-medium"), html.index("chip sev-low"))
         self.assertIn(plain_texts("http-headers.csp-missing")["title"], html)  # plain
         self.assertIn("http-headers.csp-missing", html)                                   # technical
         self.assertIn("Content-Security-Policy-Report-Only", html)                         # fix text

@@ -146,4 +146,6 @@ class PublicCheckTests(TestCase):
             self.assertTrue(slugs)
             self.assertFalse(BROWSER_SLUGS & slugs)
         with override_settings(BROWSER_SCANS="local"):
-            self.assertTrue(BROWSER_SLUGS <= set(public_service.passive_slugs()))
+            # Only the browser checks of the free check's cookies area.
+            self.assertEqual(BROWSER_SLUGS & set(public_service.passive_slugs()),
+                             {"privacy-consent", "privacy-trackers"})

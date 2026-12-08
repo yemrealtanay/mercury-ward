@@ -39,9 +39,9 @@ from tests.test_reports import NO_SOCKETS, ReportFixtures, _pdf_layout_text
 
 SECRET = "SECRET-XYZ"
 
-CSP = "http-headers.csp-missing"                 # fix_soon
-REFERRER = "http-headers.referrer-policy-missing"  # good_to_fix
-ENV = "exposed-files.env-file"                   # fix_now
+CSP = "http-headers.csp-missing"
+REFERRER = "http-headers.referrer-policy-missing"
+ENV = "exposed-files.env-file"
 GIT = "exposed-files.git-repository"
 LISTING = "exposed-files.directory-listing"
 
@@ -192,11 +192,12 @@ class TopActionTests(SummaryFixtures, TestCase):
         actions = build_summary(scan)["top_actions"]
         self.assertLessEqual(len(actions), MAX_TOP_ACTIONS)
         self.assertEqual(len(actions), 3)
-        self.assertEqual([a["priority_label"] for a in actions], ["Fix now", "Fix now", "Fix soon"])
-        self.assertEqual({a["title"] for a in actions[:2]}, {title(ENV), title(GIT)})
-        self.assertEqual(actions[2]["title"], title(CSP))
+        # Most severe first; the label follows the severity (reports.severity).
+        self.assertEqual([a["priority_label"] for a in actions],
+                         ["Fix now", "Fix soon", "Good to fix"])
+        self.assertEqual([a["title"] for a in actions], [title(ENV), title(GIT), title(CSP)])
         for action in actions:
-            self.assertEqual(set(action), {"title", "what_to_do", "priority", "priority_label",
+            self.assertEqual(set(action), {"title", "what_to_do", "severity", "priority_label",
                                            "who_fixes"})
         # Same order as the business report's to-do list.
         self.assertEqual([a["title"] for a in actions],

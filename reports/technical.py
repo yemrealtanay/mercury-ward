@@ -23,18 +23,18 @@ from typing import Any, Dict, List
 from django.template import Context, Engine
 
 from apps.scans.api import serialize_scan
-from apps.scans.models import Finding
 from explanations.loader import get_explanation
 from scanners.redact import redact_text, redact_value
 from scanners.registry import scanners
 
+from . import severity as scale
 from .evidence import evidence_line
 
 TEMPLATE_DIR = Path(__file__).resolve().parent / "templates"
 TEMPLATE_NAME = "reports/technical.html"
 
-#: Most severe first, as in the findings list.
-SEVERITY_ORDER = ("critical", "high", "medium", "low", "info")
+#: Most severe first, as in the findings list (the one scale: reports.severity).
+SEVERITY_ORDER = scale.SEVERITY_ORDER
 
 DISCLAIMER = (
     "This is an automated scan, not a penetration test. It reports only what "
@@ -71,6 +71,8 @@ def not_applicable_rows(items) -> List[Dict[str, Any]]:
         row["count"] += 1
         if SEVERITY_ORDER.index(severity) < SEVERITY_ORDER.index(row["severity"]):
             row["severity"] = severity
+    for row in rows.values():
+        row["severity_label"] = scale.level(row["severity"]).both
     return sorted(rows.values(), key=lambda r: (SEVERITY_ORDER.index(r["severity"]), r["code"]))
 
 
@@ -98,10 +100,8 @@ def build_context(scan) -> Dict[str, Any]:
         "finished_at": _when(scan.finished_at),
         "duration": _duration(data["duration_seconds"]),
         "generated_at": _when(datetime.now(dt_timezone.utc)),
-        "summary": [
-            {"severity": severity, "label": severity.capitalize(), "count": counts[severity]}
-            for severity in SEVERITY_ORDER
-        ],
+        "summary": summary_rows(counts),
+        "severity_css": scale.severity_css(),
         "total_findings": len(findings),
         "findings": findings,
         "not_applicable": not_applicable_rows(marked),
@@ -109,10 +109,38 @@ def build_context(scan) -> Dict[str, Any]:
         "checks_run": [redact_text(str(check)) for check in coverage.get("checks_run") or []],
         "checks_skipped": [skipped_context(item) for item in coverage.get("checks_skipped") or []],
         "coverage_reported": bool(coverage.get("checks_run") or coverage.get("checks_skipped")),
+        "notes": scan_notes(scan),
         "disclaimer": DISCLAIMER,
         # S3-04 rule-based summary ("summary" above is the severity table).
         "overview": _summary(scan),
     }
+
+
+#: Most notes one scan may add to the technical report, and their longest length.
+MAX_NOTES = 10
+MAX_NOTE_CHARS = 1000
+
+
+def scan_notes(scan) -> List[str]:
+    """Information notes of a scan (``metadata["notes"]``), redacted; technical report only.
+
+    A scanner writes a note to explain how it checked something, for example
+    that an alias (CNAME) was checked on its organisational domain. Notes
+    are never findings and never reach the business report.
+    """
+    metadata = scan.metadata if isinstance(getattr(scan, "metadata", None), dict) else {}
+    notes = metadata.get("notes")
+    if not isinstance(notes, list):
+        return []
+    return [redact_text(note.strip())[:MAX_NOTE_CHARS]
+            for note in notes[:MAX_NOTES] if isinstance(note, str) and note.strip()]
+
+
+def summary_rows(counts: Dict[str, int]) -> List[Dict[str, Any]]:
+    """The severity table: one row per level, with its technical and plain name."""
+    return [{"severity": severity, "label": scale.level(severity).label,
+             "plain": scale.level(severity).plain, "count": counts.get(severity, 0)}
+            for severity in SEVERITY_ORDER]
 
 
 def _summary(scan) -> Dict[str, Any]:
@@ -154,7 +182,8 @@ def finding_context(item: Dict[str, Any]) -> Dict[str, Any]:
     return {
         "code": item["code"] or "(no code)",
         "severity": severity,
-        "severity_label": dict(Finding.Severity.choices).get(severity, severity),
+        # Technical and plain name together, e.g. "Medium · Good to fix".
+        "severity_label": scale.level(severity).both,
         "title": redact_text(item["title"] or explanation["title"]),
         "location": redact_text(item["location"] or ""),
         "description": redact_text(item["description"] or ""),
