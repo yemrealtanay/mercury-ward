@@ -313,13 +313,13 @@ def finalize(request_id) -> str:
             from reports import combined_summary, render_combined_report
             from reports.combined import plain_coverage
 
-            summary = combined_summary(scans)
             free_check = scope.free_check_context(scan.scanner for scan in scans)
+            summary = combined_summary(scans, free_check)
             message = emails.report_message(
                 req, summary,
                 render_combined_report(scans, "business", "pdf", free_check=free_check),
                 render_combined_report(scans, "technical", "pdf", free_check=free_check),
-                coverage=plain_coverage(scans), free_check=free_check)
+                coverage=plain_coverage(scans, free_check), free_check=free_check)
             final, light = S.REPORTED, summary["light"]
         else:
             message, final, light = emails.nothing_ran_message(req), S.NOTHING_RAN, ""

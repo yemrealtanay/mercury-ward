@@ -11,6 +11,7 @@ from django.test import SimpleTestCase, TestCase, override_settings
 from apps.public import scope, service
 from apps.scans.models import Finding, Scan, Target
 from apps.web.domains import passive_domain_scanners
+from explanations.loader import plain_texts
 from reports import business, combined, render_combined_report
 from scanners.registry import scanners
 from tests.test_public_check import ResultTestCase
@@ -51,7 +52,9 @@ class AreaTests(SimpleTestCase):
         # One plain line per scanner left out (plus "more than one page").
         outside = {cls.slug for cls in scanners.all()
                    if not cls.is_active and "domain" in cls.target_kinds} - scope.FREE_SCANNERS
-        self.assertEqual(len(scope.NOT_COVERED), len(outside) + 2)  # + exposed files, pages
+        # + exposed files, secure delivery of e-mails (MTA-STS), more than one page
+        self.assertEqual(len(scope.NOT_COVERED), len(outside) + 3)
+        self.assertIn("secure delivery of your e-mails", scope.NOT_COVERED)
 
     def test_partial_sentence_for_an_area_that_did_not_start(self):
         full = scope.free_check_context(ALL_FREE)
@@ -172,3 +175,85 @@ class FreeEmailTests(ResultTestCase):
     def test_browser_checks_not_started_are_said(self):
         self.req.scans.filter(scanner__in=["privacy-consent", "privacy-trackers"]).delete()
         self.assertIn(scope.FREE_AREAS[2].partial, self.body())
+
+
+MTA = "email-security.mta-sts-missing"
+SPF = "email-security.spf-missing"
+
+
+class MtaStsFilterTests(TestCase):
+    """The free check shows SPF and DMARC only; every other check keeps MTA-STS."""
+
+    def setUp(self):
+        self.target = Target.objects.create(kind="domain", value="example.co.uk",
+                                            name="example.co.uk")
+        self.scans = []
+        for slug in ALL_FREE:
+            coverage = {"checks_run": [f"{slug}:a"], "checks_skipped": []}
+            if slug == "email-security":
+                coverage = {"checks_run": ["spf", "dmarc", "mta-sts"], "checks_skipped": [
+                    {"check": "dkim", "reason": "selector unknown; DKIM cannot be verified "
+                                                "without it"},
+                    {"check": "tls-rpt", "reason": "request failed"}]}
+            self.scans.append(Scan.objects.create(
+                target=self.target, scanner=slug, status=Scan.Status.SUCCEEDED,
+                requested_by="t", coverage=coverage))
+        email = next(s for s in self.scans if s.scanner == "email-security")
+        Finding.objects.create(scan=email, severity="low", code=MTA, title="Missing MTA-STS",
+                               location="example.co.uk")
+        Finding.objects.create(scan=email, severity="medium", code=SPF, title="Missing SPF",
+                               location="example.co.uk")
+        self.free = scope.free_check_context(ALL_FREE)
+
+    def test_free_check_has_no_mta_sts_finding(self):
+        tech = combined.render_technical_html(self.scans, free_check=self.free)
+        biz = combined.render_business_html(self.scans, free_check=self.free)
+        self.assertIn(SPF, tech)
+        self.assertNotIn(MTA, tech)
+        self.assertNotIn("MTA-STS", tech)  # not even in the scanner's name
+        self.assertIn("Email security (SPF, DMARC)", tech)
+        self.assertNotIn("<code>mta-sts</code>", tech)
+        self.assertIn(plain_texts(SPF)["title"].replace("'", "&#x27;"), biz)
+        self.assertNotIn(plain_texts(MTA)["title"].replace("'", "&#x27;"), biz)
+        summary = combined.build_summary(self.scans, self.free)
+        self.assertEqual(summary["counts"]["total"], 1)
+        self.assertEqual(summary["counts"]["low"], 0)
+
+    def test_full_check_keeps_mta_sts(self):
+        tech = combined.render_technical_html(self.scans)
+        biz = combined.render_business_html(self.scans)
+        self.assertIn(MTA, tech)
+        self.assertIn("<code>mta-sts</code>", tech)
+        self.assertIn("Email security (SPF, DMARC, MTA-STS)", tech)
+        self.assertIn(plain_texts(MTA)["title"].replace("'", "&#x27;"), biz)
+        self.assertEqual(combined.build_summary(self.scans)["counts"]["total"], 2)
+        rows = combined.finding_rows(self.scans)["findings"]  # logged-in result page
+        self.assertIn(MTA, {code for row in rows for code in row["codes"]})
+
+    def test_hidden_checks_do_not_count_as_failed(self):
+        self.assertEqual(combined.plain_coverage(self.scans, self.free)["failed_count"], 0)
+        self.assertEqual(combined.plain_coverage(self.scans)["failed_count"], 1)
+
+    def test_only_email_security_is_filtered(self):
+        other = Finding.objects.create(scan=self.scans[0], severity="low",
+                                       code="cookie-flags.mta-sts-lookalike", title="x")
+        items = combined._finding_items(self.scans, combined.hidden_parts(self.free))
+        self.assertIn(other.code, {i["code"] for i in items})
+        self.assertNotIn(MTA, {i["code"] for i in items})
+
+
+class MtaStsEmailTests(ResultTestCase):
+    def test_free_e_mail_shows_spf_but_not_mta_sts(self):
+        req = self.scanning_request()
+        for slug in ALL_FREE:
+            scan = self.add_scan(req, slug, coverage={"checks_run": ["a"], "checks_skipped": []})
+            if slug == "email-security":
+                Finding.objects.create(scan=scan, severity="high", code=MTA, title="x")
+                Finding.objects.create(scan=scan, severity="medium", code=SPF, title="y")
+        with mock.patch("reports.pdf.html_to_pdf", return_value=b"%PDF-1.7 test"):
+            service.finalize(req.pk)
+        body = mail.outbox[0].body
+        self.assertIn(plain_texts(SPF)["title"], body)
+        self.assertNotIn(plain_texts(MTA)["title"], body)
+        self.assertIn("- secure delivery of your e-mails\n", body)
+        self.assertIn("Overall status: Amber", body)  # the hidden high finding does not count

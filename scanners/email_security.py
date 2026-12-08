@@ -302,7 +302,7 @@ def subdomain_policy(dmarc: Optional[Dict[str, Any]]) -> str:
 def alias_note(alias: str, target: str, domain: str, dmarc: Optional[Dict[str, Any]]) -> str:
     """The technical report's note for a CNAME hostname checked on ``domain``."""
     note = (f"{alias} is an alias (CNAME) of {target}, so it cannot have its own TXT "
-            f"records (SPF, DMARC). SPF, DMARC and MTA-STS were checked on its "
+            f"records (SPF, DMARC). Its e-mail records were checked on its "
             f"organisational domain {domain} instead.")
     policy = subdomain_policy(dmarc)
     if policy in ENFORCING_POLICIES:

@@ -108,14 +108,18 @@ its `coverage_note`.
 **The free public check** (`/check/`, no account) runs only the scanners of
 three areas (`apps/public/scope.py`): a secure connection and a valid
 certificate (`tls-certificate`), protection against fake e-mails
-(`email-security`: SPF, DMARC, MTA-STS), and cookies and cookie consent
+(`email-security`; only SPF and DMARC are shown: MTA-STS and TLS-RPT
+findings and checks are left out of the free check's reports, summary and
+e-mail by `FREE_HIDDEN` and `reports.combined.hidden_parts`, and the scanner
+is named "Email security (SPF, DMARC)" there, while the scan
+data and every logged-in check keep them), and cookies and cookie consent
 (`cookie-flags`, `privacy-consent`, `privacy-trackers`). Its business report,
 technical report and e-mail replace the limits sentence above with the three
 areas, a sentence for an area that could not run here (the browser checks on
 the browser-free image), a plain list headed *"The full check also looks
 at:"* (security headers, files that should not be public, out-of-date
 software, people's names, personal data passed on, the privacy notice, forms,
-other addresses, more than one page) and *"Want the full check? Contact
+other addresses, secure delivery of your e-mails, more than one page) and *"Want the full check? Contact
 Iceberg Digital."*, with the contact from `PUBLIC_FULL_CHECK_CONTACT` (an
 e-mail address or an `https://` link; unset or invalid: no link). The "could
 not finish" line stays as it is. A logged-in user's checks keep every passive

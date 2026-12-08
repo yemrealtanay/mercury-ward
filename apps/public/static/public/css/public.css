@@ -327,7 +327,6 @@ h2 em { font-style: normal; background: linear-gradient(90deg, #ff6bb5, var(--pi
 }
 .check .ic svg { width: 20px; height: 20px; }
 .check h3 { margin: 0 0 8px; font-family: var(--display); font-weight: 600; font-size: 17px; line-height: 1.35; }
-.check h3 small { margin-left: 6px; font-family: var(--body, inherit); font-weight: 500; font-size: 12px; color: var(--muted); white-space: nowrap; }
 .check p { margin: 0; color: var(--muted); font-size: 15px; }
 
 .why {

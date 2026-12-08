@@ -1,7 +1,8 @@
 """What the free public check covers, and what it says it does not.
 
 The public check (``/check/``, no account) runs only the scanners of three
-basic areas (:data:`FREE_AREAS`). A logged-in user's checks are not affected:
+basic areas (:data:`FREE_AREAS`), and shows only SPF and DMARC of the e-mail
+checks (:data:`FREE_HIDDEN`). A logged-in user's checks are not affected:
 they keep every passive scanner (``apps.web.domains.passive_domain_scanners``).
 
 The reports and the result e-mail of a public check say honestly what was
@@ -49,6 +50,21 @@ FREE_AREAS: Tuple[Area, ...] = (
 #: Every scanner the free check may start.
 FREE_SCANNERS = frozenset(slug for area in FREE_AREAS for slug in area.scanners)
 
+#: Parts of a free scanner that the free check does not show: ``email-security``
+#: also checks MTA-STS (and TLS-RPT, if it is ever added), but the free check's
+#: e-mail area is SPF and DMARC only. Their findings and their entries in
+#: checks run / skipped are left out of the free check's reports, summary and
+#: e-mail (``reports.combined.hidden_parts``). The scan itself and every other
+#: check (logged-in, monitoring) keep them. ``name`` replaces the scanner's
+#: name in those reports, so it does not promise MTA-STS either.
+FREE_HIDDEN: Dict[str, Dict[str, Any]] = {
+    "email-security": {
+        "name": "Email security (SPF, DMARC)",
+        "checks": ("mta-sts", "tls-rpt"),
+        "codes": ("email-security.mta-sts", "email-security.tls-rpt"),
+    },
+}
+
 #: What the full check also looks at, in plain words (no scanner names).
 NOT_COVERED: Tuple[str, ...] = (
     "the security settings your website sends to visitors' browsers",
@@ -59,6 +75,7 @@ NOT_COVERED: Tuple[str, ...] = (
     "your privacy notice",
     "forms that send what visitors type without protection",
     "other addresses that belong to your website",
+    "secure delivery of your e-mails",
     "more than one page of your website",
 )
 
@@ -125,4 +142,7 @@ def free_check_context(started: Iterable[str]) -> Dict[str, Any]:
         "not_covered": list(NOT_COVERED),
         "cta": CTA,
         "contact": contact(),
+        "hidden": {slug: {key: value if isinstance(value, str) else list(value)
+                          for key, value in parts.items()}
+                   for slug, parts in FREE_HIDDEN.items()},
     }
