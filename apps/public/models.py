@@ -7,8 +7,10 @@ runs the passive checks (``scanning``) and ends when the one result e-mail has
 been sent (``reported``, or ``nothing_ran`` when no check could run).
 
 A :class:`PublicLead` exists only for a confirmed request whose sender ticked
-the separate, optional contact box. Only leads are shown to Iceberg staff
-(admin list and CSV); a request without that consent is never handed over.
+the separate, optional contact box. Iceberg staff see the contact details and
+progress of every request in a read-only admin list (never the report, the
+findings or the confirmation token; a request without contact consent is
+marked "do not contact"); only leads go into the CSV export.
 
 No IP address is stored anywhere here: the form limits use hashed counters in
 the cache (:mod:`apps.core.ratelimit`) that expire on their own.
@@ -62,6 +64,8 @@ class PublicScanRequest(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
+        verbose_name = "free check request"
+        verbose_name_plural = "free check requests"
 
     def __str__(self) -> str:  # no e-mail address or name
         return f"Public check {self.pk} ({self.hostname}, {self.status})"
@@ -87,8 +91,8 @@ class PublicLead(models.Model):
 
     class Meta:
         ordering = ["-confirmed_at"]
-        verbose_name = "lead (contact consent given)"
-        verbose_name_plural = "leads (contact consent given)"
+        verbose_name = "lead (contact consent)"
+        verbose_name_plural = "leads (contact consent)"
 
     def __str__(self) -> str:
         return f"Lead {self.pk} ({self.hostname})"
