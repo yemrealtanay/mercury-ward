@@ -237,12 +237,33 @@ class AdminTests(TestCase):
         self.row = FindingFeedback.objects.first()
         self.client.force_login(self.staff)
 
-    def test_no_admin_page_at_all(self):
-        # Staff see no finding content of any user, not even counts per code.
-        base = "/admin/scans/findingfeedback/"
-        for suffix in ("", f"{self.row.pk}/change/", f"{self.row.pk}/delete/", "add/"):
-            self.assertEqual(self.client.get(base + suffix).status_code, 404, suffix)
-        html = self.client.get(reverse("admin:index")).content.decode()
-        self.assertNotIn(base, html)
-        for private in ("alice-private", "private-site.example", "NOTE-MARKER", HSTS):
+    def test_counts_per_code_only(self):
+        page = self.client.get(reverse("admin:scans_findingfeedback_changelist"))
+        self.assertEqual(page.status_code, 200)
+        html = page.content.decode()
+        self.assertIn(HSTS, html)
+        self.assertIn(CSP, html)
+        self.assertLess(html.index(HSTS), html.index(CSP))  # most marked first
+        self.assertIn("<td>2</td>", html)
+        for private in ("alice-private", "private-site.example", "second.example",
+                        "NOTE-MARKER"):
             self.assertNotIn(private, html, private)
+
+    def test_no_single_mark_pages(self):
+        for suffix in (f"{self.row.pk}/change/", f"{self.row.pk}/delete/",
+                       f"{self.row.pk}/history/", "add/"):
+            url = reverse("admin:scans_findingfeedback_changelist") + suffix
+            self.assertEqual(self.client.get(url).status_code, 404, suffix)
+
+    def test_non_staff_cannot_open_it(self):
+        User = get_user_model()
+        member = User.objects.create_user("member", password=secrets.token_urlsafe(16))
+        client = Client()
+        client.force_login(member)
+        response = client.get(reverse("admin:scans_findingfeedback_changelist"))
+        self.assertEqual(response.status_code, 302)  # to the admin login
+
+    def test_index_lists_it_without_add_link(self):
+        html = self.client.get(reverse("admin:index")).content.decode()
+        self.assertIn(reverse("admin:scans_findingfeedback_changelist"), html)
+        self.assertNotIn(reverse("admin:scans_findingfeedback_changelist") + "add/", html)

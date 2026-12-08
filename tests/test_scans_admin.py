@@ -15,6 +15,7 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.scans import feedback
 from apps.scans.models import AuditLog, DomainVerification, Finding, Scan, Target
 
 HOST = "private-site.example"
@@ -48,6 +49,7 @@ class ScanAdminPrivacyTests(TestCase):
             scan.assets.create(hostname="ASSET-MARKER.example", source="crt.sh")
         self.audit = AuditLog.record(AuditLog.Event.SCAN_REQUESTED, scan=self.user_scan)
         self.verification = DomainVerification.objects.create(user=self.alice, hostname=HOST)
+        feedback.mark(self.alice, self.target, "http-headers.csp-missing", "NOTE-MARKER")
         self.client.force_login(self.staff)
 
     def tearDown(self):
@@ -59,7 +61,7 @@ class ScanAdminPrivacyTests(TestCase):
         return response.content.decode()
 
     def assert_no_content(self, html, where):
-        for marker in MARKERS:
+        for marker in (*MARKERS, "NOTE-MARKER"):
             self.assertNotIn(marker, html, f"{marker} on {where}")
         self.assertNotIn("Critical", html, where)  # no severity either
 
@@ -75,6 +77,7 @@ class ScanAdminPrivacyTests(TestCase):
             "verification list": reverse("admin:scans_domainverification_changelist"),
             "verification": reverse("admin:scans_domainverification_change",
                                     args=[self.verification.pk]),
+            "not applicable counts": reverse("admin:scans_findingfeedback_changelist"),
             "index": reverse("admin:index"),
             "scans app": reverse("admin:app_list", args=["scans"]),
         }
@@ -122,15 +125,21 @@ class ScanAdminPrivacyTests(TestCase):
         self.user_scan.refresh_from_db()
         self.assertEqual(self.user_scan.status, Scan.Status.SUCCEEDED)
 
-    def test_finding_and_not_applicable_pages_are_gone(self):
+    def test_not_applicable_page_shows_counts_only(self):
+        html = self.get(reverse("admin:scans_findingfeedback_changelist"))
+        self.assertIn("http-headers.csp-missing", html)
+        self.assertIn("<td>1</td>", html)
+        for private in (HOST, "alice", "NOTE-MARKER"):
+            self.assertNotIn(private, html, private)
+
+    def test_finding_pages_are_gone(self):
         finding = self.findings[0]
-        for base in ("/admin/scans/finding/", "/admin/scans/findingfeedback/",
-                     "/admin/scans/discoveredasset/"):
+        for base in ("/admin/scans/finding/", "/admin/scans/discoveredasset/"):
             for suffix in ("", f"{finding.pk}/change/", f"{finding.pk}/delete/", "add/"):
                 self.assertEqual(self.client.get(base + suffix).status_code, 404, base + suffix)
         html = self.get(reverse("admin:index"))
         self.assertNotIn("/admin/scans/finding/", html)
-        self.assertNotIn("/admin/scans/findingfeedback/", html)
+        self.assertIn("/admin/scans/findingfeedback/", html)
         self.assertEqual(Finding.objects.count(), 4)
 
     def test_owner_still_opens_their_own_web_report(self):
