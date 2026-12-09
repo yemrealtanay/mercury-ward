@@ -183,11 +183,12 @@ def _emitted_software_versions_codes():
 
 
 def _emitted_privacy_trackers_codes():
-    from tests.test_scanner_privacy_trackers import SITE, full_capture
+    from tests.test_scanner_privacy_trackers import SITE, capture, full_capture, req
 
-    outcome = privacy_trackers.analyse(full_capture(), privacy_trackers.load_tracker_data(),
-                                       site_host=SITE)
-    return {f.code for f in outcome["findings"]}
+    catalogue = privacy_trackers.load_tracker_data()
+    chat = capture(requests=[req("https://widget.intercom.io/widget/abc")], cookies=[])
+    return {f.code for c in (full_capture(), chat)
+            for f in privacy_trackers.analyse(c, catalogue, site_host=SITE)["findings"]}
 
 
 def _emitted_privacy_consent_codes():

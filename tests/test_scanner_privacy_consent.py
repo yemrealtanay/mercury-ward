@@ -232,8 +232,21 @@ class ConsentDataTests(SimpleTestCase):
         data = load_consent_data()
         names = {c.name for c in data.cmps}
         for expected in ("OneTrust", "Cookiebot", "CookieYes", "Didomi", "Quantcast Choice",
-                         "TrustArc", "Usercentrics", "Complianz", "Termly", "Osano", "iubenda"):
+                         "TrustArc", "Usercentrics", "Complianz", "Termly", "Osano", "iubenda",
+                         "Civic Cookie Control", "CookieScript", "Silktide Consent Manager",
+                         "Borlabs Cookie"):
             self.assertIn(expected, names)
+        self.assertEqual(data.cmp_for_host("cc.cdn.civiccomputing.com").name,
+                         "Civic Cookie Control")
+        self.assertEqual(data.cmp_for_host("cdn.cookie-script.com").name, "CookieScript")
+        # Only consent buttons: no selector names a form, a purchase or a login.
+        unsafe = ("submit", "buy", "cart", "checkout", "sign", "login", "log-in", "search",
+                  "subscribe", "newsletter", "form", "pay")
+        for cmp in data.cmps:
+            for role, selectors in cmp.buttons.items():
+                for selector in selectors:
+                    for word in unsafe:
+                        self.assertNotIn(word, selector.lower(), (cmp.id, role, selector))
         self.assertTrue(data.seed_data)
         self.assertEqual(data.role_for_label("  Reject ALL! "), "reject")
         self.assertEqual(data.role_for_label("Accept only necessary"), "reject")
