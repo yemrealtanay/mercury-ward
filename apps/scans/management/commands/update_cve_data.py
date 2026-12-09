@@ -60,6 +60,18 @@ RETRIES = 4
 RETRY_STATUSES = {403, 429, 500, 502, 503, 504}
 USER_AGENT = "Mercuryward-update_cve_data/1.0"
 
+#: CVEs NVD files under a product CPE that the passive scanner must not match
+#: (hand-maintained, with the reason). IIS: flaws in the FTP and SMTP services
+#: that ship with IIS, not in the web server the ``Server`` header names.
+EXCLUDED_CVES: Dict[str, Dict[str, str]] = {
+    "microsoft-iis": {
+        "CVE-2002-0073": "IIS FTP service",
+        "CVE-2002-1790": "IIS SMTP service",
+        "CVE-2009-2521": "IIS FTP service",
+        "CVE-2010-3972": "IIS FTP service (ftpsvc.dll)",
+    },
+}
+
 #: CVSS metric keys in NVD 2.0, best first.
 _CVSS_KEYS = (("cvssMetricV31", "3.1"), ("cvssMetricV30", "3.0"),
               ("cvssMetricV40", "4.0"), ("cvssMetricV2", "2.0"))
@@ -187,11 +199,18 @@ def parse_nvd_page(data: Any, prefix: str, kev_ids: Set[str]) -> Tuple[List[Dict
         if not ranges:
             skipped += 1
             continue
+        _check_range_count(cve_id, ranges)
         score, version = _cvss(cve.get("metrics"))
         entries.append({"cve": cve_id, "cvss": score, "cvss_version": version,
-                        "kev": cve_id in kev_ids,
-                        "affected": ranges[: cve_data.MAX_RANGES_PER_VULN]})
+                        "kev": cve_id in kev_ids, "affected": ranges})
     return entries, skipped
+
+
+def _check_range_count(cve_id: str, ranges: List[Dict[str, str]]) -> None:
+    """Fail instead of cutting ranges: a dropped range would hide affected versions."""
+    if len(ranges) > cve_data.MAX_RANGES_PER_VULN:
+        raise FetchError(f"{cve_id} has {len(ranges)} affected ranges, more than the "
+                         f"loader allows ({cve_data.MAX_RANGES_PER_VULN})")
 
 
 def merge_entries(entries: Iterable[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -205,6 +224,7 @@ def merge_entries(entries: Iterable[Dict[str, Any]]) -> List[Dict[str, Any]]:
         for affected in entry["affected"]:
             if affected not in current["affected"]:
                 current["affected"].append(affected)
+        _check_range_count(entry["cve"], current["affected"])
     return [merged[key] for key in sorted(merged)]
 
 
@@ -322,7 +342,9 @@ def build_document(products: Dict[str, List[Dict[str, Any]]], *,
              "url": "https://www.cisa.gov/known-exploited-vulnerabilities-catalog",
              "note": "kev flags. Published under CC0 1.0."},
             {"name": "Vendor end-of-life pages", "url": "https://endoflife.date/",
-             "note": "unsupported_branches are hand-maintained and kept by update_cve_data."},
+             "note": "unsupported_branches are hand-maintained and kept by update_cve_data; "
+                     "the source field of every branch is the vendor's own end-of-life "
+                     "announcement."},
         ],
         "products": {},
     }
@@ -389,7 +411,9 @@ class Command(BaseCommand):
                     collected += entries
                     if skipped:
                         log(f"  {prefix}: {skipped} CVE(s) without a usable version range skipped")
-                products[product_id] = merge_entries(collected)
+                excluded = EXCLUDED_CVES.get(product_id, {})
+                products[product_id] = [e for e in merge_entries(collected)
+                                        if e["cve"] not in excluded]
                 log(f"{product_id}: {len(products[product_id])} CVEs")
         except FetchError as exc:
             raise CommandError(f"Update failed, data file unchanged: {exc}") from exc
