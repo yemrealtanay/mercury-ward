@@ -154,6 +154,33 @@ class AnalyseTests(SimpleTestCase):
         self.assertEqual(purposes["sessionid"], "login")
         self.assertIsNone(purposes["uid"])
 
+    def test_generic_and_session_names_are_necessary_only_first_party(self):
+        cap = capture(cookies=[
+            cookie("cart"), cookie("localization"), cookie("session"),
+            cookie("cart", ".example-tracker.com"),
+            cookie("localization", ".example-tracker.com"),
+            cookie("session", ".example-tracker.com"),
+            cookie("sessionid", ".example-tracker.com"),
+            cookie("__cf_bm", ".example-tracker.com"),
+        ])
+        outcome = self.run_analyse(cap)
+        unknown = [f for f in outcome["findings"]
+                   if f.code == "privacy-trackers.unknown-third-party-cookies"]
+        self.assertEqual(len(unknown), 1)
+        self.assertEqual(unknown[0].evidence["cookie_count"], 4)
+        self.assertEqual(unknown[0].evidence["domains"], [".example-tracker.com"])
+        necessary = {(c["name"], c["third_party"]): c["necessary"]
+                     for c in outcome["metadata"]["cookies"]}
+        self.assertEqual(necessary[("cart", False)], "shopping cart")
+        self.assertEqual(necessary[("localization", False)], "website function")
+        self.assertEqual(necessary[("session", False)], "login")
+        self.assertIsNone(necessary[("cart", True)])
+        self.assertIsNone(necessary[("localization", True)])
+        self.assertIsNone(necessary[("session", True)])
+        self.assertIsNone(necessary[("sessionid", True)])
+        self.assertEqual(necessary[("__cf_bm", True)], "security")
+        self.assertEqual(outcome["metadata"]["necessary_cookie_count"], 4)
+
     def test_catalogue_tracker_wins_over_necessary_list(self):
         necessary = privacy_trackers.default_necessary_cookies()
         self.assertIsNotNone(necessary.match("__cf_bm"))

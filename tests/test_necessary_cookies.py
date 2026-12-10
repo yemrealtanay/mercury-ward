@@ -67,6 +67,22 @@ class ShippedListTests(SimpleTestCase):
             with self.subTest(pattern=item["pattern"]):
                 self.assertIn(urlsplit(item["source"]).hostname, VENDOR_DOC_HOSTS)
 
+    def test_generic_names_count_only_first_party(self):
+        for name in ("cart", "cart_currency", "localization", "sessionid", "session",
+                     "frontend", "myapp_session"):
+            with self.subTest(name=name):
+                self.assertIsNotNone(self.necessary.match(name))
+                self.assertIsNone(self.necessary.match(name, first_party=False))
+        for name in ("__cf_bm", "cf_clearance", "AWSALB", "ARRAffinity"):
+            with self.subTest(name=name):
+                self.assertIsNotNone(self.necessary.match(name, first_party=False))
+
+    def test_generic_names_are_marked_first_party_only(self):
+        data = json.loads(necessary_cookies.DATA_PATH.read_text(encoding="utf-8"))
+        flagged = {item["pattern"] for item in data["necessary_cookies"]
+                   if item.get("first_party_only")}
+        self.assertEqual(flagged, {"cart", "cart_currency", "localization"})
+
     def test_without_session_names_only_the_list_counts(self):
         bare = load_necessary_cookies(with_session_names=False)
         self.assertIsNone(bare.match("sessionid"))
@@ -88,8 +104,14 @@ class ParseTests(SimpleTestCase):
         self.assertIsNotNone(parsed.match("app_lb"))
         self.assertIsNone(parsed.match("cf_chl"))
 
+    def test_first_party_only_flag(self):
+        parsed = parse_necessary_data(entry(pattern="cart", first_party_only=True))
+        self.assertIsNotNone(parsed.match("cart"))
+        self.assertIsNone(parsed.match("cart", first_party=False))
+        self.assertIsNotNone(parse_necessary_data(entry()).match("__cf_bm", first_party=False))
+
     def test_bad_files_are_refused(self):
-        bad = [
+        bad = [entry(first_party_only="yes"), entry(first_party_only=1),
             None, [], {"schema_version": 2}, entry(pattern="bad name"), entry(pattern="a*b"),
             entry(pattern="*"), entry(purpose="tracking"), entry(source="http://x.example"),
             entry(provider=""), {**entry(), "extra": 1}, {**entry(), "necessary_cookies": []},

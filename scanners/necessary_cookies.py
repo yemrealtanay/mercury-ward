@@ -11,6 +11,13 @@ never reported as unknown third-party (possible tracking) cookies, and the
 business report can say how many of the cookies are needed for the site to
 work. A name in the tracker catalogue always wins over this list.
 
+Generic names (``cart``, ``localization``: words many services could use for
+anything) are marked ``"first_party_only": true`` and count as necessary only
+on the site's own domain; the same name from a third-party domain stays an
+unknown third-party cookie. Login / session names from ``session_cookies.json``
+(``session``, ``frontend``, ``*_session`` ...) are first-party only too: a
+third party's session cookie is not needed for the site itself to work.
+
 Local data only, hand-checked against each provider's own documentation;
 nothing is fetched at scan time.
 """
@@ -34,6 +41,7 @@ _PATTERN_RE = re.compile(r"^(?:\*[A-Za-z0-9_.\-]{1,100}|[A-Za-z0-9_.\-]{1,100}\*
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _KEYS = {"schema_version", "generated_at", "note", "necessary_cookies"}
 _ITEM_KEYS = {"pattern", "provider", "purpose", "source"}
+_OPTIONAL_KEYS = {"first_party_only"}
 
 
 class NecessaryCookieDataError(ValueError):
@@ -46,6 +54,7 @@ class _Rule:
     value: str
     provider: str
     purpose: str
+    first_party_only: bool = False
 
     def matches(self, name: str) -> bool:
         if self.kind == "exact":
@@ -61,16 +70,21 @@ class NecessaryCookies:
     session_names: Any = None  # cookie_flags.SessionNames, or None
     generated_at: str = ""
 
-    def match(self, name: str) -> Optional[Tuple[str, str]]:
-        """``(provider, purpose)`` for a necessary cookie name, else ``None``."""
+    def match(self, name: str, *, first_party: bool = True) -> Optional[Tuple[str, str]]:
+        """``(provider, purpose)`` for a necessary cookie name, else ``None``.
+
+        ``first_party``: the cookie belongs to the site's own domain. Generic
+        names (``first_party_only``) and login / session names match only then.
+        """
         lowered = (name or "").lower()
         if not lowered:
             return None
         # Exact names first, so "cart" beats a broader prefix rule.
         for rule in sorted(self.rules, key=lambda r: r.kind != "exact"):
-            if rule.matches(lowered):
+            if rule.matches(lowered) and (first_party or not rule.first_party_only):
                 return rule.provider, rule.purpose
-        if self.session_names is not None and self.session_names.matches(name):
+        if (first_party and self.session_names is not None
+                and self.session_names.matches(name)):
             return "website login or session", "login"
         return None
 
@@ -90,9 +104,15 @@ def parse_necessary_data(data: Any, session_names: Any = None) -> NecessaryCooki
                                        "non-empty list")
     rules = []
     for i, item in enumerate(items):
-        if not isinstance(item, dict) or set(item) != _ITEM_KEYS:
+        if (not isinstance(item, dict) or not _ITEM_KEYS <= set(item)
+                or set(item) - _ITEM_KEYS - _OPTIONAL_KEYS):
             raise NecessaryCookieDataError(
-                f"Necessary cookie data: entry {i} must have exactly {sorted(_ITEM_KEYS)}")
+                f"Necessary cookie data: entry {i} must have {sorted(_ITEM_KEYS)} "
+                f"(optional: {sorted(_OPTIONAL_KEYS)})")
+        first_party_only = item.get("first_party_only", False)
+        if not isinstance(first_party_only, bool):
+            raise NecessaryCookieDataError(
+                f"Necessary cookie data: entry {i} first_party_only must be true or false")
         pattern = item["pattern"]
         if not isinstance(pattern, str) or not _PATTERN_RE.match(pattern):
             raise NecessaryCookieDataError(
@@ -110,11 +130,11 @@ def parse_necessary_data(data: Any, session_names: Any = None) -> NecessaryCooki
                 f"Necessary cookie data: entry {i} source must be an https URL")
         pattern = pattern.lower()
         if pattern.startswith("*"):
-            rules.append(_Rule("suffix", pattern[1:], provider, item["purpose"]))
+            rules.append(_Rule("suffix", pattern[1:], provider, item["purpose"], first_party_only))
         elif pattern.endswith("*"):
-            rules.append(_Rule("prefix", pattern[:-1], provider, item["purpose"]))
+            rules.append(_Rule("prefix", pattern[:-1], provider, item["purpose"], first_party_only))
         else:
-            rules.append(_Rule("exact", pattern, provider, item["purpose"]))
+            rules.append(_Rule("exact", pattern, provider, item["purpose"], first_party_only))
     return NecessaryCookies(rules=tuple(rules), session_names=session_names,
                             generated_at=data["generated_at"])
 

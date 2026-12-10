@@ -26,7 +26,8 @@ consent exception for statistics / analytics cookies under conditions):
 * third-party cookies that are not in the catalogue: ``low``, names and
   domains only. Strictly necessary cookies (bot protection, load balancing,
   CSRF, login sessions: :mod:`scanners.necessary_cookies`) are never counted
-  as unknown; they are marked ``necessary`` in the cookie list.
+  as unknown; they are marked ``necessary`` in the cookie list. Generic names
+  and session names count as necessary only on the site's own domain.
 
 The texts are not legal advice: "this may need consent, check with your
 adviser". Cookie values and response bodies are never stored.
@@ -223,7 +224,8 @@ def analyse(capture: browser.PageCapture, catalogue: TrackerCatalogue, *,
     for cookie in capture.cookies:
         third = is_third_party(cookie.domain, site_host)
         tracker = catalogue.match_cookie(cookie.name)
-        needed = None if tracker is not None else necessary.match(cookie.name)
+        needed = (None if tracker is not None
+                  else necessary.match(cookie.name, first_party=not third))
         if needed is not None:
             necessary_count += 1
         cookie_summary.append({

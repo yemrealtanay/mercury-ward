@@ -499,8 +499,11 @@ session name of the cookie-flags list such as `sessionid`) are never counted
 in `unknown-third-party-cookies`. They are marked `necessary` in
 `metadata.cookies` and counted in `metadata.necessary_cookie_count`; the
 business report says how many cookies are "needed for the website to work".
-List: `scanners/data/cookies/necessary_cookies.json` (vendor documentation
-only, see its README).
+Generic names (`cart`, `localization`) and login/session names count as
+necessary only on the site's own domain; from a third-party domain they stay
+unknown third-party cookies. List:
+`scanners/data/cookies/necessary_cookies.json` (vendor documentation only,
+see its README).
 
 If Chromium cannot start with its sandbox the scan **fails** and every check
 is listed in `checks_skipped` with the reason; it never runs unsandboxed. The

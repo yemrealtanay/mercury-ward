@@ -32,14 +32,29 @@ unknown third-party cookies (`privacy-trackers.unknown-third-party-cookies`),
 marks them `necessary` in its cookie list and reports their number
 (`necessary_cookie_count`); the business report then says how many of the
 cookies are "needed for the website to work". Login and session names from
-`session_cookies.json` count as necessary too. A name in the tracker
-catalogue always wins.
+`session_cookies.json` count as necessary too (own domain only). A name in
+the tracker catalogue always wins.
 
 - `pattern`: as above (exact, `<prefix>*`, `*<suffix>`; case ignored).
 - `provider`, `purpose` (`security`, `load balancing`, `shopping cart`,
   `website function`, `login`).
 - `source`: the provider's own documentation page. Never copy from
   third-party cookie databases.
+- `first_party_only` (optional, default `false`): `true` for generic names
+  (`cart`, `cart_currency`, `localization`), in the sense of the "generic
+  names" rule above. Such a cookie counts as necessary only on the site's own
+  domain; the same name from a third-party domain stays an unknown
+  third-party cookie.
+
+Why: a generic name says nothing about who set it or why. On the site's own
+domain `cart` is the shop's cart; on another company's domain it can hold
+anything, including a tracking ID, and marking it necessary would show
+something as clean that was not checked. For the same reason the login and
+session names of `session_cookies.json` (`session`, `frontend`, `*_session`
+...) count as necessary only on the site's own domain. Provider-specific
+names (Cloudflare, AWS, Azure) count on any domain, because those services
+set them on third-party domains too (for example an embedded service behind
+Cloudflare).
 
 Add a name only when the provider documents it as strictly necessary. A
 broken file fails the scan before the page is loaded.

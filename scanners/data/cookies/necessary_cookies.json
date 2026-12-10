@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "generated_at": "2026-12-10",
-  "note": "Cookies that hosting, security and shop platforms set so a website can work (strictly necessary), from each provider's own documentation. They are not counted as unknown tracking cookies. Matching ignores case. A pattern is an exact name, '<prefix>*' or '*<suffix>'. Login and session cookies from session_cookies.json count as necessary too.",
+  "note": "Cookies that hosting, security and shop platforms set so a website can work (strictly necessary), from each provider's own documentation. They are not counted as unknown tracking cookies. Matching ignores case. A pattern is an exact name, '<prefix>*' or '*<suffix>'. Login and session cookies from session_cookies.json count as necessary too, on the site's own domain only. Entries with first_party_only true (generic names) count only on the site's own domain.",
   "necessary_cookies": [
     {"pattern": "__cf_bm", "provider": "Cloudflare", "purpose": "security", "source": "https://developers.cloudflare.com/fundamentals/reference/policies-compliances/cloudflare-cookies/"},
     {"pattern": "cf_clearance", "provider": "Cloudflare", "purpose": "security", "source": "https://developers.cloudflare.com/fundamentals/reference/policies-compliances/cloudflare-cookies/"},
@@ -31,8 +31,8 @@
     {"pattern": "_shopify_essential", "provider": "Shopify", "purpose": "website function", "source": "https://www.shopify.com/legal/cookies"},
     {"pattern": "_shopify_clearance", "provider": "Shopify", "purpose": "security", "source": "https://www.shopify.com/legal/cookies"},
     {"pattern": "_shopify_test", "provider": "Shopify", "purpose": "website function", "source": "https://www.shopify.com/legal/cookies"},
-    {"pattern": "cart", "provider": "Shopify", "purpose": "shopping cart", "source": "https://www.shopify.com/legal/cookies"},
-    {"pattern": "cart_currency", "provider": "Shopify", "purpose": "shopping cart", "source": "https://www.shopify.com/legal/cookies"},
-    {"pattern": "localization", "provider": "Shopify", "purpose": "website function", "source": "https://www.shopify.com/legal/cookies"}
+    {"pattern": "cart", "provider": "Shopify", "purpose": "shopping cart", "source": "https://www.shopify.com/legal/cookies", "first_party_only": true},
+    {"pattern": "cart_currency", "provider": "Shopify", "purpose": "shopping cart", "source": "https://www.shopify.com/legal/cookies", "first_party_only": true},
+    {"pattern": "localization", "provider": "Shopify", "purpose": "website function", "source": "https://www.shopify.com/legal/cookies", "first_party_only": true}
   ]
 }
