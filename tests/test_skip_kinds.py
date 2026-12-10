@@ -145,10 +145,10 @@ NAMED_REASONS = {
     combined.REASON_FAILED.format(error="ScannerRunError: x"): FAILED,
 }
 
-#: The 31 skipped checks of a passive check of every scanner (a logged-in
+#: The 30 skipped checks of a passive check of every scanner (a logged-in
 #: user's quick check) of an ordinary site, rebuilt from the scanners' code:
-#: one page, no cookie banner, the privacy policy on another site, seed data
-#: lists, a web server that names no version, and weak TLS settings left to
+#: one page, no cookie banner, the privacy policy on another site, seed tracker
+#: and consent lists, the full known-vulnerability data, a web server that names no version, and weak TLS settings left to
 #: the active scanner. Every one is a known limit. The free public check runs
 #: only the scanners of its three areas (:data:`FREE_CHECK_SCANNERS`).
 PUBLIC_CHECK_REASONS = [
@@ -166,9 +166,8 @@ PUBLIC_CHECK_REASONS = [
     "only forms in the page's HTML are read; forms added by scripts, and scripts that send "
     "form data somewhere else, are not seen",
     "only the given page is read, not the rest of the website",
-    # software-versions
-    "only the small seed data set is installed (a few known flaws per product); a version "
-    "without a match may still have known flaws",
+    # software-versions (the full known-vulnerability data is installed, so no
+    # "known-vulnerabilities:complete-data" line: see SEED_CVE_DATA_REASON)
     "nginx found, but no version is shown",
     # privacy-trackers
     "no button is clicked in this scan (first load only); what happens after a visitor "
@@ -219,7 +218,15 @@ PUBLIC_CHECK_REASONS = [
 FREE_CHECK_SCANNERS = frozenset({"tls-certificate", "email-security", "cookie-flags",
                                  "privacy-trackers", "privacy-consent"})
 FREE_CHECK_REASONS = (PUBLIC_CHECK_REASONS[0:2] + PUBLIC_CHECK_REASONS[3:4]
-                      + PUBLIC_CHECK_REASONS[8:18])
+                      + PUBLIC_CHECK_REASONS[7:17])
+
+#: software-versions writes this only while seed CVE data is installed (a
+#: partial ``update_cve_data`` of seed data keeps the flag). The shipped data
+#: is the full NVD export, so it is not part of an ordinary check any more,
+#: but it stays a known limit, never a failed check.
+SEED_CVE_DATA_REASON = (
+    "only the small seed data set is installed (a few known flaws per product); a version "
+    "without a match may still have known flaws")
 
 
 def _text(node):
@@ -276,7 +283,8 @@ class ScannerReasonKindTests(SimpleTestCase):
         self.assertEqual(len(failed), 4, failed)
 
     def test_public_check_of_an_ordinary_site_has_no_failed_check(self):
-        self.assertEqual(len(PUBLIC_CHECK_REASONS), 31)
+        self.assertEqual(len(PUBLIC_CHECK_REASONS), 30)
+        self.assertNotIn(SEED_CVE_DATA_REASON, PUBLIC_CHECK_REASONS)
         for text in PUBLIC_CHECK_REASONS:
             self.assertEqual(business.skip_kind(text), LIMIT, text)
         skipped = [{"check": f"c{i}", "reason": r} for i, r in enumerate(PUBLIC_CHECK_REASONS)]
@@ -285,6 +293,15 @@ class ScannerReasonKindTests(SimpleTestCase):
         self.assertEqual(coverage["failed_count"], 0)
         self.assertEqual(coverage["failed"], "")
         self.assertEqual(coverage["limits"], business.COMBINED_LIMITS_SENTENCE)
+
+    def test_seed_cve_data_line_is_a_limit_and_only_written_for_seed_data(self):
+        from scanners import cve_data
+
+        self.assertEqual(SCANNER_REASONS[SEED_CVE_DATA_REASON], LIMIT)
+        self.assertEqual(business.skip_kind(SEED_CVE_DATA_REASON), LIMIT)
+        cve_data.clear_cache()
+        self.addCleanup(cve_data.clear_cache)
+        self.assertFalse(cve_data.load_cve_data().seed_data)
 
     def test_free_check_of_an_ordinary_site_has_no_failed_check(self):
         """The free check's 13 skipped checks are known limits too (see #52)."""

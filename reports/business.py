@@ -143,8 +143,9 @@ SKIP_REASON_FALLBACK = "Some checks could not be carried out."
 #: split skipped checks into two kinds (:func:`skip_kind`):
 #:
 #: * ``"limit"``: a known limit of the check (one page, nothing clicked, seed
-#:   data lists, out of scope, does not apply). Shown as one calm sentence, no
-#:   count; the technical report lists each of them.
+#:   data lists such as the tracker and consent lists or seed CVE data, out
+#:   of scope, does not apply). Shown as one calm sentence, no count; the
+#:   technical report lists each of them.
 #: * ``"failed"``: a check that really could not run (no answer, time-out,
 #:   error, refused, the test browser could not run). Shown as one short line
 #:   with the count.
