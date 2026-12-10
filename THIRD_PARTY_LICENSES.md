@@ -80,10 +80,18 @@ Disconnect lists (CC BY-NC-SA, non-commercial).
 
 Consent banner data for the `privacy-consent` scanner
 (`scanners/data/consent/`) and session cookie names for `cookie-flags`
-(`scanners/data/cookies/`): written by hand from each vendor's or
+(`scanners/data/cookies/`), including the strictly necessary cookie list
+(`necessary_cookies.json`): written by hand from each vendor's or
 framework's own documentation (linked per entry where applicable). No
-third-party list (e.g. browser-extension filter lists) was copied. No new
-dependency.
+third-party list (e.g. browser-extension filter lists or cookie databases)
+was copied. No new dependency.
+
+First names for the `privacy-names` scanner
+(`scanners/data/privacy/first_names.txt`, see `scanners/data/privacy/README.md`):
+
+| Source | Terms | Use |
+| --- | --- | --- |
+| Office for National Statistics, "Baby names in England and Wales: from 1996" (1996 to 2025) and "Top 100 baby names in England and Wales: historical data" (1904 to 2024) | Open Government Licence v3.0. Attribution: "Contains public sector information licensed under the Open Government Licence v3.0." Source: Office for National Statistics | First names only (no counts or ranks), merged with the Mercury Ward V1 seed list; names that are also common words left out |
 
 Not used: sslyze (AGPL-3.0).
 

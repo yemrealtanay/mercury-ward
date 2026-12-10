@@ -48,7 +48,12 @@ class RealCatalogueTests(SimpleTestCase):
         self.assertGreaterEqual(len(catalogue.trackers), 20)
         categories = {t.category for t in catalogue.trackers}
         self.assertTrue({"analytics", "advertising", "session_replay", "tag_manager",
-                         "social"} <= categories)
+                         "social", "embedded"} <= categories)
+        # "other" is read as the page's consent tool (privacy_consent), so
+        # only consent banners may use it.
+        for tracker in catalogue.trackers:
+            if tracker.category == "other":
+                self.assertIn("consent banner", tracker.vendor, tracker.id)
         for tracker in catalogue.trackers:
             self.assertTrue(tracker.source.startswith("https://"), tracker.id)
 
@@ -76,6 +81,20 @@ class RealCatalogueTests(SimpleTestCase):
             ("plausible.io", "/js/script.js"): "plausible",
             ("cdn.usefathom.com", "/script.js"): "fathom",
             ("www.youtube.com", "/embed/abc"): "youtube-embed",
+            ("www.youtube-nocookie.com", "/embed/abc"): "youtube-embed",
+            ("s.pinimg.com", "/ct/core.js"): "pinterest-tag",
+            ("mc.yandex.ru", "/metrika/tag.js"): "yandex-metrica",
+            ("dynamic.criteo.com", "/js/ld/ld.js"): "criteo",
+            ("cdn.taboola.com", "/libtrc/unip/1/tfa.js"): "taboola",
+            ("amplify.outbrain.com", "/cp/obtp.js"): "outbrain",
+            ("chimpstatic.com", "/mcjs-connected/js/users/a/b.js"): "mailchimp",
+            ("player.vimeo.com", "/video/123"): "vimeo-embed",
+            ("widget.intercom.io", "/widget/abc"): "intercom",
+            ("acme.zendesk.com", "/embeddable/config"): "zendesk-widget",
+            ("embed.tawk.to", "/abc/default"): "tawk-to",
+            ("www.google.com", "/maps/embed/v1/place"): "google-maps",
+            ("maps.googleapis.com", "/maps/api/js"): "google-maps",
+            ("bat.bing.com", "/bat.js"): "microsoft-advertising",
         }
         for (host, path), expected in cases.items():
             with self.subTest(host=host, path=path):
@@ -89,11 +108,21 @@ class RealCatalogueTests(SimpleTestCase):
                  "_gid": "google-analytics", "_fbp": "meta-pixel", "_gcl_au": "google-ads",
                  "_clck": "microsoft-clarity", "_hjSessionUser_123": "hotjar",
                  "_pk_id.1.abcd": "matomo", "__hstc": "hubspot", "_ttp": "tiktok-pixel",
-                 "OptanonConsent": "onetrust"}
+                 "OptanonConsent": "onetrust", "_ym_uid": "yandex-metrica",
+                 "t_gid": "taboola", "obuid": "outbrain", "vuid": "vimeo-embed",
+                 "intercom-id-abc": "intercom", "ZD-suid": "zendesk-widget",
+                 "twk_uuid_abc": "tawk-to", "ttclid": "tiktok-pixel",
+                 "MATOMO_SESSID": "matomo", "messagesUtk": "hubspot"}
         for name, expected in cases.items():
             with self.subTest(name=name):
                 self.assertEqual(catalogue.match_cookie(name).id, expected)
-        for name in ("sessionid", "csrftoken", "PHPSESSID", "ga", "_g", "lab_pref"):
+        # Strictly necessary or service cookies are never named as a tracker:
+        # Cloudflare's bot and load-balancing cookies (also set by Vimeo and
+        # HubSpot), tawk.to's connection cookies and Zendesk's chat login.
+        for name in ("sessionid", "csrftoken", "PHPSESSID", "ga", "_g", "lab_pref",
+                     "__cf_bm", "_cf_bm", "cf_clearance", "__cfruid", "_cfuvid", "__cflb",
+                     "TawkConnectionTime", "twk_idm_key", "__zlcmid", "player", "MUID", "UID",
+                     "NID", "_GRECAPTCHA", "AWSALB", "AWSALBCORS"):
             with self.subTest(name=name):
                 self.assertIsNone(catalogue.match_cookie(name))
 

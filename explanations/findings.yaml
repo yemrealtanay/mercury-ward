@@ -2104,6 +2104,37 @@ privacy-trackers.social-before-consent:
   who_fixes: >-
     Your web developer
 
+privacy-trackers.embedded-service-before-consent:
+  title: Embedded service runs before any consent choice (review)
+  technical: >-
+    On the first page load, with no interaction, the page requested an
+    embedded third-party service from Mercury Ward's tracker list (a chat
+    widget or an embedded map) or set one of its visitor cookies. Such
+    services can recognise the visitor; whether they need consent depends on
+    whether the visitor asked for them. The evidence gives the vendor, hosts,
+    cookie names (no values) and request count.
+  plain:
+    title: >-
+      A chat or map starts before visitors choose
+    what_it_means: >-
+      Another company may recognise visitors before they have chosen
+      anything, which may need their agreement.
+    what_to_do: >-
+      Ask your web developer whether this service can wait until a visitor
+      uses it or agrees, and check it with your privacy adviser.
+  why_it_matters: >-
+    Chat widgets and embedded maps often set cookies that identify the
+    visitor as soon as the page opens, not only when the visitor starts a
+    chat or uses the map. Cookies that are not strictly necessary for
+    something the visitor asked for may need consent under PECR.
+  fix: >-
+    Use the provider's consent setting, or load the chat widget or map only
+    after the visitor clicks it or agrees. Review with your privacy adviser.
+  references:
+    - https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/guide-to-pecr/cookies-and-similar-technologies/
+  who_fixes: >-
+    Your web developer, with your privacy adviser
+
 privacy-trackers.tag-manager-loaded:
   title: Tag manager is loaded on the first visit
   technical: >-

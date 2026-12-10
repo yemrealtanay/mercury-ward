@@ -83,7 +83,8 @@ CHECKS = [
 TRACKING_CATEGORIES = ("advertising", "analytics", "social", "session_replay")
 CATEGORY_LABELS = {"advertising": "advertising", "session_replay": "session recording",
                    "social": "social media", "analytics": "analytics",
-                   "tag_manager": "tag manager", "other": "other"}
+                   "tag_manager": "tag manager", "embedded": "embedded service",
+                   "other": "other"}
 
 FORM_PLAIN = "plain"
 FORM_ENCODED = "url-encoded"

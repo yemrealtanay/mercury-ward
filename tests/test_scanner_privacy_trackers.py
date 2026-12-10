@@ -112,6 +112,82 @@ class AnalyseTests(SimpleTestCase):
         severities = [f.severity for f in outcome["findings"]]
         self.assertEqual(severities[:2], ["high", "high"])
 
+    def test_chat_widget_and_map_are_embedded_services(self):
+        cap = capture(requests=[req("https://widget.intercom.io/widget/abc"),
+                                req("https://www.google.com/maps/embed/v1/place?q",
+                                    rtype="document", frame="sub")],
+                      cookies=[cookie("intercom-id-abc"), cookie("TawkConnectionTime"),
+                               cookie("__cf_bm", ".vimeo.com"), cookie("twk_idm_key")])
+        outcome = self.run_analyse(cap)
+        found = {f.evidence["vendor"]: (f.code, f.severity) for f in outcome["findings"]
+                 if "vendor" in f.evidence}
+        code = "privacy-trackers.embedded-service-before-consent"
+        self.assertEqual(found, {"Intercom Messenger": (code, "low"),
+                                 "Google Maps embeds": (code, "low")})
+        self.assertIn("embedded service", outcome["findings"][0].title)
+
+    def test_strictly_necessary_cookies_are_not_unknown_trackers(self):
+        # Bot protection and load balancing cookies on a third-party domain
+        # (an embedded service behind Cloudflare or an AWS load balancer), and
+        # the site's own CSRF and session cookies.
+        cap = capture(cookies=[
+            cookie("__cf_bm", ".cdn.partner.example"), cookie("cf_clearance", ".partner.example"),
+            cookie("_cfuvid", ".partner.example"), cookie("__cflb", ".partner.example"),
+            cookie("AWSALB", "lb.partner.example"), cookie("AWSALBCORS", "lb.partner.example"),
+            cookie("ARRAffinity", "app.partner.example"),
+            cookie("csrftoken"), cookie("sessionid", session=True), cookie("XSRF-TOKEN"),
+            cookie("uid", "ads.mystery.example"),
+        ])
+        outcome = self.run_analyse(cap)
+        unknown = [f for f in outcome["findings"]
+                   if f.code == "privacy-trackers.unknown-third-party-cookies"]
+        self.assertEqual(len(unknown), 1)
+        self.assertEqual(unknown[0].evidence["cookie_count"], 1)
+        self.assertEqual(unknown[0].evidence["domains"], ["ads.mystery.example"])
+        metadata = outcome["metadata"]
+        self.assertEqual(metadata["cookie_count"], 11)
+        self.assertEqual(metadata["necessary_cookie_count"], 10)
+        purposes = {c["name"]: c["necessary"] for c in metadata["cookies"]}
+        self.assertEqual(purposes["__cf_bm"], "security")
+        self.assertEqual(purposes["AWSALB"], "load balancing")
+        self.assertEqual(purposes["csrftoken"], "security")
+        self.assertEqual(purposes["sessionid"], "login")
+        self.assertIsNone(purposes["uid"])
+
+    def test_generic_and_session_names_are_necessary_only_first_party(self):
+        cap = capture(cookies=[
+            cookie("cart"), cookie("localization"), cookie("session"),
+            cookie("cart", ".example-tracker.com"),
+            cookie("localization", ".example-tracker.com"),
+            cookie("session", ".example-tracker.com"),
+            cookie("sessionid", ".example-tracker.com"),
+            cookie("__cf_bm", ".example-tracker.com"),
+        ])
+        outcome = self.run_analyse(cap)
+        unknown = [f for f in outcome["findings"]
+                   if f.code == "privacy-trackers.unknown-third-party-cookies"]
+        self.assertEqual(len(unknown), 1)
+        self.assertEqual(unknown[0].evidence["cookie_count"], 4)
+        self.assertEqual(unknown[0].evidence["domains"], [".example-tracker.com"])
+        necessary = {(c["name"], c["third_party"]): c["necessary"]
+                     for c in outcome["metadata"]["cookies"]}
+        self.assertEqual(necessary[("cart", False)], "shopping cart")
+        self.assertEqual(necessary[("localization", False)], "website function")
+        self.assertEqual(necessary[("session", False)], "login")
+        self.assertIsNone(necessary[("cart", True)])
+        self.assertIsNone(necessary[("localization", True)])
+        self.assertIsNone(necessary[("session", True)])
+        self.assertIsNone(necessary[("sessionid", True)])
+        self.assertEqual(necessary[("__cf_bm", True)], "security")
+        self.assertEqual(outcome["metadata"]["necessary_cookie_count"], 4)
+
+    def test_catalogue_tracker_wins_over_necessary_list(self):
+        necessary = privacy_trackers.default_necessary_cookies()
+        self.assertIsNotNone(necessary.match("__cf_bm"))
+        outcome = self.run_analyse(capture(cookies=[cookie("_ga"), cookie("_fbp")]))
+        self.assertEqual(outcome["metadata"]["necessary_cookie_count"], 0)
+        self.assertEqual({c["necessary"] for c in outcome["metadata"]["cookies"]}, {None})
+
     def test_evidence_is_short_and_has_no_values_or_urls(self):
         outcome = self.run_analyse(full_capture())
         pixel = next(f for f in outcome["findings"] if f.evidence.get("vendor") == "Meta Pixel")
@@ -213,6 +289,14 @@ class ScannerRunTests(SimpleTestCase):
             with self.assertRaises(ScannerRunError):
                 scanner.run(_Target("https://example.com/"))
         cap.assert_not_called()
+
+    def test_broken_necessary_cookie_list_fails_before_any_page_load(self):
+        from scanners.necessary_cookies import NecessaryCookieDataError
+        with mock.patch.object(privacy_trackers, "default_necessary_cookies",
+                               side_effect=NecessaryCookieDataError("bad")),                 mock.patch.object(browser, "capture_page") as page:
+            with self.assertRaises(ScannerRunError):
+                PrivacyTrackersScanner().run(_Target("https://example.com/"))
+        page.assert_not_called()
 
     def test_browser_unavailable_fails_closed_with_coverage(self):
         with mock.patch.object(browser, "capture_page",

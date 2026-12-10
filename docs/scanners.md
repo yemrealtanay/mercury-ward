@@ -479,6 +479,7 @@ Findings (`privacy-trackers.<code>`; one finding per vendor):
 | `session-replay-before-consent` | high | as above |
 | `social-before-consent` | medium | as above |
 | `analytics-before-consent` | low ("review"; DUAA 2025 note) | as above + note |
+| `embedded-service-before-consent` | low ("review": chat widgets, embedded maps) | as above |
 | `tag-manager-loaded` | info (a container is not a tracker on its own) | as above + note |
 | `unknown-third-party-cookies` | low (one finding) | cookie count, domains (≤ 10) |
 
@@ -487,7 +488,22 @@ mode, non-GET): the page asked for it before any consent choice. First and
 third parties are told apart by registrable domain, approximately (last two
 labels, three for a small list of suffixes such as `co.uk`; no public
 suffix list dependency). Consent-banner tools (`other`) are listed in
-`metadata.detected_trackers` without a finding.
+`metadata.detected_trackers` without a finding. Chat widgets and embedded
+maps (`embedded`) get a low "review" finding: they may be strictly necessary
+once a visitor uses them, but not on the first load.
+
+Strictly necessary cookies (Cloudflare bot protection and rate limiting such
+as `__cf_bm`, `cf_clearance`; load balancers such as `__cflb`, `AWSALB`,
+`ARRAffinity`; CSRF tokens such as `csrftoken`; shop carts; every login or
+session name of the cookie-flags list such as `sessionid`) are never counted
+in `unknown-third-party-cookies`. They are marked `necessary` in
+`metadata.cookies` and counted in `metadata.necessary_cookie_count`; the
+business report says how many cookies are "needed for the website to work".
+Generic names (`cart`, `localization`) and login/session names count as
+necessary only on the site's own domain; from a third-party domain they stay
+unknown third-party cookies. List:
+`scanners/data/cookies/necessary_cookies.json` (vendor documentation only,
+see its README).
 
 If Chromium cannot start with its sandbox the scan **fails** and every check
 is listed in `checks_skipped` with the reason; it never runs unsandboxed. The

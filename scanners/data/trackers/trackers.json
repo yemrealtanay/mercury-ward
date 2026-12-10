@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-11-29",
+  "generated_at": "2026-12-10",
   "seed_data": true,
   "note": "Hand-written seed list. Hosts and cookie names come from each vendor's own documentation (see 'source'). No data copied from DuckDuckGo Tracker Radar, Disconnect or any other third-party list.",
   "trackers": [
@@ -9,19 +9,36 @@
       "vendor": "Google Analytics",
       "category": "analytics",
       "match": [
-        {"host": "google-analytics.com"},
-        {"host": "analytics.google.com"}
+        {
+          "host": "google-analytics.com"
+        },
+        {
+          "host": "analytics.google.com"
+        }
       ],
-      "cookies": ["_ga", "_ga_*", "_gid", "_gat", "_gat_*"],
-      "source": "https://developers.google.com/tag-platform/security/concepts/cookies"
+      "cookies": [
+        "_ga",
+        "_ga_*",
+        "_gid",
+        "_gat",
+        "_gat_*"
+      ],
+      "source": "https://business.safety.google/adscookies/",
+      "note": "GA4 sets _ga and _ga_<id>; _gid and _gat come from older Universal Analytics set-ups (Google's cookie table)."
     },
     {
       "id": "google-tag-manager",
       "vendor": "Google Tag Manager",
       "category": "tag_manager",
       "match": [
-        {"host": "googletagmanager.com", "path": "/gtm.js"},
-        {"host": "googletagmanager.com", "path": "/ns.html"}
+        {
+          "host": "googletagmanager.com",
+          "path": "/gtm.js"
+        },
+        {
+          "host": "googletagmanager.com",
+          "path": "/ns.html"
+        }
       ],
       "cookies": [],
       "source": "https://developers.google.com/tag-platform/tag-manager/web"
@@ -31,7 +48,10 @@
       "vendor": "Google tag (gtag.js)",
       "category": "tag_manager",
       "match": [
-        {"host": "googletagmanager.com", "path": "/gtag/*"}
+        {
+          "host": "googletagmanager.com",
+          "path": "/gtag/*"
+        }
       ],
       "cookies": [],
       "source": "https://developers.google.com/tag-platform/gtagjs"
@@ -41,13 +61,40 @@
       "vendor": "Google Ads / DoubleClick",
       "category": "advertising",
       "match": [
-        {"host": "doubleclick.net"},
-        {"host": "googleadservices.com"},
-        {"host": "googlesyndication.com"},
-        {"host": "google.com", "path": "/pagead/*"},
-        {"host": "google.com", "path": "/ads/*"}
+        {
+          "host": "doubleclick.net"
+        },
+        {
+          "host": "googleadservices.com"
+        },
+        {
+          "host": "googlesyndication.com"
+        },
+        {
+          "host": "google.com",
+          "path": "/pagead/*"
+        },
+        {
+          "host": "google.com",
+          "path": "/ads/*"
+        }
       ],
-      "cookies": ["_gcl_au", "_gcl_aw", "_gcl_dc", "_gcl_gb", "_gcl_gs", "IDE", "DSID", "test_cookie", "__gads", "__gpi", "__gsas"],
+      "cookies": [
+        "_gcl_au",
+        "_gcl_aw",
+        "_gcl_dc",
+        "_gcl_gb",
+        "_gcl_gs",
+        "_gcl_ag",
+        "_gac_gb_*",
+        "IDE",
+        "DSID",
+        "test_cookie",
+        "__gads",
+        "__gpi",
+        "__gsas",
+        "__eoi"
+      ],
       "source": "https://business.safety.google/adscookies/"
     },
     {
@@ -55,22 +102,46 @@
       "vendor": "Meta Pixel",
       "category": "advertising",
       "match": [
-        {"host": "connect.facebook.net", "path": "/*/fbevents.js"},
-        {"host": "connect.facebook.net", "path": "/signals/*"},
-        {"host": "facebook.com", "path": "/tr"},
-        {"host": "facebook.com", "path": "/tr/*"}
+        {
+          "host": "connect.facebook.net",
+          "path": "/*/fbevents.js"
+        },
+        {
+          "host": "connect.facebook.net",
+          "path": "/signals/*"
+        },
+        {
+          "host": "facebook.com",
+          "path": "/tr"
+        },
+        {
+          "host": "facebook.com",
+          "path": "/tr/*"
+        }
       ],
-      "cookies": ["_fbp", "_fbc"],
-      "source": "https://developers.facebook.com/docs/meta-pixel/"
+      "cookies": [
+        "_fbp",
+        "_fbc"
+      ],
+      "source": "https://developers.facebook.com/docs/meta-pixel/get-started"
     },
     {
       "id": "facebook-social",
       "vendor": "Facebook social plugins",
       "category": "social",
       "match": [
-        {"host": "connect.facebook.net", "path": "/*/sdk.js"},
-        {"host": "connect.facebook.net", "path": "/*/all.js"},
-        {"host": "facebook.com", "path": "/plugins/*"}
+        {
+          "host": "connect.facebook.net",
+          "path": "/*/sdk.js"
+        },
+        {
+          "host": "connect.facebook.net",
+          "path": "/*/all.js"
+        },
+        {
+          "host": "facebook.com",
+          "path": "/plugins/*"
+        }
       ],
       "cookies": [],
       "source": "https://developers.facebook.com/docs/plugins/"
@@ -80,9 +151,15 @@
       "vendor": "Microsoft Clarity",
       "category": "session_replay",
       "match": [
-        {"host": "clarity.ms"}
+        {
+          "host": "clarity.ms"
+        }
       ],
-      "cookies": ["_clck", "_clsk", "CLID"],
+      "cookies": [
+        "_clck",
+        "_clsk",
+        "CLID"
+      ],
       "source": "https://learn.microsoft.com/en-us/clarity/setup-and-installation/cookie-list"
     },
     {
@@ -90,20 +167,32 @@
       "vendor": "Microsoft Advertising (UET)",
       "category": "advertising",
       "match": [
-        {"host": "bat.bing.com"}
+        {
+          "host": "bat.bing.com"
+        }
       ],
-      "cookies": ["_uetsid", "_uetvid", "_uetmsclkid"],
-      "source": "https://help.ads.microsoft.com/#apex/ads/en/56686/2"
+      "cookies": [
+        "_uetsid",
+        "_uetvid",
+        "_uetmsclkid"
+      ],
+      "source": "https://help.ads.microsoft.com/#apex/3/en/53056/1"
     },
     {
       "id": "hotjar",
       "vendor": "Hotjar",
       "category": "session_replay",
       "match": [
-        {"host": "hotjar.com"},
-        {"host": "hotjar.io"}
+        {
+          "host": "hotjar.com"
+        },
+        {
+          "host": "hotjar.io"
+        }
       ],
-      "cookies": ["_hj*"],
+      "cookies": [
+        "_hj*"
+      ],
       "source": "https://help.hotjar.com/hc/en-us/articles/6952777582999-Cookies-Set-by-the-Hotjar-Tracking-Code"
     },
     {
@@ -111,11 +200,21 @@
       "vendor": "FullStory",
       "category": "session_replay",
       "match": [
-        {"host": "fullstory.com", "path": "/s/fs.js"},
-        {"host": "edge.fullstory.com"},
-        {"host": "rs.fullstory.com"}
+        {
+          "host": "fullstory.com",
+          "path": "/s/fs.js"
+        },
+        {
+          "host": "edge.fullstory.com"
+        },
+        {
+          "host": "rs.fullstory.com"
+        }
       ],
-      "cookies": ["fs_uid", "fs_lua"],
+      "cookies": [
+        "fs_uid",
+        "fs_lua"
+      ],
       "source": "https://help.fullstory.com/hc/en-us/articles/360020829513"
     },
     {
@@ -123,9 +222,13 @@
       "vendor": "Mouseflow",
       "category": "session_replay",
       "match": [
-        {"host": "mouseflow.com"}
+        {
+          "host": "mouseflow.com"
+        }
       ],
-      "cookies": ["mf_user"],
+      "cookies": [
+        "mf_user"
+      ],
       "source": "https://help.mouseflow.com/en/articles/4310818-mouseflow-cookies"
     },
     {
@@ -133,10 +236,20 @@
       "vendor": "LinkedIn Insight Tag",
       "category": "advertising",
       "match": [
-        {"host": "snap.licdn.com", "path": "/li.lms-analytics/*"},
-        {"host": "px.ads.linkedin.com"}
+        {
+          "host": "snap.licdn.com",
+          "path": "/li.lms-analytics/*"
+        },
+        {
+          "host": "px.ads.linkedin.com"
+        }
       ],
-      "cookies": ["li_fat_id", "li_sugr", "UserMatchHistory", "AnalyticsSyncHistory"],
+      "cookies": [
+        "li_fat_id",
+        "li_sugr",
+        "UserMatchHistory",
+        "AnalyticsSyncHistory"
+      ],
       "source": "https://www.linkedin.com/legal/l/cookie-table"
     },
     {
@@ -144,7 +257,9 @@
       "vendor": "LinkedIn plugins",
       "category": "social",
       "match": [
-        {"host": "platform.linkedin.com"}
+        {
+          "host": "platform.linkedin.com"
+        }
       ],
       "cookies": [],
       "source": "https://learn.microsoft.com/en-us/linkedin/consumer/integrations/self-serve/plugins"
@@ -154,9 +269,16 @@
       "vendor": "TikTok Pixel",
       "category": "advertising",
       "match": [
-        {"host": "analytics.tiktok.com"}
+        {
+          "host": "analytics.tiktok.com"
+        }
       ],
-      "cookies": ["_ttp", "_tt_enable_cookie", "ttcsid", "ttcsid_*"],
+      "cookies": [
+        "_ttp",
+        "ttcsid",
+        "ttcsid_*",
+        "ttclid"
+      ],
       "source": "https://ads.tiktok.com/help/article/using-cookies-with-tiktok-pixel"
     },
     {
@@ -164,12 +286,24 @@
       "vendor": "X (Twitter) Pixel",
       "category": "advertising",
       "match": [
-        {"host": "static.ads-twitter.com"},
-        {"host": "analytics.twitter.com"},
-        {"host": "t.co", "path": "/i/adsct"},
-        {"host": "t.co", "path": "/1/i/adsct"}
+        {
+          "host": "static.ads-twitter.com"
+        },
+        {
+          "host": "analytics.twitter.com"
+        },
+        {
+          "host": "t.co",
+          "path": "/i/adsct"
+        },
+        {
+          "host": "t.co",
+          "path": "/1/i/adsct"
+        }
       ],
-      "cookies": ["muc_ads"],
+      "cookies": [
+        "muc_ads"
+      ],
       "source": "https://business.x.com/en/help/campaign-measurement-and-analytics/conversion-tracking-for-websites"
     },
     {
@@ -177,8 +311,12 @@
       "vendor": "X (Twitter) embeds",
       "category": "social",
       "match": [
-        {"host": "platform.twitter.com"},
-        {"host": "syndication.twitter.com"}
+        {
+          "host": "platform.twitter.com"
+        },
+        {
+          "host": "syndication.twitter.com"
+        }
       ],
       "cookies": [],
       "source": "https://developer.x.com/en/docs/x-for-websites"
@@ -188,11 +326,28 @@
       "vendor": "YouTube embeds",
       "category": "social",
       "match": [
-        {"host": "youtube.com", "path": "/embed/*"},
-        {"host": "youtube.com", "path": "/iframe_api"},
-        {"host": "youtube.com", "path": "/s/player/*"}
+        {
+          "host": "youtube.com",
+          "path": "/embed/*"
+        },
+        {
+          "host": "youtube.com",
+          "path": "/iframe_api"
+        },
+        {
+          "host": "youtube.com",
+          "path": "/s/player/*"
+        },
+        {
+          "host": "youtube-nocookie.com",
+          "path": "/embed/*"
+        }
       ],
-      "cookies": ["YSC", "VISITOR_INFO1_LIVE", "VISITOR_PRIVACY_METADATA"],
+      "cookies": [
+        "YSC",
+        "VISITOR_INFO1_LIVE",
+        "VISITOR_PRIVACY_METADATA"
+      ],
       "source": "https://support.google.com/youtube/answer/171780"
     },
     {
@@ -200,21 +355,38 @@
       "vendor": "Pinterest Tag",
       "category": "advertising",
       "match": [
-        {"host": "ct.pinterest.com"},
-        {"host": "s.pinimg.com", "path": "/ct/*"}
+        {
+          "host": "ct.pinterest.com"
+        },
+        {
+          "host": "s.pinimg.com",
+          "path": "/ct/*"
+        }
       ],
-      "cookies": ["_pin_unauth", "_pinterest_ct_ua", "_epik"],
-      "source": "https://help.pinterest.com/en/business/article/install-the-pinterest-tag"
+      "cookies": [
+        "_pin_unauth",
+        "_pinterest_ct_ua",
+        "_epik"
+      ],
+      "source": "https://developers.pinterest.com/docs/track-conversions/pinterest-tag/"
     },
     {
       "id": "snap-pixel",
       "vendor": "Snap Pixel",
       "category": "advertising",
       "match": [
-        {"host": "sc-static.net", "path": "/scevent.min.js"},
-        {"host": "tr.snapchat.com"}
+        {
+          "host": "sc-static.net",
+          "path": "/scevent.min.js"
+        },
+        {
+          "host": "tr.snapchat.com"
+        }
       ],
-      "cookies": ["_scid", "_scid_r"],
+      "cookies": [
+        "_scid",
+        "_scid_r"
+      ],
       "source": "https://businesshelp.snapchat.com/s/article/pixel-website-install"
     },
     {
@@ -222,11 +394,23 @@
       "vendor": "HubSpot tracking",
       "category": "advertising",
       "match": [
-        {"host": "js.hs-scripts.com"},
-        {"host": "js.hs-analytics.net"},
-        {"host": "track.hubspot.com"}
+        {
+          "host": "js.hs-scripts.com"
+        },
+        {
+          "host": "js.hs-analytics.net"
+        },
+        {
+          "host": "track.hubspot.com"
+        }
       ],
-      "cookies": ["__hstc", "hubspotutk", "__hssc", "__hssrc"],
+      "cookies": [
+        "__hstc",
+        "hubspotutk",
+        "__hssc",
+        "__hssrc",
+        "messagesUtk"
+      ],
       "source": "https://knowledge.hubspot.com/privacy-and-consent/what-cookies-does-hubspot-set-in-a-visitor-s-browser"
     },
     {
@@ -234,9 +418,21 @@
       "vendor": "Matomo",
       "category": "analytics",
       "match": [
-        {"host": "matomo.cloud"}
+        {
+          "host": "matomo.cloud"
+        }
       ],
-      "cookies": ["_pk_id*", "_pk_ses*", "_pk_ref*", "_pk_cvar*", "_pk_hsr*", "MATOMO_SESSID"],
+      "cookies": [
+        "_pk_id*",
+        "_pk_ses*",
+        "_pk_ref*",
+        "_pk_cvar*",
+        "_pk_hsr*",
+        "_pk_uid*",
+        "_pk_testcookie*",
+        "MATOMO_SESSID",
+        "matomo_sessid"
+      ],
       "note": "Self-hosted Matomo runs on the site's own host, so it is recognised only by its cookies, not by host.",
       "source": "https://matomo.org/faq/general/faq_146/"
     },
@@ -245,7 +441,9 @@
       "vendor": "Plausible Analytics",
       "category": "analytics",
       "match": [
-        {"host": "plausible.io"}
+        {
+          "host": "plausible.io"
+        }
       ],
       "cookies": [],
       "note": "Plausible states that it sets no cookies.",
@@ -256,20 +454,28 @@
       "vendor": "Fathom Analytics",
       "category": "analytics",
       "match": [
-        {"host": "cdn.usefathom.com"}
+        {
+          "host": "cdn.usefathom.com"
+        }
       ],
       "cookies": [],
       "note": "Fathom states that it sets no cookies.",
-      "source": "https://usefathom.com/legal/compliance"
+      "source": "https://usefathom.com/docs/troubleshooting/cookies"
     },
     {
       "id": "mixpanel",
       "vendor": "Mixpanel",
       "category": "analytics",
       "match": [
-        {"host": "cdn.mxpnl.com"},
-        {"host": "api-js.mixpanel.com"},
-        {"host": "api-eu.mixpanel.com"}
+        {
+          "host": "cdn.mxpnl.com"
+        },
+        {
+          "host": "api-js.mixpanel.com"
+        },
+        {
+          "host": "api-eu.mixpanel.com"
+        }
       ],
       "cookies": [],
       "source": "https://docs.mixpanel.com/docs/tracking-methods/sdks/javascript"
@@ -279,10 +485,17 @@
       "vendor": "Segment",
       "category": "tag_manager",
       "match": [
-        {"host": "cdn.segment.com"},
-        {"host": "api.segment.io"}
+        {
+          "host": "cdn.segment.com"
+        },
+        {
+          "host": "api.segment.io"
+        }
       ],
-      "cookies": ["ajs_anonymous_id", "ajs_user_id"],
+      "cookies": [
+        "ajs_anonymous_id",
+        "ajs_user_id"
+      ],
       "source": "https://segment.com/docs/connections/sources/catalog/libraries/website/javascript/"
     },
     {
@@ -290,10 +503,16 @@
       "vendor": "Cookiebot (consent banner)",
       "category": "other",
       "match": [
-        {"host": "consent.cookiebot.com"},
-        {"host": "consentcdn.cookiebot.com"}
+        {
+          "host": "consent.cookiebot.com"
+        },
+        {
+          "host": "consentcdn.cookiebot.com"
+        }
       ],
-      "cookies": ["CookieConsent"],
+      "cookies": [
+        "CookieConsent"
+      ],
       "source": "https://www.cookiebot.com/en/developer/"
     },
     {
@@ -301,10 +520,17 @@
       "vendor": "OneTrust (consent banner)",
       "category": "other",
       "match": [
-        {"host": "cdn.cookielaw.org"},
-        {"host": "geolocation.onetrust.com"}
+        {
+          "host": "cdn.cookielaw.org"
+        },
+        {
+          "host": "geolocation.onetrust.com"
+        }
       ],
-      "cookies": ["OptanonConsent", "OptanonAlertBoxClosed"],
+      "cookies": [
+        "OptanonConsent",
+        "OptanonAlertBoxClosed"
+      ],
       "source": "https://my.onetrust.com/s/article/UUID-518074a1-a6da-81c3-be52-bae7685d9c94"
     },
     {
@@ -312,10 +538,182 @@
       "vendor": "CookieYes (consent banner)",
       "category": "other",
       "match": [
-        {"host": "cdn-cookieyes.com"}
+        {
+          "host": "cdn-cookieyes.com"
+        }
       ],
-      "cookies": ["cookieyes-consent"],
+      "cookies": [
+        "cookieyes-consent"
+      ],
       "source": "https://www.cookieyes.com/documentation/"
+    },
+    {
+      "id": "yandex-metrica",
+      "vendor": "Yandex Metrica",
+      "category": "analytics",
+      "match": [
+        {
+          "host": "mc.yandex.ru"
+        }
+      ],
+      "cookies": [
+        "_ym_uid",
+        "_ym_d",
+        "_ym_isad",
+        "_ym_visorc_*",
+        "_ym_metrika_enabled",
+        "_ym_fa",
+        "_ym_ucs"
+      ],
+      "source": "https://yandex.com/support/metrica/general/cookie-usage.html"
+    },
+    {
+      "id": "criteo",
+      "vendor": "Criteo",
+      "category": "advertising",
+      "match": [
+        {
+          "host": "criteo.com"
+        },
+        {
+          "host": "criteo.net"
+        }
+      ],
+      "cookies": [],
+      "note": "Criteo names only a generic 'UID' cookie, which is too common to match.",
+      "source": "https://help.criteo.com/kb/guide/en/introduction-to-the-criteo-onetag-8fjCDwCENw/Steps/775595,853888,853887"
+    },
+    {
+      "id": "taboola",
+      "vendor": "Taboola",
+      "category": "advertising",
+      "match": [
+        {
+          "host": "taboola.com"
+        }
+      ],
+      "cookies": [
+        "t_gid",
+        "t_pt_gid",
+        "taboola_session_id"
+      ],
+      "source": "https://policies.taboola.com/cookie-policy/"
+    },
+    {
+      "id": "outbrain",
+      "vendor": "Outbrain",
+      "category": "advertising",
+      "match": [
+        {
+          "host": "outbrain.com"
+        }
+      ],
+      "cookies": [
+        "obuid",
+        "dicbo_id"
+      ],
+      "source": "https://www.outbrain.com/privacy/cookies/"
+    },
+    {
+      "id": "mailchimp",
+      "vendor": "Mailchimp site tracking",
+      "category": "advertising",
+      "match": [
+        {
+          "host": "chimpstatic.com",
+          "path": "/mcjs-connected/*"
+        }
+      ],
+      "cookies": [],
+      "note": "Mailchimp does not name the cookies its connected-site script sets.",
+      "source": "https://mailchimp.com/developer/marketing/api/connected-sites/get-connected-site/"
+    },
+    {
+      "id": "vimeo-embed",
+      "vendor": "Vimeo embeds",
+      "category": "social",
+      "match": [
+        {
+          "host": "player.vimeo.com"
+        }
+      ],
+      "cookies": [
+        "vuid"
+      ],
+      "note": "Only vuid: Vimeo's other player cookies are for the player itself or are Cloudflare cookies (__cf_bm, cf_clearance).",
+      "source": "https://help.vimeo.com/hc/en-us/articles/26080940921361"
+    },
+    {
+      "id": "intercom",
+      "vendor": "Intercom Messenger",
+      "category": "embedded",
+      "match": [
+        {
+          "host": "widget.intercom.io"
+        },
+        {
+          "host": "api-iam.intercom.io"
+        },
+        {
+          "host": "api-iam.eu.intercom.io"
+        },
+        {
+          "host": "api-iam.au.intercom.io"
+        }
+      ],
+      "cookies": [
+        "intercom-id-*",
+        "intercom-session-*",
+        "intercom-device-id-*"
+      ],
+      "source": "https://www.intercom.com/help/en/articles/2361922-intercom-messenger-cookies"
+    },
+    {
+      "id": "zendesk-widget",
+      "vendor": "Zendesk Web Widget",
+      "category": "embedded",
+      "match": [
+        {
+          "host": "zendesk.com"
+        }
+      ],
+      "cookies": [
+        "ZD-suid"
+      ],
+      "note": "Only ZD-suid (analytics); __zlcmid is the widget's own authentication cookie.",
+      "source": "https://support.zendesk.com/hc/en-us/articles/4408824378650-Zendesk-In-Product-Cookie-Policy"
+    },
+    {
+      "id": "tawk-to",
+      "vendor": "tawk.to chat",
+      "category": "embedded",
+      "match": [
+        {
+          "host": "tawk.to"
+        }
+      ],
+      "cookies": [
+        "twk_uuid_*"
+      ],
+      "note": "Only the visitor ID: tawk.to sets TawkConnectionTime and twk_idm_key before consent to keep the chat connection working.",
+      "source": "https://help.tawk.to/article/what-are-tawkto-cookies-and-what-do-they-do"
+    },
+    {
+      "id": "google-maps",
+      "vendor": "Google Maps embeds",
+      "category": "embedded",
+      "match": [
+        {
+          "host": "google.com",
+          "path": "/maps/embed*"
+        },
+        {
+          "host": "maps.googleapis.com",
+          "path": "/maps/api/js*"
+        }
+      ],
+      "cookies": [],
+      "source": "https://developers.google.com/maps/documentation/embed/embedding-map"
     }
   ]
 }

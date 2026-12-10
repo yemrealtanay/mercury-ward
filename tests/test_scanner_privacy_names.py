@@ -123,6 +123,20 @@ class FirstNameListTests(SimpleTestCase):
         for left_out in ("max", "will", "may", "june"):
             self.assertNotIn(left_out, FIRST)
 
+    def test_shipped_list_is_the_ons_merge_within_limits(self):
+        # Recent ONS names, older ten-yearly top 100 names and V1 seed names.
+        for name in ("muhammad", "olivia", "amelia", "noah", "oliver", "isla", "doris",
+                     "florence", "gladys", "susan", "gary", "agnieszka", "steph"):
+            self.assertIn(name, FIRST)
+        # Also common words, places or brands: left out (README lists them all).
+        for left_out in ("grace", "summer", "april", "rose", "ruby", "chelsea", "london",
+                         "hope", "faith", "king", "hunter", "mercedes", "can", "blue"):
+            self.assertNotIn(left_out, FIRST)
+        self.assertGreater(len(FIRST), 4000)
+        self.assertLessEqual(len(FIRST), privacy_names.MAX_NAMES_IN_FILE)
+        self.assertLessEqual(privacy_names.DATA_PATH.stat().st_size,
+                             privacy_names.MAX_FILE_BYTES)
+
     def test_bad_lists_are_refused(self):
         for text in ("", "# only a comment\n", "Sarah Jones\n", "Sarah1\n", "x" * 41 + "\n"):
             with self.assertRaises(NamesDataError, msg=repr(text)):
