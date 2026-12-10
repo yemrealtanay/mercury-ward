@@ -94,6 +94,31 @@ class ParseTests(SimpleTestCase):
         self.assertEqual([m["cve"] for m in merged], ["CVE-2000-0001", "CVE-2099-0001"])
         self.assertEqual(merged[1]["affected"], [{"exact": "1.0"}, {"exact": "2.0"}])
 
+    def test_many_exact_versions_are_kept_not_cut(self):
+        # CVE-2009-3896 lists 282 exact nginx versions under f5:nginx and one
+        # more under nginx:nginx; every one of them must stay in the data.
+        matches = [{"vulnerable": True, "criteria": f"{NGINX}:0.{i // 50}.{i % 50}:*:*:*:*:*:*:*"}
+                   for i in range(282)]
+        [entry], _ = cmd.parse_nvd_page(_page([_cve("CVE-2009-3896", matches)]), NGINX, set())
+        self.assertEqual(len(entry["affected"]), 282)
+        other = dict(entry, affected=[{"exact": "9.9.9"}])
+        [merged] = cmd.merge_entries([entry, other])
+        self.assertEqual(len(merged["affected"]), 283)
+        cve_data.parse_cve_data({"schema_version": 1, "generated_at": "2026-12-10",
+                                 "seed_data": False, "sources": [],
+                                 "products": {"nginx": {"vulnerabilities": [merged]}}})
+
+    def test_too_many_ranges_fail_instead_of_being_cut(self):
+        limit = cve_data.MAX_RANGES_PER_VULN
+        matches = [{"vulnerable": True, "criteria": f"{NGINX}:1.{i}.0:*:*:*:*:*:*:*"}
+                   for i in range(limit + 1)]
+        with self.assertRaises(cmd.FetchError):
+            cmd.parse_nvd_page(_page([_cve("CVE-2099-0007", matches)]), NGINX, set())
+        half = {"cve": "CVE-2099-0007", "cvss": None, "cvss_version": None, "kev": False,
+                "affected": [{"exact": f"1.{i}.0"} for i in range(limit)]}
+        with self.assertRaises(cmd.FetchError):
+            cmd.merge_entries([half, dict(half, affected=[{"exact": "9.0.0"}])])
+
 
 class _Response:
     def __init__(self, status, payload=b""):
@@ -202,13 +227,32 @@ class CommandTests(SimpleTestCase):
         self.assertTrue(all(s <= cmd.DELAY_WITH_KEY for s in self.sleeps))
 
     def test_partial_refresh_keeps_seed_flag_and_other_products(self):
-        self.output.write_text(cve_data.DEFAULT_PATH.read_text(encoding="utf-8"), encoding="utf-8")
+        seed = json.loads(cve_data.DEFAULT_PATH.read_text(encoding="utf-8"))
+        seed["seed_data"] = True
+        self.output.write_text(json.dumps(seed), encoding="utf-8")
         session = _Session({(cmd.KEV_URL, None, None): _Response(200, KEV)})
         self.run_command(session, "--product", "jquery")
         data = cve_data.load_cve_data(self.output)
         self.assertTrue(data.seed_data)
         self.assertEqual(data.product("jquery").vulnerabilities, [])
         self.assertTrue(data.product("nginx").vulnerabilities)
+
+    def test_partial_refresh_of_full_data_stays_full(self):
+        self.output.write_text(cve_data.DEFAULT_PATH.read_text(encoding="utf-8"), encoding="utf-8")
+        session = _Session({(cmd.KEV_URL, None, None): _Response(200, KEV)})
+        self.run_command(session, "--product", "jquery")
+        self.assertFalse(cve_data.load_cve_data(self.output).seed_data)
+
+    def test_excluded_cves_are_left_out(self):
+        iis = PRODUCTS["microsoft-iis"].cpes[0]
+        ftp = _cve("CVE-2010-3972", [{"vulnerable": True, "criteria": iis + ":7.5:*:*:*:*:*:*:*"}])
+        web = _cve("CVE-2017-7269", [{"vulnerable": True, "criteria": iis + ":6.0:*:*:*:*:*:*:*"}])
+        session = _Session({(cmd.KEV_URL, None, None): _Response(200, KEV),
+                            (cmd.NVD_URL, iis, 0): _Response(200, _page([ftp, web]))})
+        self.run_command(session, "--product", "microsoft-iis")
+        ids = {v.cve for v in cve_data.load_cve_data(self.output)
+               .product("microsoft-iis").vulnerabilities}
+        self.assertEqual(ids, {"CVE-2017-7269"})
 
     def test_retry_on_rate_limit(self):
         session = _Session({

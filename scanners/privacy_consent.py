@@ -76,7 +76,8 @@ RUN_NAMES = {
 CONSENT_CATEGORIES = ("advertising", "session_replay", "social")
 CATEGORY_LABELS = {"advertising": "advertising", "session_replay": "session recording",
                    "social": "social media", "analytics": "analytics",
-                   "tag_manager": "tag manager", "other": "other"}
+                   "tag_manager": "tag manager", "embedded": "embedded service",
+                   "other": "other"}
 
 MAX_VENDORS = 10
 MAX_HOSTS = 5

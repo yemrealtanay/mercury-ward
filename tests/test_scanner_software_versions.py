@@ -470,16 +470,21 @@ class CveDataTests(SimpleTestCase):
         cve_data.clear_cache()
         self.addCleanup(cve_data.clear_cache)
 
-    def test_shipped_file_is_valid_seed_data_for_listed_products_only(self):
+    def test_shipped_file_is_full_data_for_listed_products_only(self):
         data = load_cve_data()
-        self.assertTrue(data.seed_data)
+        self.assertFalse(data.seed_data)
         self.assertEqual(set(data.products), set(sv.PRODUCTS))
         for product_id, product in data.products.items():
             self.assertTrue(product.vulnerabilities, product_id)
             for vuln in product.vulnerabilities:
                 self.assertRegex(vuln.cve, r"^CVE-\d{4}-\d{4,}$")
         raw = json.loads(cve_data.DEFAULT_PATH.read_text(encoding="utf-8"))
-        self.assertIn("SEED DATA", raw["sources"][0]["note"])
+        self.assertNotIn("SEED DATA", raw["sources"][0]["note"])
+        # Every end-of-life branch names the vendor's own page, not an aggregator.
+        for product_id, product in data.products.items():
+            for branch in product.unsupported_branches:
+                self.assertTrue(branch.source.startswith("https://"), product_id)
+                self.assertNotIn("endoflife.date", branch.source, product_id)
 
     def shipped(self, headers):
         return sv.analyse(sv.extract_from_headers(headers), load_cve_data())["findings"]
@@ -490,7 +495,9 @@ class CveDataTests(SimpleTestCase):
         ids = {v.cve for v in load_cve_data().product("microsoft-iis").vulnerabilities}
         self.assertNotIn("CVE-2010-3972", ids)
         findings = self.shipped({"Server": "Microsoft-IIS/7.5"})
-        self.assertEqual(_by_code(findings, "software-versions.known-vulnerable"), [])
+        [known] = _by_code(findings, "software-versions.known-vulnerable")
+        self.assertNotIn("CVE-2010-3972", known.evidence["cve_ids"])
+        self.assertIn("CVE-2010-2730", known.evidence["cve_ids"])  # FastCGI, the web server
         self.assertEqual(len(_by_code(findings, "software-versions.outdated-major")), 1)
 
     def test_shipped_openssl_3_0_is_unsupported(self):
@@ -499,8 +506,12 @@ class CveDataTests(SimpleTestCase):
         self.assertEqual(old.evidence["unsupported_branch"], "3.0")
         self.assertEqual(old.evidence["unsupported_since"], "2026-09-07")
         self.assertEqual(old.evidence["source"],
-                         "https://openssl-library.org/policies/releasestrat/")
-        for version in ("3.4.1", "3.10.0"):
+                         "https://openssl-library.org/post/2026-09-16-eol30/")
+        [newer] = _by_code(self.shipped({"Server": "nginx OpenSSL/3.4.1"}),
+                           "software-versions.outdated-major")
+        self.assertEqual((newer.evidence["unsupported_branch"],
+                          newer.evidence["unsupported_since"]), ("3.4", "2026-10-22"))
+        for version in ("3.5.1", "3.10.0"):
             findings = self.shipped({"Server": f"nginx OpenSSL/{version}"})
             self.assertEqual(_by_code(findings, "software-versions.outdated-major"), [], version)
 
@@ -628,7 +639,9 @@ class ScannerTests(SimpleTestCase):
         self.assertEqual(codes, ["software-versions.known-vulnerable"] * 3
                          + ["software-versions.version-disclosed"])
         self.assertEqual(result.checks_run, sv.CHECKS)
-        self.assertEqual(result.metadata["cve_data"]["seed_data"], True)
+        self.assertEqual(result.metadata["cve_data"]["seed_data"], False)
+        self.assertNotIn("known-vulnerabilities:complete-data",
+                         [s["check"] for s in result.checks_skipped])
         self.assertIn({"product": "jQuery", "version": "3.3.1",
                        "seen_in": "script src: jquery.min.js (ver= parameter)",
                        "cve_matching": "done: 3 match(es)"},

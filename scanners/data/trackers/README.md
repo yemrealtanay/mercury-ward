@@ -29,7 +29,9 @@ or host lists from them, or from any other list whose licence is unclear.
 - `id`: lower-case kebab-case, unique.
 - `category`: one of `analytics`, `advertising` (also marketing automation
   that identifies visitors), `session_replay`, `tag_manager`, `social`,
-  `other` (consent banners and similar; listed in metadata, no finding).
+  `embedded` (chat widgets and embedded maps: a low "review" finding),
+  `other` (consent banners only: listed in metadata, no finding, and named as
+  the page's consent tool, so never use it for anything else).
 - `match`: `{"host": "<domain>"}` matches that host and its subdomains;
   add `"path": "<glob>"` when one host serves several products
   (`googletagmanager.com` `/gtm.js` vs `/gtag/*`).

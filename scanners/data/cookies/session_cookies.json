@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-11-29",
+  "generated_at": "2026-12-10",
   "note": "Cookie names that usually hold a login or session identifier, from the frameworks' own documentation. Matching ignores case. A pattern is an exact name, '<prefix>*' or '*<suffix>'.",
   "session_cookies": [
     {"pattern": "sessionid", "framework": "Django"},
@@ -17,15 +17,23 @@
     {"pattern": "_session_id", "framework": "Ruby on Rails (default store name)"},
     {"pattern": "*_session", "framework": "Ruby on Rails (<app>_session)"},
     {"pattern": "rack.session", "framework": "Rack"},
-    {"pattern": "session", "framework": "Flask"},
+    {"pattern": "session", "framework": "Flask; Spring Session (SESSION, matching ignores case)"},
     {"pattern": "wordpress_logged_in_*", "framework": "WordPress"},
     {"pattern": "wordpress_sec_*", "framework": "WordPress"},
     {"pattern": "SESS*", "framework": "Drupal"},
     {"pattern": "SSESS*", "framework": "Drupal (HTTPS)"},
     {"pattern": "PrestaShop-*", "framework": "PrestaShop"},
-    {"pattern": "_secure_session_id", "framework": "Shopify"},
+    {"pattern": "_secure_session_id", "framework": "Shopify (older storefronts)"},
     {"pattern": "OCSESSID", "framework": "OpenCart"},
     {"pattern": "frontend", "framework": "Magento"},
-    {"pattern": "PHPSESSID_*", "framework": "PHP (renamed)"}
+    {"pattern": "PHPSESSID_*", "framework": "PHP (renamed)"},
+    {"pattern": ".AspNetCore.Identity.Application", "framework": "ASP.NET Core Identity"},
+    {"pattern": "next-auth.session-token", "framework": "NextAuth.js"},
+    {"pattern": "__Secure-next-auth.session-token", "framework": "NextAuth.js (HTTPS)"},
+    {"pattern": "fe_typo_user", "framework": "TYPO3 (frontend users)"},
+    {"pattern": "be_typo_user", "framework": "TYPO3 (backend users)"},
+    {"pattern": "CraftSessionId", "framework": "Craft CMS"},
+    {"pattern": "wp_woocommerce_session_*", "framework": "WooCommerce"},
+    {"pattern": "_shopify_essential", "framework": "Shopify (session and checkout)"}
   ]
 }

@@ -718,6 +718,25 @@ class CookieSummaryTests(BusinessFixtures, TestCase):
             [self.tracker_scan(metadata={"cookie_count": "6"})]))
         self.assertNotIn("before visitors agree to them", self.bhtml(self.make_scan()))
 
+    def test_necessary_cookies_are_named_as_needed(self):
+        metadata = {**tracker_metadata(), "necessary_cookie_count": 2}
+        summary = business.cookie_summary([self.tracker_scan(metadata)])
+        self.assertEqual(summary["necessary"], 2)
+        self.assertTrue(summary["text"].endswith(
+            "2 of them are needed for the website to work, for example for security or "
+            "logins."))
+        one = {"cookie_count": 1, "necessary_cookie_count": 1, "cookies": []}
+        self.assertIn("It is needed for the website to work",
+                      business.cookie_summary([self.tracker_scan(one)])["text"])
+        for bad in (True, "2", -1, None):
+            with self.subTest(bad=bad):
+                metadata = {**tracker_metadata(), "necessary_cookie_count": bad}
+                summary = business.cookie_summary([self.tracker_scan(metadata)])
+                self.assertEqual(summary["necessary"], 0)
+                self.assertNotIn("needed for the website", summary["text"])
+        capped = {**tracker_metadata(), "necessary_cookie_count": 99}
+        self.assertEqual(business.cookie_summary([self.tracker_scan(capped)])["necessary"], 6)
+
     def test_one_cookie_reads_naturally(self):
         metadata = {"cookie_count": 1,
                     "detected_trackers": [{"vendor": "AdVendor", "category": "advertising"}],

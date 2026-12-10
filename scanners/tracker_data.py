@@ -58,7 +58,8 @@ DATA_DIR = Path(__file__).resolve().parent / "data" / "trackers"
 DEFAULT_PATH = DATA_DIR / "trackers.json"
 SCHEMA_VERSION = 1
 
-CATEGORIES = ("analytics", "advertising", "session_replay", "tag_manager", "social", "other")
+CATEGORIES = ("analytics", "advertising", "session_replay", "tag_manager", "social", "embedded",
+              "other")
 
 #: Upper bounds for an untrusted file.
 MAX_FILE_BYTES = 2 * 1024 * 1024

@@ -24,7 +24,10 @@ consent exception for statistics / analytics cookies under conditions):
 * tag managers: ``info`` (a container on its own says nothing; what it
   loads matters);
 * third-party cookies that are not in the catalogue: ``low``, names and
-  domains only.
+  domains only. Strictly necessary cookies (bot protection, load balancing,
+  CSRF, login sessions: :mod:`scanners.necessary_cookies`) are never counted
+  as unknown; they are marked ``necessary`` in the cookie list. Generic names
+  and session names count as necessary only on the site's own domain.
 
 The texts are not legal advice: "this may need consent, check with your
 adviser". Cookie values and response bodies are never stored.
@@ -45,6 +48,8 @@ from django.conf import settings
 from . import browser
 from .base import BaseScanner, FindingData, ScanResult, ScannerRunError, ScannerValidationError
 from .http_headers import HttpHeadersScanner
+from .necessary_cookies import (NecessaryCookieDataError, NecessaryCookies,
+                                default_necessary_cookies)
 from .registry import scanners
 from .tracker_data import Tracker, TrackerCatalogue, TrackerDataError, load_tracker_data
 
@@ -53,6 +58,7 @@ FINDING_CODES = [
     "privacy-trackers.session-replay-before-consent",
     "privacy-trackers.analytics-before-consent",
     "privacy-trackers.social-before-consent",
+    "privacy-trackers.embedded-service-before-consent",
     "privacy-trackers.tag-manager-loaded",
     "privacy-trackers.unknown-third-party-cookies",
 ]
@@ -71,6 +77,8 @@ CATEGORY_FINDINGS = {
                        "session recording"),
     "social": ("privacy-trackers.social-before-consent", "medium", "social media"),
     "analytics": ("privacy-trackers.analytics-before-consent", "low", "analytics"),
+    "embedded": ("privacy-trackers.embedded-service-before-consent", "low",
+                 "embedded service"),
     "tag_manager": ("privacy-trackers.tag-manager-loaded", "info", "tag manager"),
 }
 
@@ -185,8 +193,13 @@ def _coverage_gaps(capture: browser.PageCapture, catalogue: TrackerCatalogue) ->
 
 
 def analyse(capture: browser.PageCapture, catalogue: TrackerCatalogue, *,
-            site_host: str) -> Dict[str, Any]:
-    """Turn one page capture into findings, coverage gaps and metadata."""
+            site_host: str, necessary: Optional[NecessaryCookies] = None) -> Dict[str, Any]:
+    """Turn one page capture into findings, coverage gaps and metadata.
+
+    ``necessary`` defaults to the shipped strictly-necessary cookie list.
+    """
+    if necessary is None:
+        necessary = default_necessary_cookies()
     hits: Dict[str, _Hit] = {}
     third_party_hosts: List[str] = []
 
@@ -207,21 +220,27 @@ def analyse(capture: browser.PageCapture, catalogue: TrackerCatalogue, *,
 
     unknown_domains: Counter = Counter()
     cookie_summary: List[Dict[str, Any]] = []
+    necessary_count = 0
     for cookie in capture.cookies:
         third = is_third_party(cookie.domain, site_host)
         tracker = catalogue.match_cookie(cookie.name)
+        needed = (None if tracker is not None
+                  else necessary.match(cookie.name, first_party=not third))
+        if needed is not None:
+            necessary_count += 1
         cookie_summary.append({
             "name": cookie.name, "domain": cookie.domain, "third_party": third,
             "lifetime": "session" if cookie.session else f"{cookie.expires_days} days",
             "http_only": cookie.http_only, "secure": cookie.secure,
             "same_site": cookie.same_site, "set_by": cookie.set_by,
             "tracker": tracker.vendor if tracker else None,
+            "necessary": needed[1] if needed else None,
         })
         if tracker is not None:
             hit = hits.setdefault(tracker.id, _Hit(tracker))
             if cookie.name not in hit.cookie_names:
                 hit.cookie_names.append(cookie.name)
-        elif third:
+        elif third and needed is None:
             unknown_domains[cookie.domain] += 1
 
     findings: List[FindingData] = []
@@ -297,6 +316,7 @@ def analyse(capture: browser.PageCapture, catalogue: TrackerCatalogue, *,
             "third_party_host_count": len(third_party_hosts),
             "cookies": cookie_summary[:MAX_LISTED_COOKIES],
             "cookie_count": len(capture.cookies),
+            "necessary_cookie_count": necessary_count,
             "requests": {
                 "total": len(capture.requests),
                 "fetched": outcomes.get("fetched", 0),
@@ -342,6 +362,10 @@ class PrivacyTrackersScanner(BaseScanner):
             catalogue = load_tracker_data(self.data_path)
         except TrackerDataError as exc:
             raise ScannerRunError(f"Tracker catalogue cannot be used: {exc}") from exc
+        try:
+            necessary = default_necessary_cookies()
+        except NecessaryCookieDataError as exc:
+            raise ScannerRunError(f"Necessary cookie list cannot be used: {exc}") from exc
 
         url = HttpHeadersScanner.build_url(target.value)
         try:
@@ -362,7 +386,7 @@ class PrivacyTrackersScanner(BaseScanner):
             raise ScannerRunError(f"The page could not be loaded: {reason}")
 
         site_host = browser.url_host(capture.final_url) or browser.url_host(url)
-        outcome = analyse(capture, catalogue, site_host=site_host)
+        outcome = analyse(capture, catalogue, site_host=site_host, necessary=necessary)
         metadata = {
             "requested_url": capture.requested_url,
             "final_url": capture.final_url,

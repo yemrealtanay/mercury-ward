@@ -143,8 +143,9 @@ SKIP_REASON_FALLBACK = "Some checks could not be carried out."
 #: split skipped checks into two kinds (:func:`skip_kind`):
 #:
 #: * ``"limit"``: a known limit of the check (one page, nothing clicked, seed
-#:   data lists, out of scope, does not apply). Shown as one calm sentence, no
-#:   count; the technical report lists each of them.
+#:   data lists such as the tracker and consent lists or seed CVE data, out
+#:   of scope, does not apply). Shown as one calm sentence, no count; the
+#:   technical report lists each of them.
 #: * ``"failed"``: a check that really could not run (no answer, time-out,
 #:   error, refused, the test browser could not run). Shown as one short line
 #:   with the count.
@@ -207,6 +208,9 @@ COOKIE_WHAT_TO_DO = (
     "Cookies your website needs to work are fine. Ask your web developer to make sure "
     "the others are only set after a visitor clicks Accept."
 )
+#: Plain purpose of strictly necessary cookies (security, load balancing, login,
+#: shopping cart: ``scanners/data/cookies/necessary_cookies.json``).
+COOKIE_NECESSARY = "needed for the website to work, for example for security or logins"
 #: Tracker categories counted in the cookie summary, with their plain purpose.
 COOKIE_PURPOSES = (
     ("advertising", "used for advertising"),
@@ -306,14 +310,15 @@ def cookie_summary(scans: Iterable[Any]) -> Dict[str, Any] | None:
 
     Reads only counts from the metadata of succeeded ``privacy-trackers``
     scans: how many cookies were set before any consent choice, and how many
-    of them belong to an advertising or statistics tool in the tracker list.
+    of them belong to an advertising or statistics tool in the tracker list,
+    and how many are strictly necessary (security, load balancing, login).
     Cookie names, domains and vendors are never returned (they stay in the
     technical report and the scan data). ``None`` when that check did not run or
     saw no cookies (nothing is claimed then).
     """
     from apps.scans.models import Scan
 
-    total, seen = 0, False
+    total, necessary, seen = 0, 0, False
     per_purpose = {category: 0 for category, _ in COOKIE_PURPOSES}
     for scan in scans:
         if scan.scanner != COOKIE_SCANNER or scan.status != Scan.Status.SUCCEEDED:
@@ -324,6 +329,9 @@ def cookie_summary(scans: Iterable[Any]) -> Dict[str, Any] | None:
             continue
         seen = True
         total += count
+        needed = metadata.get("necessary_cookie_count")
+        if isinstance(needed, int) and not isinstance(needed, bool) and needed > 0:
+            necessary += min(needed, count)
         categories = {t.get("vendor"): t.get("category")
                       for t in metadata.get("detected_trackers") or [] if isinstance(t, dict)}
         for cookie in metadata.get("cookies") or []:
@@ -343,7 +351,13 @@ def cookie_summary(scans: Iterable[Any]) -> Dict[str, Any] | None:
             verb = "is" if n == 1 else "are"
             sentences.append(f"{n} of them {verb} {purpose}." if total > 1
                              else f"It {verb} {purpose}.")
-    return {"total": total, **{category: per_purpose[category] for category, _ in COOKIE_PURPOSES},
+    if necessary:
+        n = min(necessary, total)
+        verb = "is" if n == 1 else "are"
+        sentences.append(f"{n} of them {verb} {COOKIE_NECESSARY}." if total > 1
+                         else f"It {verb} {COOKIE_NECESSARY}.")
+    return {"total": total, "necessary": min(necessary, total),
+            **{category: per_purpose[category] for category, _ in COOKIE_PURPOSES},
             "text": " ".join(sentences), "what_to_do": COOKIE_WHAT_TO_DO}
 
 
