@@ -322,6 +322,40 @@ email-security.spf-missing:
     Whoever manages your domain and email (often your IT support or email
     provider)
 
+email-security.spf-missing-dmarc-enforced:
+  checked: >-
+    no SPF record was found for the domain; its DMARC policy is quarantine or
+    reject
+  title: No SPF record (DMARC enforced)
+  technical: >-
+    No SPF (v=spf1) TXT record is published for the domain. Its DMARC policy
+    is quarantine or reject, so spoofed mail already fails DMARC; without SPF,
+    legitimate mail can only pass DMARC through an aligned DKIM signature.
+  plain:
+    title: >-
+      Your real e-mails may land in spam
+    what_it_means: >-
+      Your domain already tells e-mail services to block or send to spam any
+      fake e-mail sent in your name. But it does not say which services may
+      send e-mail for you, so your real e-mails are more likely to land in
+      spam.
+    what_to_do: >-
+      Ask whoever manages your domain and e-mail to publish the list of
+      services allowed to send e-mail for you. This helps your real e-mails
+      reach your customers.
+  why_it_matters: >-
+    DMARC already stops fake e-mails from your domain. Adding SPF improves the
+    delivery of your real e-mails.
+  fix: >-
+    Publish a TXT record such as "v=spf1 include:<your mail provider> -all"
+    listing every service that sends mail for you.
+  references:
+    - https://www.rfc-editor.org/rfc/rfc7208
+    - https://www.rfc-editor.org/rfc/rfc7489
+  who_fixes: >-
+    Whoever manages your domain and email (often your IT support or email
+    provider)
+
 email-security.spf-multiple-records:
   title: More than one SPF record
   technical: >-

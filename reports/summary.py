@@ -63,6 +63,7 @@ from .business import (
     LIGHTS,
     _date,
     finding_context as _business_finding,
+    skip_counts,
     _todo,
     sort_findings,
     traffic_light,
@@ -96,7 +97,10 @@ TEMPLATE_FIELDS: Dict[str, frozenset] = {
     "checks.other": frozenset({"count"}),
     "coverage.unknown": frozenset(),
     "coverage.ran": frozenset({"run"}),
-    "coverage.ran_and_skipped": frozenset({"run", "skipped"}),
+    "coverage.outside.one": frozenset({"count"}),
+    "coverage.outside.other": frozenset({"count"}),
+    "coverage.could_not_run.one": frozenset({"count"}),
+    "coverage.could_not_run.other": frozenset({"count"}),
     "coverage.limited_data": frozenset(),
 }
 
@@ -226,17 +230,32 @@ def build_summary(scan, audience: str = DEFAULT_AUDIENCE) -> Dict[str, Any]:
     }
 
 
+def coverage_sentences(run: List[Any], skipped: List[Any]) -> str:
+    """How many checks ran, are known limits and could not run (technical report).
+
+    Skipped checks are split as in the business report
+    (:func:`reports.business.skip_kind`): a known limit of the check is
+    "outside what this check covers", a check that really could not run
+    (no answer, time-out, error) is counted on its own.
+    """
+    if not run and not skipped:
+        return fill("coverage.unknown")
+    kinds = skip_counts(skipped)
+    sentences = [fill("coverage.ran", run=_plural("checks", len(run)))]
+    if kinds["limit"]:
+        sentences.append(_plural("coverage.outside", kinds["limit"]))
+    if kinds["failed"]:
+        sentences.append(_plural("coverage.could_not_run", kinds["failed"]))
+    return " ".join(sentences)
+
+
 def coverage_note(scan) -> str:
     coverage = scan.coverage if isinstance(scan.coverage, dict) else {}
     run = list(coverage.get("checks_run") or [])
     skipped = list(coverage.get("checks_skipped") or [])
     if not run and not skipped:
         return fill("coverage.unknown")
-    if skipped:
-        note = fill("coverage.ran_and_skipped", run=_plural("checks", len(run)),
-                    skipped=_plural("checks", len(skipped)))
-    else:
-        note = fill("coverage.ran", run=_plural("checks", len(run)))
+    note = coverage_sentences(run, skipped)
     if _uses_limited_data(scan, skipped):
         note += " " + fill("coverage.limited_data")
     return note

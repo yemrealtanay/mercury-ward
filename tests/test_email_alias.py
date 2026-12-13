@@ -146,6 +146,67 @@ class AliasRunTests(SimpleTestCase):
         self.assertEqual(result.metadata["notes"], [])
         self.assertIsNone(result.metadata["alias_of"])
 
+    # --- SPF missing while DMARC is enforced --------------------------------------
+
+    def test_spf_missing_with_dmarc_reject_or_quarantine_is_low(self):
+        for policy in ("reject", "quarantine"):
+            with self.subTest(policy=policy):
+                result, _ = self.run_scan(ORG, spf={}, dmarc_by_domain={ORG: dmarc(p=policy)})
+                self.assertEqual(self.codes(result),
+                                 ["email-security.spf-missing-dmarc-enforced"])
+                (finding,) = result.findings
+                self.assertEqual(finding.severity, "low")
+                self.assertEqual(finding.location, ORG)
+                self.assertIn("already sent to spam or rejected", finding.description)
+                self.assertEqual(result.metadata["notes"], [])
+
+    def test_spf_missing_with_dmarc_none_keeps_the_old_finding(self):
+        result, _ = self.run_scan(ORG, spf={}, dmarc_by_domain={ORG: dmarc(p="none")})
+        self.assertEqual(self.codes(result),
+                         ["email-security.dmarc-policy-none", "email-security.spf-missing"])
+        spf = next(f for f in result.findings if f.code == "email-security.spf-missing")
+        self.assertEqual(spf.severity, "medium")
+        self.assertEqual(spf.title, "Missing SPF record")
+
+    def test_spf_missing_without_dmarc_keeps_the_old_finding(self):
+        result, _ = self.run_scan(ORG, spf={}, dmarc_by_domain={})
+        self.assertIn("email-security.spf-missing", self.codes(result))
+        self.assertNotIn("email-security.spf-missing-dmarc-enforced", self.codes(result))
+
+    def test_alias_org_without_spf_and_subdomain_quarantine(self):
+        # The live case: mercuryward.co.uk has no SPF, DMARC p=quarantine for itself
+        # and its subdomains; app.mercuryward.co.uk is a CNAME.
+        result, _ = self.run_scan(ALIAS, spf={},
+                                  dmarc_by_domain={ORG: dmarc(p="quarantine", sp="quarantine")},
+                                  cnames={ALIAS: CNAME_TARGET})
+        self.assertEqual(self.codes(result), ["email-security.spf-missing-dmarc-enforced"])
+        (finding,) = result.findings
+        self.assertEqual(finding.severity, "low")
+        self.assertEqual(finding.location, ORG)
+        self.assertTrue(finding.title.endswith(f"on {ORG}"), finding.title)
+        (note,) = result.metadata["notes"]
+        self.assertIn("covers its subdomains (policy for subdomains: quarantine)", note)
+        self.assertIn(f"no SPF record is needed on the alias {ALIAS}", note)
+        self.assertIn(f"the SPF finding below is about {ORG} itself.", note)
+        # The note no longer says that no SPF finding is reported.
+        self.assertNotIn("none is reported as missing", note)
+
+    def test_alias_needs_the_org_domain_itself_to_be_enforced_too(self):
+        # sp=quarantine protects the alias, but p=none leaves the organisational
+        # domain itself open: the finding about that domain stays the old one.
+        result, _ = self.run_scan(ALIAS, spf={},
+                                  dmarc_by_domain={ORG: dmarc(p="none", sp="quarantine")},
+                                  cnames={ALIAS: CNAME_TARGET})
+        self.assertIn("email-security.spf-missing", self.codes(result))
+        self.assertNotIn("email-security.spf-missing-dmarc-enforced", self.codes(result))
+
+    def test_alias_with_subdomain_policy_none_keeps_the_old_finding(self):
+        result, _ = self.run_scan(ALIAS, spf={},
+                                  dmarc_by_domain={ORG: dmarc(p="reject", sp="none")},
+                                  cnames={ALIAS: CNAME_TARGET})
+        self.assertIn("email-security.spf-missing", self.codes(result))
+        self.assertNotIn("email-security.spf-missing-dmarc-enforced", self.codes(result))
+
     def test_failed_cname_lookup_counts_as_not_an_alias(self):
         with mock.patch("scanners.email_security.dns.resolver.resolve",
                         side_effect=dns.exception.Timeout()):
@@ -182,3 +243,34 @@ class NoteInReportTests(TestCase):
         html = render_report(self.scan, "business", "html").decode()
         self.assertNotIn("covers its subdomains", html)
         self.assertNotIn("CNAME", html)
+
+
+class DmarcEnforcedWordingTests(TestCase):
+    """The business report of the new finding says the real risk: real mail in spam."""
+
+    def setUp(self):
+        self.target = Target.objects.create(kind="domain", value=ORG, name=ORG)
+        self.scan = Scan.objects.create(
+            target=self.target, scanner="email-security", status=Scan.Status.SUCCEEDED,
+            requested_by="t", coverage={"checks_run": ["spf", "dmarc"], "checks_skipped": []})
+        for finding in es.check_email_security(spf=SPF_NONE, dmarc=dmarc(p="quarantine"),
+                                               domain=ORG, mta_sts_checked=False):
+            self.scan.findings.create(code=finding.code, severity=finding.severity,
+                                      title=finding.title, description=finding.description,
+                                      location=finding.location, evidence=finding.evidence)
+
+    def test_business_report(self):
+        html = render_report(self.scan, "business", "html").decode()
+        self.assertIn("Your real e-mails may land in spam", html)
+        self.assertNotIn("Others can easily fake emails in your name", html)
+
+    def test_technical_report(self):
+        html = render_report(self.scan, "technical", "html").decode()
+        self.assertIn("email-security.spf-missing-dmarc-enforced", html)
+        self.assertIn("Missing SPF record (DMARC is enforced)", html)
+        self.assertIn('<span class="badge sev-low">Low', html)
+        self.assertIn("DMARC already stops fake e-mails from your domain. Adding SPF "
+                      "improves the delivery of your real e-mails.", html)
+
+    def test_code_is_listed(self):
+        self.assertIn("email-security.spf-missing-dmarc-enforced", es.FINDING_CODES)

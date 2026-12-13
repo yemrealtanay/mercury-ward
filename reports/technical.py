@@ -109,6 +109,7 @@ def build_context(scan) -> Dict[str, Any]:
         "checks_run": [redact_text(str(check)) for check in coverage.get("checks_run") or []],
         "checks_skipped": [skipped_context(item) for item in coverage.get("checks_skipped") or []],
         "coverage_reported": bool(coverage.get("checks_run") or coverage.get("checks_skipped")),
+        "skipped_counts": _skip_counts(coverage.get("checks_skipped") or []),
         "notes": scan_notes(scan),
         "disclaimer": DISCLAIMER,
         # S3-04 rule-based summary ("summary" above is the severity table).
@@ -119,6 +120,13 @@ def build_context(scan) -> Dict[str, Any]:
 #: Most notes one scan may add to the technical report, and their longest length.
 MAX_NOTES = 10
 MAX_NOTE_CHARS = 1000
+
+
+def _skip_counts(checks_skipped) -> Dict[str, int]:
+    """Known limits and checks that could not run (:func:`reports.business.skip_counts`)."""
+    from .business import skip_counts  # business imports this module
+
+    return skip_counts(checks_skipped)
 
 
 def scan_notes(scan) -> List[str]:

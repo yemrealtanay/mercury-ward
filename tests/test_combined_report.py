@@ -111,8 +111,13 @@ class CoverageTests(CombinedReportTestCase):
         self.assertIsNone(group["changes_since_last"])
         self.assertEqual(group["light"], "red")
         self.assertLessEqual(len(group["top_actions"]), 3)
-        self.assertIn("3 checks", group["coverage_note"])
-        self.assertIn("could not be carried out", group["coverage_note"])
+        self.assertIn("We ran 3 checks.", group["coverage_note"])
+        # Refused request, browser-free image, failed scan, scan not finished in time:
+        # checks that really could not run.
+        failed = 1 + len(privacy_trackers.CHECKS) + 2
+        self.assertIn(f"{failed} checks could not run.", group["coverage_note"])
+        self.assertNotIn("could not be carried out", group["coverage_note"])
+        self.assertNotIn("outside what this check covers", group["coverage_note"])
 
 
 class BusinessReportTests(CombinedReportTestCase):

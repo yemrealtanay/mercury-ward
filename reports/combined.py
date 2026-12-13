@@ -43,7 +43,7 @@ from scanners.redact import redact_text
 from scanners.registry import scanners as registry
 
 from . import business, technical
-from .summary import LIMITED_DATA_CHECKS, _counts, _plural, fill
+from .summary import LIMITED_DATA_CHECKS, _counts, _plural, coverage_sentences, fill
 
 TEMPLATE_DIR = Path(__file__).resolve().parent / "templates"
 TECHNICAL_TEMPLATE = "reports/technical_combined.html"
@@ -262,11 +262,7 @@ def coverage_note(scans: List[Scan], hidden: Hidden | None = None) -> str:
     run, skipped = coverage["checks_run"], coverage["checks_skipped"]
     if not run and not skipped:
         return fill("coverage.unknown")
-    if skipped:
-        note = fill("coverage.ran_and_skipped", run=_plural("checks", len(run)),
-                    skipped=_plural("checks", len(skipped)))
-    else:
-        note = fill("coverage.ran", run=_plural("checks", len(run)))
+    note = coverage_sentences(run, skipped)
     if _uses_limited_data(scans):
         note += " " + fill("coverage.limited_data")
     return note
@@ -410,6 +406,7 @@ def build_technical_context(scans: Iterable[Scan],
         counts[row["severity"]] += 1
     checks_run: List[Dict[str, str]] = []
     checks_skipped: List[Dict[str, str]] = []
+    raw_skipped: List[Any] = []
     scanner_rows = []
     for scan in items:
         part = scan_coverage(scan, hidden)
@@ -418,6 +415,7 @@ def build_technical_context(scans: Iterable[Scan],
                           for c in part["checks_run"])
         checks_skipped.extend({"scanner": name, **technical.skipped_context(s)}
                               for s in part["checks_skipped"])
+        raw_skipped.extend(part["checks_skipped"])
         scanner_rows.append({
             "slug": scan.scanner,
             "name": name,
@@ -443,6 +441,7 @@ def build_technical_context(scans: Iterable[Scan],
         "checks_run": checks_run,
         "checks_skipped": checks_skipped,
         "coverage_reported": bool(checks_run or checks_skipped),
+        "skipped_counts": business.skip_counts(raw_skipped),
         "notes": [{"scanner": _scanner_name(scan.scanner, hidden), "note": note}
                   for scan in _succeeded(items) for note in technical.scan_notes(scan)],
         "free_check": free_check,

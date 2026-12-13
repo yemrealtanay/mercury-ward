@@ -44,5 +44,12 @@ checks:
 coverage:
   unknown: "We do not have a record of which checks ran, so this summary makes no claim about any of them."
   ran: "We ran {run}."
-  ran_and_skipped: "We ran {run}; {skipped} could not be carried out."
+  # Skipped checks are split as in the business report (reports.business.skip_kind):
+  # known limits of the check, and checks that really could not run.
+  outside:
+    one: "{count} more check is outside what this check covers (listed under Scope)."
+    other: "{count} more checks are outside what this check covers (listed under Scope)."
+  could_not_run:
+    one: "{count} check could not run."
+    other: "{count} checks could not run."
   limited_data: "Some checks used limited data, so they may not have spotted every problem."

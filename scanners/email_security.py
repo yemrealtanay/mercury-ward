@@ -18,6 +18,13 @@ checks run on its organisational domain (``app.example.co.uk`` ->
   including whether the organisational domain's DMARC policy covers
   subdomains (``sp=``, or ``p=`` without ``sp=``, is quarantine or reject),
   in which case no SPF record is needed on the alias.
+
+SPF missing while DMARC is enforced: when the checked domain has no SPF record
+but its DMARC policy is quarantine or reject (for an alias: both the
+organisational domain's own policy and its policy for subdomains), mail that
+fakes the domain is already sent to spam or rejected. The remaining risk is
+that the domain's real mail lands in spam, so the finding is the low
+``email-security.spf-missing-dmarc-enforced`` instead of ``spf-missing``.
 """
 
 from __future__ import annotations
@@ -41,6 +48,7 @@ CHECKS = ["spf", "dmarc", "mta-sts"]
 #: Stable finding codes this scanner can emit (see explanations/findings.yaml).
 FINDING_CODES = [
     "email-security.spf-missing",
+    "email-security.spf-missing-dmarc-enforced",
     "email-security.spf-multiple-records",
     "email-security.spf-invalid",
     "email-security.spf-allows-all",
@@ -88,7 +96,16 @@ def _missing(result: Optional[Dict[str, Any]]) -> bool:
     return not result or (not result.get("valid") and not result.get("record"))
 
 
-def _spf_findings(spf: Optional[Dict[str, Any]], domain: str) -> List[FindingData]:
+def _spf_findings(spf: Optional[Dict[str, Any]], domain: str,
+                  dmarc_enforced: bool = False) -> List[FindingData]:
+    if _missing(spf) and dmarc_enforced:
+        return [_finding(
+            "spf-missing-dmarc-enforced", "low", "Missing SPF record (DMARC is enforced)",
+            "No SPF record was found. The DMARC policy is quarantine or reject, so mail "
+            "that fakes this domain is already sent to spam or rejected; without SPF, "
+            "the domain's real mail is more likely to land in spam.",
+            domain=domain, record_type="SPF",
+        )]
     if _missing(spf):
         return [_finding(
             "spf-missing", "medium", "Missing SPF record",
@@ -275,7 +292,9 @@ def check_email_security(
     ``alias``: the scanned hostname when it is a CNAME and ``domain`` is its
     organisational domain; every finding then says it is about ``domain``.
     """
-    findings = _spf_findings(spf, domain) + _dmarc_findings(dmarc, domain)
+    findings = (_spf_findings(spf, domain, dmarc_enforced(dmarc, alias=bool(alias)
+                                                           and alias != domain))
+                + _dmarc_findings(dmarc, domain))
     if mta_sts_checked:
         findings += _mta_sts_findings(mta_sts, domain)
     if alias and alias != domain:
@@ -285,6 +304,26 @@ def check_email_security(
 
 #: DMARC policies that make receivers act on mail that fails the check.
 ENFORCING_POLICIES = frozenset({"quarantine", "reject"})
+
+
+def domain_policy(dmarc: Optional[Dict[str, Any]]) -> str:
+    """The DMARC policy of the domain itself (``p=``), ``""`` if no valid record."""
+    if not dmarc or not dmarc.get("valid"):
+        return ""
+    return str(((dmarc.get("tags") or {}).get("p") or {}).get("value") or "").lower()
+
+
+def dmarc_enforced(dmarc: Optional[Dict[str, Any]], *, alias: bool = False) -> bool:
+    """True if DMARC already stops mail that fakes the checked domain.
+
+    The domain's own policy (``p=``) must be quarantine or reject. For an
+    alias, checked on its organisational domain, the policy for subdomains
+    must be too: the finding is about the organisational domain and the
+    scanned hostname is one of its subdomains.
+    """
+    if domain_policy(dmarc) not in ENFORCING_POLICIES:
+        return False
+    return not alias or subdomain_policy(dmarc) in ENFORCING_POLICIES
 
 
 def subdomain_policy(dmarc: Optional[Dict[str, Any]]) -> str:
@@ -299,8 +338,13 @@ def subdomain_policy(dmarc: Optional[Dict[str, Any]]) -> str:
     return ""
 
 
-def alias_note(alias: str, target: str, domain: str, dmarc: Optional[Dict[str, Any]]) -> str:
-    """The technical report's note for a CNAME hostname checked on ``domain``."""
+def alias_note(alias: str, target: str, domain: str, dmarc: Optional[Dict[str, Any]],
+               spf: Optional[Dict[str, Any]] = None) -> str:
+    """The technical report's note for a CNAME hostname checked on ``domain``.
+
+    ``spf``: the SPF result of ``domain``. When it is missing the note says
+    that the SPF finding below is about ``domain`` itself, not the alias.
+    """
     note = (f"{alias} is an alias (CNAME) of {target}, so it cannot have its own TXT "
             f"records (SPF, DMARC). Its e-mail records were checked on its "
             f"organisational domain {domain} instead.")
@@ -309,7 +353,10 @@ def alias_note(alias: str, target: str, domain: str, dmarc: Optional[Dict[str, A
         return (f"{note} The DMARC record of {domain} covers its subdomains (policy for "
                 f"subdomains: {policy}), so mail claiming to come from {alias} that fails "
                 f"the check is {'rejected' if policy == 'reject' else 'sent to spam'}; "
-                f"no SPF record is needed on {alias}, and none is reported as missing.")
+                + (f"no SPF record is needed on the alias {alias}; the SPF finding below "
+                   f"is about {domain} itself."
+                   if spf is not None and _missing(spf) else
+                   f"no SPF record is needed on {alias}, and none is reported as missing."))
     if policy:
         return (f"{note} The DMARC record of {domain} applies to its subdomains, but its "
                 f"policy for subdomains is {policy}, so it does not stop mail claiming to "
@@ -411,7 +458,7 @@ class EmailSecurityScanner(BaseScanner):
             alias=hostname if domain != hostname else "",
         )
         if domain != hostname:
-            notes.append(alias_note(hostname, alias_of, domain, dmarc))
+            notes.append(alias_note(hostname, alias_of, domain, dmarc, spf))
 
         return ScanResult(
             findings=findings,

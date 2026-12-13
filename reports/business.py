@@ -412,6 +412,14 @@ def skip_kind(reason: Any) -> str:
     return "limit"
 
 
+def skip_counts(checks_skipped: Iterable[Any]) -> Dict[str, int]:
+    """``{"limit": n, "failed": n}``: skipped checks of each :func:`skip_kind`."""
+    counts = {"limit": 0, "failed": 0}
+    for item in checks_skipped or []:
+        counts[skip_kind(item.get("reason") if isinstance(item, dict) else "")] += 1
+    return counts
+
+
 def plain_coverage(checks_run: Iterable[Any], checks_skipped: Iterable[Any],
                    limits_sentence: str = LIMITS_SENTENCE) -> Dict[str, Any]:
     """The plain scope text for a non-technical reader.
@@ -427,8 +435,7 @@ def plain_coverage(checks_run: Iterable[Any], checks_skipped: Iterable[Any],
     if not run and not skipped:
         return {"reported": False, "limits": NO_COVERAGE_SENTENCE, "failed_count": 0,
                 "failed": ""}
-    failed = sum(1 for item in skipped
-                 if skip_kind(item.get("reason") if isinstance(item, dict) else "") == "failed")
+    failed = skip_counts(skipped)["failed"]
     text = ""
     if failed:
         text = (FAILED_SENTENCE["one"] if failed == 1

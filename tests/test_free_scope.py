@@ -17,6 +17,22 @@ from scanners.registry import scanners
 from tests.test_public_check import ResultTestCase
 
 ALL_FREE = sorted(scope.FREE_SCANNERS)
+#: The three areas as one phrase: a comma before the last "and" (three or more
+#: items), so "cookies and cookie consent" is not grouped with the e-mail area.
+AREAS = ("a secure connection and a valid certificate, protection against fake e-mails "
+         "sent in your name, and cookies and cookie consent")
+
+
+class JoinTests(SimpleTestCase):
+    def test_comma_before_and_from_three_items(self):
+        self.assertEqual(scope._join([]), "")
+        self.assertEqual(scope._join(["a"]), "a")
+        self.assertEqual(scope._join(["a", "b"]), "a and b")
+        self.assertEqual(scope._join(["a", "b", "c"]), "a, b, and c")
+        self.assertEqual(scope._join(["a", "b", "c", "d"]), "a, b, c, and d")
+
+    def test_areas_text(self):
+        self.assertEqual(scope.areas_text(), AREAS)
 
 
 class AreaTests(SimpleTestCase):
@@ -63,6 +79,8 @@ class AreaTests(SimpleTestCase):
                                                "cookie-flags"])
         self.assertEqual(no_browser["partial"], [scope.FREE_AREAS[2].partial])
         self.assertIn("three basic things", full["areas_sentence"])
+        self.assertEqual(full["areas_sentence"],
+                         f"This free check looks at three basic things: {AREAS}.")
         self.assertEqual(full["cta"], "Want the full check? Contact Iceberg Digital.")
 
 
@@ -105,6 +123,9 @@ class FreeReportTests(TestCase):
     def test_business_report_names_the_areas_and_what_it_does_not_cover(self):
         html = combined.render_business_html(self.scans, free_check=self.free())
         self.assertIn(scope.free_check_context(ALL_FREE)["areas_sentence"], html)
+        self.assertIn(AREAS, html)
+        technical = combined.render_technical_html(self.scans, free_check=self.free())
+        self.assertIn(AREAS, technical)
         self.assertIn("The full check also looks at:", html)
         for item in scope.NOT_COVERED:
             self.assertIn(f"<li>{item.replace(chr(39), '&#x27;')}</li>", html)
@@ -161,6 +182,7 @@ class FreeEmailTests(ResultTestCase):
     def test_e_mail_lists_what_the_full_check_also_looks_at(self):
         body = self.body()
         self.assertIn("This free check looks at three basic things:", body)
+        self.assertIn(AREAS, " ".join(body.split()))  # undo any line wrapping
         self.assertIn("The full check also looks at:\n- the security settings", body)
         for item in scope.NOT_COVERED:
             self.assertIn(f"- {item}\n", body)

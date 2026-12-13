@@ -93,13 +93,21 @@ CONFIRM_SCOPE = (
 
 
 def _join(items: List[str]) -> str:
+    """``a``, ``a and b``, ``a, b, and c``.
+
+    Three or more items get a comma before "and", so an item that itself
+    contains "and" ("cookies and cookie consent") is not grouped with the
+    one before it.
+    """
     if len(items) <= 1:
         return "".join(items)
-    return ", ".join(items[:-1]) + " and " + items[-1]
+    if len(items) == 2:
+        return f"{items[0]} and {items[1]}"
+    return ", ".join(items[:-1]) + ", and " + items[-1]
 
 
 def areas_text() -> str:
-    """The titles of :data:`FREE_AREAS` as one phrase ("a, b and c")."""
+    """The titles of :data:`FREE_AREAS` as one phrase ("a, b, and c")."""
     return _join([area.title for area in FREE_AREAS])
 
 

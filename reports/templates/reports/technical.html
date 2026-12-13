@@ -98,7 +98,7 @@
     <tr>{% for row in summary %}<td class="count">{{ row.count }}</td>{% endfor %}</tr>
   </table>
   <p style="margin-top:8px">
-    {{ total_findings }} finding{{ total_findings|pluralize }} from {{ checks_run|length }} check{{ checks_run|length|pluralize }} that ran{% if checks_skipped %}; {{ checks_skipped|length }} check{{ checks_skipped|length|pluralize }} {{ checks_skipped|length|pluralize:"was,were" }} skipped and not performed{% endif %}.
+    {{ total_findings }} finding{{ total_findings|pluralize }} from {{ checks_run|length }} check{{ checks_run|length|pluralize }} that ran{% with limit=skipped_counts.limit failed=skipped_counts.failed %}{% if limit %}; {{ limit }} more check{{ limit|pluralize }} {{ limit|pluralize:"is,are" }} outside what this check covers and {{ limit|pluralize:"was,were" }} not performed{% endif %}{% if failed %}; {{ failed }} check{{ failed|pluralize }} could not run{% endif %}{% endwith %}.
     The counts cover only the checks listed under Scope.
   </p>
 </section>

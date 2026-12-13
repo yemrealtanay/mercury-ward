@@ -33,8 +33,13 @@ Notes:
   location and says so in its title and description; `metadata["notes"]`
   explains it in the technical report, including whether the organisational
   domain's DMARC policy for subdomains (`sp=`, else `p=`) is quarantine or
-  reject, in which case the alias needs no SPF record and none is reported as
-  missing. A failed CNAME lookup counts as "not an alias".
+  reject, in which case the alias needs no SPF record (if the organisational
+  domain itself has none, the note says the SPF finding is about that domain).
+  A failed CNAME lookup counts as "not an alias".
+  A missing SPF record is the low `spf-missing-dmarc-enforced` instead of the
+  medium `spf-missing` when DMARC is enforced (`p=` quarantine or reject; for
+  an alias also the policy for subdomains): spoofed mail is then already sent
+  to spam or rejected, and the remaining risk is real mail landing in spam.
 - `tls-certificate`: one handshake to the checked IP on port 443. An expired or
   not-yet-valid certificate is re-verified with dates ignored, so a date
   problem is not also reported as an untrusted chain. Covered by real-handshake

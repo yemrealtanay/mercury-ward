@@ -105,6 +105,11 @@ def _emitted_email_codes():
         spf={"valid": True, "record": "v=spf1 ?all", "parsed": {"all": "neutral"}},
         domain="x.test",
     )
+    findings += email_security.check_email_security(  # no SPF, DMARC enforced
+        dmarc={"valid": True, "record": "v=DMARC1; p=reject",
+               "tags": {"p": {"value": "reject"}, "rua": {"value": "mailto:d@x.test"}}},
+        domain="x.test",
+    )
     return {f.code for f in findings}
 
 

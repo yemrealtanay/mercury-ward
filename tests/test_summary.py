@@ -217,7 +217,32 @@ class CoverageNoteTests(SummaryFixtures, TestCase):
             "checks_skipped": [{"check": "d", "reason": f"boom {SECRET}"}],
         })
         note = build_summary(scan)["coverage_note"]
-        self.assertEqual(note, "We ran 3 checks; 1 check could not be carried out.")
+        # A reason that names no failure is a known limit (reports.business.skip_kind).
+        self.assertEqual(note, "We ran 3 checks. 1 more check is outside what this check "
+                               "covers (listed under Scope).")
+        self.assertNotIn(SECRET, note)
+
+    def test_limits_and_checks_that_could_not_run_are_counted_apart(self):
+        scan = self.make_scan(coverage={
+            "checks_run": ["a", "b"],
+            "checks_skipped": [
+                {"check": "c", "reason": "only the given page is read, not the rest"},
+                {"check": "d", "reason": "on verified hosts only"},
+                {"check": "e", "reason": "request timed out after 10 s"},
+            ],
+        })
+        self.assertEqual(build_summary(scan)["coverage_note"],
+                         "We ran 2 checks. 2 more checks are outside what this check covers "
+                         "(listed under Scope). 1 check could not run.")
+
+    def test_only_checks_that_could_not_run(self):
+        scan = self.make_scan(coverage={
+            "checks_run": ["a"],
+            "checks_skipped": [{"check": "c", "reason": "timeout"},
+                               {"check": "d", "reason": "connection refused"}],
+        })
+        self.assertEqual(build_summary(scan)["coverage_note"],
+                         "We ran 1 check. 2 checks could not run.")
 
     def test_only_run(self):
         scan = self.make_scan(coverage={"checks_run": ["a"], "checks_skipped": []})

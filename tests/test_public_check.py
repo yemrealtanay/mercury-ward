@@ -326,6 +326,9 @@ class ConfirmationLinkTests(PublicTestCase):
         for area in scope.FREE_AREAS:
             self.assertIn(area.title, body)
         self.assertIn(scope.confirm_scope_sentence(), body)
+        self.assertIn("three basic things any visitor can see: a secure connection and a "
+                      "valid certificate, protection against fake e-mails sent in your name, "
+                      "and cookies and cookie consent.", body)
         self.assertIn("not a penetration test", body)
 
     def test_get_shows_a_button_and_changes_nothing(self):
