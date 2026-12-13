@@ -316,6 +316,18 @@ class ConfirmationLinkTests(PublicTestCase):
         self.assertNotIn("Jane", message.body)
         self.assertNotIn("Example Ltd", message.body)
 
+    def test_confirmation_e_mail_names_only_the_three_free_areas(self):
+        from apps.public import scope
+        self.post()
+        body = " ".join(mail.outbox[0].body.split())  # undo the line wrapping
+        self.assertNotIn("security headers", body)
+        self.assertNotIn("privacy notice and", body)
+        self.assertEqual(len(scope.FREE_AREAS), 3)
+        for area in scope.FREE_AREAS:
+            self.assertIn(area.title, body)
+        self.assertIn(scope.confirm_scope_sentence(), body)
+        self.assertIn("not a penetration test", body)
+
     def test_get_shows_a_button_and_changes_nothing(self):
         self.post()
         url = self.confirm_url(mail.outbox[0])

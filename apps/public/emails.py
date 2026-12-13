@@ -24,6 +24,7 @@ from django.template.loader import render_to_string
 from reports.business import DISCLAIMER, LIGHTS
 
 from .links import own_link
+from .scope import confirm_scope_sentence
 from .tokens import confirmation_hours
 
 LIGHT_LABELS = {"red": "Red", "amber": "Amber", "green": "Green", "": "Not checked"}
@@ -58,6 +59,7 @@ def _common(req) -> Dict:
 def confirmation_message(req, token: str) -> EmailMessage:
     context = {**_common(req), "confirm_url": own_link(f"/check/confirm/{token}/"),
                "hours": confirmation_hours(),
+               "scope_sentence": confirm_scope_sentence(),
                "retention_days": getattr(settings, "PUBLIC_UNCONFIRMED_RETENTION_DAYS", 7)}
     return _message(f"Please confirm your website check of {req.hostname} (Mercury Ward)",
                     "public/email/confirm.txt", context, req.email)

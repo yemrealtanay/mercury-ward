@@ -85,12 +85,27 @@ NOT_COVERED_INTRO = (
     "The full check also looks at:"
 )
 CTA = "Want the full check? Contact Iceberg Digital."
+#: The scope sentence of the confirmation e-mail, sent before anything is checked.
+CONFIRM_SCOPE = (
+    "What the check does: it looks at three basic things any visitor can see: {areas}. "
+    "Nothing is attacked. It is an automated check, not a penetration test."
+)
 
 
 def _join(items: List[str]) -> str:
     if len(items) <= 1:
         return "".join(items)
     return ", ".join(items[:-1]) + " and " + items[-1]
+
+
+def areas_text() -> str:
+    """The titles of :data:`FREE_AREAS` as one phrase ("a, b and c")."""
+    return _join([area.title for area in FREE_AREAS])
+
+
+def confirm_scope_sentence() -> str:
+    """What the confirmation e-mail says the free check does, from :data:`FREE_AREAS`."""
+    return CONFIRM_SCOPE.format(areas=areas_text())
 
 
 def contact() -> Optional[Dict[str, str]]:
@@ -136,7 +151,7 @@ def free_check_context(started: Iterable[str]) -> Dict[str, Any]:
                if not set(area.scanners) <= started]
     return {
         "areas": areas,
-        "areas_sentence": AREAS_SENTENCE.format(areas=_join([a.title for a in FREE_AREAS])),
+        "areas_sentence": AREAS_SENTENCE.format(areas=areas_text()),
         "partial": partial,
         "not_covered_intro": NOT_COVERED_INTRO,
         "not_covered": list(NOT_COVERED),
