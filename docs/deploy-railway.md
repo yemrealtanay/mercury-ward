@@ -177,6 +177,7 @@ secret value to the Mercury Ward team.
 | `SENDGRID_API_KEY` | all three (shared) | V1's SendGrid API key | **yes, sealed** |
 | `MAIL_FROM` | all three (shared) | V1's verified sender, e.g. `Mercury Ward <no-reply@mercuryward.co.uk>` (must be a verified sender in SendGrid) | no |
 | `PUBLIC_SITE_URL` | all three (shared) | `https://app.mercuryward.co.uk`: the only host e-mails of the public check (`/check/`) link to. Never a `….up.railway.app` name (refused). Unset: the public form says the check is not available. | no |
+| `WEB_REDIRECT_HOSTS` | web | leave unset: `mercuryward.co.uk` and `www.mercuryward.co.uk` then get a 301 to `PUBLIC_SITE_URL` (path and query kept) before the host check, so they stay out of `ALLOWED_HOSTS`. Set it only to list other names (comma-separated, exact host names, no `*`). `PUBLIC_SITE_URL`'s own host is never redirected; with `PUBLIC_SITE_URL` unset or a `….railway.app` name nothing is redirected. See "Other names of the site" in step 7. | no |
 | `WEB_BASE_URL` | all three (shared) | `https://app.mercuryward.co.uk`: the address that links in monitoring and verification e-mails point to. Same rule as `PUBLIC_SITE_URL`: https only, no path, never a `….up.railway.app` name (refused). Unset or refused: those e-mails carry no link. | no |
 | `MONITOR_EMAILS_PER_RECIPIENT`, `MONITOR_RUN_TIMEOUT_MINUTES` | – | leave unset (defaults: 10 monitoring summaries per address a day; a run waits up to 180 min for its checks, then the summary goes out anyway) | no |
 | `PUBLIC_LEADS_NOTIFY_EMAIL` | worker | optional: address for a short notice per new lead (listed in the admin under *Leads (contact consent)*; no report attached) | no |
@@ -239,6 +240,17 @@ show a health check on `/healthz`. If it does, the service is reading
 4. When `https://app.mercuryward.co.uk/healthz` works, remove the
    `….up.railway.app` name from `ALLOWED_HOSTS` and
    `WEB_CSRF_TRUSTED_ORIGINS`.
+
+**Other names of the site.** `www.mercuryward.co.uk` (and
+`mercuryward.co.uk`, which the DNS provider forwards to `www`) can point at
+the same web service: add `www.mercuryward.co.uk` as a second custom domain
+the same way. Do **not** add these names to `ALLOWED_HOSTS`. The first
+middleware (`CanonicalHostRedirectMiddleware`, `apps/core/middleware.py`)
+answers them with a 301 to `PUBLIC_SITE_URL` plus the path and query, before
+the HTTPS redirect and the host check; the target comes only from
+`PUBLIC_SITE_URL`, never from the request. Every other unknown name still
+gets 400. Check: `https://www.mercuryward.co.uk/privacy/` must answer 301
+with `Location: https://app.mercuryward.co.uk/privacy/`.
 
 ## Step 8 – What a successful deploy looks like
 

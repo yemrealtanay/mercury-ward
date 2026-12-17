@@ -151,7 +151,8 @@ class ProductionSettingsTests(SimpleTestCase):
     def test_static_files_are_served_by_whitenoise(self):
         loaded = self.load(**PRODUCTION)
         middleware = loaded["middleware"]
-        self.assertEqual(middleware[0], "apps.core.middleware.HealthzMiddleware")
+        self.assertEqual(middleware[:2], ["apps.core.middleware.CanonicalHostRedirectMiddleware",
+                                          "apps.core.middleware.HealthzMiddleware"])
         self.assertEqual(
             middleware.index("whitenoise.middleware.WhiteNoiseMiddleware"),
             middleware.index("django.middleware.security.SecurityMiddleware") + 1)

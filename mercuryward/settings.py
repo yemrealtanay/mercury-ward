@@ -228,6 +228,14 @@ if not DEBUG and not TESTING:
 # ALLOWED_HOSTS, over plain HTTP (no SSL redirect). See apps/core/middleware.py.
 MIDDLEWARE.insert(0, 'apps.core.middleware.HealthzMiddleware')
 
+# Our other public names (www., the bare domain) get a 301 to PUBLIC_SITE_URL
+# before anything else, so they need no ALLOWED_HOSTS entry: SecurityMiddleware's
+# SSL redirect would call get_host() and answer 400 for them. Comma-separated
+# exact host names; empty means the root domain of PUBLIC_SITE_URL and its
+# www. name. Off without a usable PUBLIC_SITE_URL. See apps/core/middleware.py.
+WEB_REDIRECT_HOSTS = _csv_env('WEB_REDIRECT_HOSTS')
+MIDDLEWARE.insert(0, 'apps.core.middleware.CanonicalHostRedirectMiddleware')
+
 # Logs go to the console (Docker / Railway collect stdout). Secrets and
 # personal data are redacted in every record (S2-04): ``apps.scans`` installs
 # ``scanners.redact.install_log_redaction()`` in ``ready()``, which redacts
